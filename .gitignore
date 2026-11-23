@@ -28,3 +28,7 @@ CMakeUserPresets.json
 # OS
 Thumbs.db
 .DS_Store
+
+# Licensed raw art (Mixamo / Rokoko FBX): use-only licenses, never redistribute
+raw_assets/
+*.fbx
