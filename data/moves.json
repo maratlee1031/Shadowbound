@@ -1,0 +1,129 @@
+{
+  "about": "Silhouette Duel move library. Times are seconds of clip time; distances (reach, pushback, pairing.distance, speed) are in body heights, so they fit any character size. Clip files live in raw_assets/ (not in git).",
+  "version": 1,
+
+  "clips": {
+    "idle":            { "file": "motions/kinemiq/Idle_-_fighting_stance_bounce.fbx" },
+    "advance":         { "file": "motions/kinemiq/Move_-_quick_advance.glb" },
+    "retreat":         { "file": "motions/kinemiq/Move_-_quick_retreat.glb" },
+
+    "jab":             { "file": "motions/kinemiq/Punch_jab_left_2.fbx" },
+    "cross":           { "file": "motions/kinemiq/Punch_cross_right_2.fbx" },
+    "hook":            { "file": "motions/mixamo/Hook.fbx" },
+    "backfist":        { "file": "motions/kinemiq/Punch_-_backfist_right.fbx" },
+    "knee":            { "file": "motions/mixamo/Illegal Knee.fbx" },
+    "push_kick":       { "file": "motions/mixamo/bencao.fbx" },
+    "high_kick":       { "file": "motions/mixamo/Mma Kick.fbx" },
+    "double_kick":     { "file": "motions/kinemiq/Kick_-_double_kick.fbx" },
+    "axe_kick":        { "file": "motions/kinemiq/Kick_-_axe_kick.glb" },
+    "crescent_kick":   { "file": "motions/mixamo/Inside Crescent Kick.fbx" },
+    "flying_kick":     { "file": "motions/mixamo/Flying Kick.fbx" },
+    "martelo":         { "file": "motions/mixamo/martelo 2.fbx" },
+    "armada":          { "file": "motions/mixamo/armada.fbx" },
+    "meia_lua":        { "file": "motions/mixamo/meia lua de compasso.fbx" },
+    "low_sweep":       { "file": "motions/mixamo/Leg Sweep.fbx" },
+    "spin_sweep":      { "file": "motions/mixamo/Leg Sweep (1).fbx" },
+    "shoulder_throw":  { "file": "motions/mixamo/Shoulder Throw, Aggressor.fbx" },
+    "shoulder_thrown": { "file": "motions/mixamo/Shoulder Throw, Victim.fbx" },
+    "takedown":        { "file": "motions/mixamo/Double Leg Takedown - Attacker.fbx" },
+    "taken_down":      { "file": "motions/mixamo/Double Leg Takedown - Victim.fbx" },
+
+    "block_high":      { "file": "motions/kinemiq/Block_-_both_arms_high.fbx" },
+    "block_low":       { "file": "motions/kinemiq/Block_-_both_arms_low.fbx" },
+
+    "hit_head":        { "file": "motions/kinemiq/Hit_to_the_head.fbx" },
+    "hit_chest":       { "file": "motions/kinemiq/Hit_to_the_chest.fbx" },
+    "head_hit_heavy":  { "file": "motions/mixamo/Head Hit.fbx" },
+    "rib_hit":         { "file": "motions/mixamo/Big Rib Hit.fbx" },
+    "side_hit":        { "file": "motions/mixamo/Big Side Hit.fbx" },
+    "uppercut_hit":    { "file": "motions/mixamo/Receiving An Uppercut.fbx" },
+    "liver_knockdown": { "file": "motions/mixamo/Livershot Knockdown.fbx" },
+    "knockback":       { "file": "motions/kinemiq/Hit_knockback.fbx" },
+    "fall_back":       { "file": "motions/kinemiq/Death_fall_backwards.fbx" },
+    "getup_face_up":   { "file": "motions/kinemiq/Move_get_up_from_the_ground.fbx" }
+  },
+
+  "locomotion": {
+    "idle":     { "clip": "idle",    "from": 0, "to": 7.5 },
+    "forward":  { "clip": "advance", "from": 0, "to": 3.7,  "speed": 0.36 },
+    "backward": { "clip": "retreat", "from": 0, "to": 5.33, "speed": 0.34 }
+  },
+
+  "guards": [
+    { "id": "guard_high", "name": "上擋", "clip": "block_high", "from": 0.3, "to": 2.4, "hold": [0.75, 1.7],
+      "blocks": ["high", "mid"] },
+    { "id": "guard_low",  "name": "下擋", "clip": "block_low",  "from": 0.4, "to": 2.8, "hold": [1.0, 2.0],
+      "blocks": ["low", "mid"] }
+  ],
+
+  "reactions": [
+    { "id": "flinch_head_light", "name": "頭部輕受擊", "steps": [
+      { "clip": "hit_head", "from": 0.05, "to": 0.43 } ] },
+    { "id": "flinch_body_light", "name": "身體輕受擊", "steps": [
+      { "clip": "hit_chest", "from": 0.03, "to": 0.33 } ] },
+    { "id": "flinch_head_heavy", "name": "頭部重受擊", "steps": [
+      { "clip": "head_hit_heavy", "from": 0.08, "to": 1.25 } ] },
+    { "id": "flinch_body_heavy", "name": "肋骨重受擊", "steps": [
+      { "clip": "rib_hit", "from": 0.18, "to": 1.35 } ] },
+    { "id": "side_hit", "name": "側身受擊", "steps": [
+      { "clip": "side_hit", "from": 0.08, "to": 1.25 } ] },
+    { "id": "stagger_back", "name": "被打退", "steps": [
+      { "clip": "uppercut_hit", "from": 0.03, "to": 1.5 } ] },
+    { "id": "crumple", "name": "跪倒再站起", "steps": [
+      { "clip": "liver_knockdown", "from": 0.15, "to": 2.7 } ] },
+    { "id": "launch", "name": "被打飛", "steps": [
+      { "clip": "knockback", "from": 0.0, "to": 0.83, "start": "air", "end": "lie_up", "holdEnd": 0.5 },
+      { "clip": "getup_face_up", "from": 0.0, "to": 1.5, "start": "lie_up", "end": "stand" } ] },
+    { "id": "trip", "name": "被掃倒", "steps": [
+      { "clip": "fall_back", "from": 0.65, "to": 2.37, "start": "stand", "end": "lie_up", "holdEnd": 0.4 },
+      { "clip": "getup_face_up", "from": 0.0, "to": 1.5, "start": "lie_up", "end": "stand" } ] },
+    { "id": "thrown_over_shoulder", "name": "被過肩摔", "steps": [
+      { "clip": "shoulder_thrown", "from": 1.95, "to": 5.2, "sync": true, "start": "stand", "end": "lie_up", "holdEnd": 0.3 },
+      { "clip": "getup_face_up", "from": 0.0, "to": 1.5, "start": "lie_up", "end": "stand" } ] },
+    { "id": "taken_down", "name": "被抱腿摔", "steps": [
+      { "clip": "taken_down", "from": 0.9, "to": 3.3, "sync": true, "start": "stand", "end": "lie_up", "holdEnd": 0.3 },
+      { "clip": "getup_face_up", "from": 0.0, "to": 1.5, "start": "lie_up", "end": "stand" } ] }
+  ],
+
+  "moves": [
+    { "id": "jab", "name": "刺拳", "kind": "punch", "clip": "jab", "from": 0.0, "to": 0.8,
+      "hits": [ { "time": 0.17, "limb": "LeftHand", "reach": 0.4, "level": "high", "damage": 4, "onHit": "flinch_head_light", "blockstun": 0.15 } ] },
+    { "id": "cross", "name": "直拳", "kind": "punch", "clip": "cross", "from": 0.0, "to": 0.93,
+      "hits": [ { "time": 0.30, "limb": "RightHand", "reach": 0.4, "level": "high", "damage": 7, "onHit": "flinch_head_heavy" } ] },
+    { "id": "body_hook", "name": "勾拳（打身體）", "kind": "punch", "clip": "hook", "from": 0.3, "to": 1.9,
+      "hits": [ { "time": 1.0, "limb": "LeftHand", "reach": 0.7, "level": "mid", "damage": 8, "onHit": "flinch_body_heavy" } ] },
+    { "id": "backfist", "name": "反手拳", "kind": "punch", "clip": "backfist", "from": 0.4, "to": 1.6,
+      "hits": [ { "time": 0.93, "limb": "RightHand", "reach": 0.45, "level": "high", "damage": 6, "onHit": "side_hit" } ] },
+    { "id": "knee", "name": "膝撞", "kind": "knee", "clip": "knee", "from": 0.3, "to": 1.45,
+      "hits": [ { "time": 0.62, "limb": "RightLeg", "reach": 0.41, "level": "mid", "damage": 10, "onHit": "crumple", "blockstun": 0.3 } ] },
+    { "id": "push_kick", "name": "正蹬", "kind": "kick", "clip": "push_kick", "from": 0.0, "to": 1.37,
+      "hits": [ { "time": 0.58, "limb": "RightFoot", "reach": 0.77, "level": "mid", "damage": 8, "onHit": "stagger_back", "pushback": 0.15 } ] },
+    { "id": "high_kick", "name": "高踢", "kind": "kick", "clip": "high_kick", "from": 0.3, "to": 1.8,
+      "hits": [ { "time": 0.95, "limb": "RightFoot", "reach": 0.61, "level": "high", "damage": 12, "onHit": "flinch_head_heavy", "blockstun": 0.3 } ] },
+    { "id": "double_kick", "name": "二連踢", "kind": "kick", "clip": "double_kick", "from": 0.6, "to": 2.1,
+      "hits": [ { "time": 1.03, "limb": "RightFoot", "reach": 0.78, "level": "mid",  "damage": 6, "onHit": "flinch_body_light" },
+                { "time": 1.29, "limb": "RightFoot", "reach": 0.68, "level": "high", "damage": 8, "onHit": "flinch_head_heavy" } ] },
+    { "id": "axe_kick", "name": "下劈", "kind": "kick", "clip": "axe_kick", "from": 0.9, "to": 2.6,
+      "hits": [ { "time": 1.85, "limb": "RightFoot", "reach": 0.84, "level": "high", "damage": 13, "onHit": "flinch_head_heavy", "blockstun": 0.35 } ] },
+    { "id": "crescent_kick", "name": "跳躍內旋踢", "kind": "kick", "clip": "crescent_kick", "from": 0.7, "to": 2.3,
+      "hits": [ { "time": 1.3, "limb": "RightFoot", "reach": 0.6, "level": "high", "damage": 12, "onHit": "side_hit", "blockstun": 0.3 } ] },
+    { "id": "flying_kick", "name": "飛踢", "kind": "kick", "clip": "flying_kick", "from": 0.0, "to": 1.45,
+      "hits": [ { "time": 0.42, "limb": "RightFoot", "reach": 0.59, "level": "high", "damage": 15, "onHit": "launch", "blockstun": 0.35, "pushback": 0.3 } ] },
+    { "id": "martelo", "name": "鞭腿", "kind": "kick", "clip": "martelo", "from": 0.0, "to": 1.3,
+      "hits": [ { "time": 0.53, "limb": "LeftFoot", "reach": 0.82, "level": "high", "damage": 10, "onHit": "flinch_head_heavy" } ] },
+    { "id": "armada", "name": "後旋踢", "kind": "kick", "clip": "armada", "from": 0.4, "to": 1.63,
+      "hits": [ { "time": 1.33, "limb": "LeftFoot", "reach": 1.35, "level": "mid", "damage": 11, "onHit": "side_hit" } ] },
+    { "id": "meia_lua", "name": "半月踢", "kind": "kick", "clip": "meia_lua", "from": 0.4, "to": 1.73,
+      "hits": [ { "time": 1.3, "limb": "RightFoot", "reach": 1.34, "level": "mid", "damage": 13, "onHit": "launch", "pushback": 0.25 } ] },
+    { "id": "low_sweep", "name": "掃腿", "kind": "sweep", "clip": "low_sweep", "from": 0.3, "to": 1.9,
+      "hits": [ { "time": 0.83, "limb": "RightFoot", "reach": 0.51, "level": "low", "damage": 7, "onHit": "trip" } ] },
+    { "id": "spin_sweep", "name": "迴旋掃腿", "kind": "sweep", "clip": "spin_sweep", "from": 0.4, "to": 2.4,
+      "hits": [ { "time": 1.32, "limb": "RightFoot", "reach": 0.66, "level": "low", "damage": 9, "onHit": "trip" } ] },
+    { "id": "shoulder_throw", "name": "過肩摔", "kind": "throw", "clip": "shoulder_throw", "from": 1.5, "to": 5.2,
+      "pairing": { "mode": "shared" },
+      "hits": [ { "time": 1.95, "window": 0.1, "limb": "RightHand", "reach": 1.02, "level": "throw", "damage": 18, "onHit": "thrown_over_shoulder" } ] },
+    { "id": "double_leg_takedown", "name": "抱腿摔", "kind": "throw", "clip": "takedown", "from": 0.3, "to": 2.9,
+      "pairing": { "mode": "offset", "distance": 0.45 },
+      "hits": [ { "time": 0.9, "window": 0.1, "limb": "LeftHand", "reach": 1.03, "level": "throw", "damage": 14, "onHit": "taken_down" } ] }
+  ]
+}

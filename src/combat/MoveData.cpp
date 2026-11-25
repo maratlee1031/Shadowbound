@@ -1,0 +1,51 @@
+#include "combat/MoveData.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace sd {
+
+MoveData::MoveData(std::string id, std::string name, std::string kind, ClipRange clip, std::vector<HitData> hits,
+                   Pairing pairing, double blendIn, double blendOut)
+    : id_(std::move(id)),
+      name_(std::move(name)),
+      kind_(std::move(kind)),
+      clip_(std::move(clip)),
+      hits_(std::move(hits)),
+      pairing_(pairing),
+      blendIn_(blendIn),
+      blendOut_(blendOut) {
+    std::sort(hits_.begin(), hits_.end(), [](const HitData& a, const HitData& b) { return a.time < b.time; });
+}
+
+bool MoveData::isThrow() const {
+    return std::any_of(hits_.begin(), hits_.end(), [](const HitData& h) { return h.level == AttackLevel::Throw; });
+}
+
+double MoveData::startupTime() const {
+    if (hits_.empty()) return totalTime();
+    return std::max(0.0, hits_.front().activeStart() - clip_.from);
+}
+
+double MoveData::recoveryTime() const {
+    if (hits_.empty()) return 0.0;
+    return std::max(0.0, clip_.to - hits_.back().activeEnd());
+}
+
+MovePhase MoveData::phaseAt(double clipTime) const {
+    if (clipTime > clip_.to) return MovePhase::Finished;
+    if (hits_.empty()) return MovePhase::Recovery;
+    if (clipTime < hits_.front().activeStart()) return MovePhase::Startup;
+    if (hitAt(clipTime)) return MovePhase::Active;
+    if (clipTime > hits_.back().activeEnd()) return MovePhase::Recovery;
+    return MovePhase::Startup;   // between two hits of a combo: winding up the next one
+}
+
+const HitData* MoveData::hitAt(double clipTime) const {
+    for (const HitData& h : hits_) {
+        if (h.isActiveAt(clipTime)) return &h;
+    }
+    return nullptr;
+}
+
+}  // namespace sd

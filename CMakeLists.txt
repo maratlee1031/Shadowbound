@@ -11,14 +11,21 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# Game logic that does not depend on graphics. For now: the JSON reader the data is read with.
+# Game logic that does not depend on graphics: move data, combat rules, JSON.
 add_library(sd_core
   src/util/Json.cpp
+  src/combat/CombatTypes.cpp
+  src/combat/MoveData.cpp
+  src/combat/ReactionData.cpp
+  src/combat/GuardData.cpp
+  src/combat/MoveLibrary.cpp
+  src/combat/LibraryValidator.cpp
+  src/combat/HitResolver.cpp
 )
 target_include_directories(sd_core PUBLIC src)
 
 enable_testing()
-add_executable(core_tests tests/main.cpp tests/test_json.cpp)
+add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_moves.cpp)
 target_link_libraries(core_tests PRIVATE sd_core)
 target_compile_definitions(core_tests PRIVATE SD_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(NAME core_tests COMMAND core_tests)
