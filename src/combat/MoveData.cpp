@@ -1,9 +1,16 @@
 #include "combat/MoveData.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <utility>
 
 namespace sd {
+
+Hold::Mover parseHoldMover(const std::string& s) {
+    if (s == "victim") return Hold::Mover::Victim;
+    if (s == "attacker") return Hold::Mover::Attacker;
+    throw std::invalid_argument("unknown hold mover \"" + s + "\" (expected victim or attacker)");
+}
 
 MoveData::MoveData(std::string id, std::string name, std::string kind, ClipRange clip, std::vector<HitData> hits,
                    Pairing pairing, double blendIn, double blendOut, Pose startPose, double rate, Pose endPose)

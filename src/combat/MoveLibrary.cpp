@@ -82,10 +82,25 @@ MoveData MoveLibrary::readMove(const JsonValue& v) {
                   parsePose(v.string("startPose", "stand")), v.number("rate", 1.0),
                   parsePose(v.string("endPose", "stand")));
     move.setStaging(readStaging(v));
+    move.setWeapon(v.string("weapon", ""));
     return move;
 }
 
-// "lift": {from, to, dy, ramp}, "hold": {from, to, victim, attacker: [...], offset},
+// "weapons": [ {id, name, kind: blade|shield, hand, blade, width, guardAt, grip, guard, radius} ]
+WeaponData MoveLibrary::readWeapon(const JsonValue& v) {
+    WeaponShape s;
+    s.blade = v.number("blade", s.blade);
+    s.width = v.number("width", s.width);
+    s.guardAt = v.number("guardAt", s.guardAt);
+    s.grip = v.number("grip", s.grip);
+    s.guard = v.number("guard", s.guard);
+    s.radius = v.number("radius", s.radius);
+    return WeaponData(v.at("id").asString(), v.string("name", ""), parseWeaponKind(v.string("kind", "blade")),
+                      v.string("hand", "RightHand"), s);
+}
+
+// "lift": {from, to, dy, ramp},
+// "hold": {from, to, victim, attacker: [...], offset, vertical, mover, squeeze},
 // "recover": {clip, from, to, blendIn, rate}
 MoveStaging MoveLibrary::readStaging(const JsonValue& v) {
     MoveStaging s;
@@ -102,6 +117,9 @@ MoveStaging MoveLibrary::readStaging(const JsonValue& v) {
         hold.victimBone = h->at("victim").asString();
         for (const JsonValue& b : h->at("attacker").asArray()) hold.attackerBones.push_back(b.asString());
         if (const JsonValue* o = h->find("offset")) hold.offset = o->asNumber();
+        hold.vertical = h->boolean("vertical", false);
+        hold.mover = parseHoldMover(h->string("mover", "victim"));
+        hold.squeeze = h->string("squeeze", "");
         s.hold = std::move(hold);
     }
     if (const JsonValue* r = v.find("recover")) {
@@ -200,6 +218,11 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
         for (std::size_t i = 0; i < guards.size(); ++i) {
             lib.addGuard(withContext("guards[" + std::to_string(i) + "]", guards[i], readGuard));
         }
+        if (const JsonValue* weapons = root.find("weapons")) {
+            for (std::size_t i = 0; i < weapons->asArray().size(); ++i) {
+                lib.addWeapon(withContext("weapons[" + std::to_string(i) + "]", weapons->asArray()[i], readWeapon));
+            }
+        }
         const auto& moves = root.at("moves").asArray();
         for (std::size_t i = 0; i < moves.size(); ++i) {
             lib.addMove(withContext("moves[" + std::to_string(i) + "]", moves[i], readMove));
@@ -210,8 +233,12 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
                 const JsonValue& s = styles->asArray()[i];
                 lib.addStyle(withContext("styles[" + std::to_string(i) + "]", s, [&lib](const JsonValue& v) {
                     LocomotionData loco = v.has("locomotion") ? readLocomotion(v.at("locomotion")) : lib.locomotion();
+                    std::vector<std::string> weapons;
+                    if (const JsonValue* w = v.find("weapons")) {
+                        for (const JsonValue& id : w->asArray()) weapons.push_back(id.asString());
+                    }
                     return FightingStyle(v.at("id").asString(), v.string("name", ""), std::move(loco),
-                                         readControls(v.at("controls")));
+                                         readControls(v.at("controls")), std::move(weapons));
                 }));
             }
         }
@@ -261,6 +288,13 @@ void MoveLibrary::addStyle(FightingStyle style) {
 }
 
 const FightingStyle* MoveLibrary::style(std::string_view id) const { return findById(styles_, id); }
+
+void MoveLibrary::addWeapon(WeaponData weapon) {
+    if (findById(weapons_, weapon.id())) throw std::invalid_argument("duplicate weapon id \"" + weapon.id() + "\"");
+    weapons_.push_back(std::move(weapon));
+}
+
+const WeaponData* MoveLibrary::weapon(std::string_view id) const { return findById(weapons_, id); }
 
 void MoveLibrary::setGetup(Pose from, ClipRange clip) {
     for (auto& g : getups_) {

@@ -45,6 +45,12 @@ void checkStaging(const MoveLibrary& lib, const MoveData& m, const std::string& 
         if (st.hold->victimBone.empty() || st.hold->attackerBones.empty()) {
             out.push_back(where + ": \"hold\" needs a victim bone and attacker bones");
         }
+        if (st.hold->vertical && st.hold->mover != Hold::Mover::Attacker) {
+            out.push_back(where + ": a \"vertical\" hold must move the attacker (a victim on its feet can't be lifted)");
+        }
+        if (!st.hold->squeeze.empty() && st.hold->squeeze != "legs" && st.hold->squeeze != "arms") {
+            out.push_back(where + ": \"squeeze\" must be legs or arms");
+        }
     }
     if (st.recover) {
         checkRange(lib, st.recover->clip, where + " recover", out);
@@ -62,6 +68,7 @@ std::vector<std::string> LibraryValidator::check(const MoveLibrary& lib) const {
     checkReactions(lib, out);
     checkGuards(lib, out);
     checkStyles(lib, out);
+    checkWeapons(lib, out);
     return out;
 }
 
@@ -185,6 +192,32 @@ void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::stri
                     }
                     break;
             }
+        }
+    }
+}
+
+void LibraryValidator::checkWeapons(const MoveLibrary& lib, std::vector<std::string>& out) const {
+    for (const WeaponData& w : lib.weapons()) {
+        const std::string where = "weapon " + q(w.id());
+        if (w.hand() != "RightHand" && w.hand() != "LeftHand") out.push_back(where + ": hand must be RightHand or LeftHand");
+        if (w.strikes() && !(w.shape().blade > 0.0 && w.shape().width > 0.0)) out.push_back(where + ": a blade needs a length and a width");
+        if (w.kind() == WeaponKind::Shield && !(w.shape().radius > 0.0)) out.push_back(where + ": a shield needs a radius");
+    }
+    for (const MoveData& m : lib.moves()) {
+        const std::string where = "move " + q(m.id());
+        const WeaponData* w = m.weapon().empty() ? nullptr : lib.weapon(m.weapon());
+        if (!m.weapon().empty() && !w) out.push_back(where + ": unknown weapon " + q(m.weapon()));
+        const bool bladeHits = std::any_of(m.hits().begin(), m.hits().end(), [](const HitData& h) { return h.limb == "Weapon"; });
+        if (bladeHits && (!w || !w->strikes())) out.push_back(where + ": a \"Weapon\" hit needs the move's \"weapon\" to be a blade");
+    }
+    for (const FightingStyle& style : lib.styles()) {
+        const std::string where = "style " + q(style.id());
+        std::vector<std::string> hands;
+        for (const std::string& id : style.weapons()) {
+            const WeaponData* w = lib.weapon(id);
+            if (!w) { out.push_back(where + ": unknown weapon " + q(id)); continue; }
+            if (std::find(hands.begin(), hands.end(), w->hand()) != hands.end()) out.push_back(where + ": two weapons in the " + w->hand());
+            hands.push_back(w->hand());
         }
     }
 }

@@ -18,7 +18,9 @@ class MoveLibrary;
 //  - staging (lift, hold, recover) lies inside its move, and only throws hold a victim;
 //  - every fighting style walks with valid clips and binds each button to the right kind of
 //    action: punch / kick -> standing strikes, dodge -> dodges, guard -> blocks or throws, and
-//    every button has a neutral binding to fall back on.
+//    every button has a neutral binding to fall back on;
+//  - weapons have a size, styles carry known weapons (one per hand), and a hit with the "Weapon"
+//    limb belongs to a move whose weapon is a blade.
 class LibraryValidator {
 public:
     // Human-readable problems; empty when the library is consistent.
@@ -30,6 +32,7 @@ private:
     void checkReactions(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkGuards(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkStyles(const MoveLibrary& lib, std::vector<std::string>& out) const;
+    void checkWeapons(const MoveLibrary& lib, std::vector<std::string>& out) const;
 };
 
 }  // namespace sd

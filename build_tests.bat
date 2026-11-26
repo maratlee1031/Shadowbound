@@ -19,7 +19,8 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -O1 -static -Isrc -DSD_DATA_DIR=\"data\"
   src/util/Json.cpp src/combat/CombatTypes.cpp src/combat/Controls.cpp src/combat/FightingStyle.cpp ^
   src/combat/GuardData.cpp src/combat/HitResolver.cpp src/combat/LibraryValidator.cpp ^
   src/combat/MoveData.cpp src/combat/MoveLibrary.cpp src/combat/ReactionData.cpp ^
-  tests/main.cpp tests/test_controls.cpp tests/test_json.cpp tests/test_moves.cpp -o build/core_tests.exe
+  src/combat/WeaponData.cpp ^
+  tests/main.cpp tests/test_controls.cpp tests/test_json.cpp tests/test_moves.cpp tests/test_weapons.cpp -o build/core_tests.exe
 if errorlevel 1 (
   echo.
   echo [x] Compile failed, see the errors above.

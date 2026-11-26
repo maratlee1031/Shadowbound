@@ -156,7 +156,9 @@ TEST("validator: staging must fit its move") {
     MoveData strike = *lib.move("jab");
     MoveData copy("jab_hold", "", "", strike.clip(), strike.hits());
     MoveStaging s;
-    s.hold = Hold{0.1, 0.5, "Head", {"Hips"}, std::nullopt};            // a strike holds nobody
+    Hold hold;                                                           // a strike holds nobody
+    hold.from = 0.1; hold.to = 0.5; hold.victimBone = "Head"; hold.attackerBones = {"Hips"};
+    s.hold = hold;
     s.lift = Lift{0.5, 3.0, -0.1, 0.3};                                  // ends after the clip
     s.recover = Recovery{{"missing_clip", 0.0, 1.0}, 0.2, 1.0};
     copy.setStaging(s);

@@ -401,7 +401,7 @@
     ] },
     {"id": "flying_shoulder_throw", "name": "飛身過肩摔", "kind": "throw", "clip": "fs_throw", "from": 0.0, "to": 2.1, "face": "travel", "pairing": {"mode": "offset", "distance": 0.3, "lateral": 0.1},
      "lift": {"from": 0.65, "to": 2.1, "dy": -0.08, "ramp": 0.35}, "recover": {"clip": "au", "from": 1.85, "to": 2.9, "blendIn": 0.2},
-     "hold": {"from": 1.2, "to": 2.05, "victim": "Head", "attacker": ["Hips"], "offset": 0.2}, "hits": [
+     "hold": {"from": 0.95, "to": 2.0, "victim": "Neck", "attacker": ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"], "offset": 0, "vertical": true, "mover": "attacker", "squeeze": "legs"}, "hits": [
       {"time": 1.1, "window": 0.1, "limb": "RightHand", "reach": 0.3, "level": "throw", "damage": 20, "onHit": "flying_thrown"}
     ] },
     {"id": "wake_up_kick", "name": "倒地踢", "kind": "ground", "clip": "kicking_out", "from": 0.0, "to": 1.3, "startPose": "lie_up", "endPose": "lie_up", "hits": [

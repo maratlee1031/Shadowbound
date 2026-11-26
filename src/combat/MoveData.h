@@ -12,7 +12,8 @@ namespace sd {
 struct HitData {
     double time = 0.0;        // clip time of contact
     double window = 0.06;     // seconds the hit stays active, centred on `time`
-    std::string limb;         // canonical bone that strikes (e.g. "RightFoot"), for effects and debugging
+    std::string limb;         // canonical bone that strikes (e.g. "RightFoot"), or "Weapon" for the
+                              // blade of the move's weapon; for effects and debugging
     AttackLevel level = AttackLevel::Mid;
     int damage = 0;
     double reach = 0.0;       // body heights between the two fighters' hips at the moment of contact
@@ -62,12 +63,20 @@ struct Lift {
 // (`offset` body heights in front of the attacker's chest; without one, wherever it was at `from`),
 // so two clips recorded apart don't drift apart before the release.
 struct Hold {
+    enum class Mover {
+        Victim,    // the victim is slid along the ground to the attacker
+        Attacker   // the attacker is moved instead: it is in the air then (a leap onto the shoulders)
+    };
     double from = 0.0;
     double to = 0.0;
     std::string victimBone;
     std::vector<std::string> attackerBones;
     std::optional<double> offset;
+    bool vertical = false;         // also match the height (only an attacker in the air can move up and down)
+    Mover mover = Mover::Victim;
+    std::string squeeze;           // "legs" or "arms" close round the victim's bone from both sides; "" = none
 };
+Hold::Mover parseHoldMover(const std::string& s);   // "victim" or "attacker"; throws std::invalid_argument
 
 // Played after the move instead of going straight back to idle (landing a flip on the feet
 // instead of falling), continuing from wherever the move left the body.
@@ -113,6 +122,11 @@ public:
     const MoveStaging& staging() const { return staging_; }
     void setStaging(MoveStaging staging) { staging_ = std::move(staging); }
 
+    // The weapon (a WeaponData id) this move strikes with; its hits use the "Weapon" limb.
+    // Empty for bare-handed moves.
+    const std::string& weapon() const { return weapon_; }
+    void setWeapon(std::string weapon) { weapon_ = std::move(weapon); }
+
     // Timing, all in real seconds (clip seconds divided by rate())
     double totalTime() const { return clip_.length() / rate_; }
     double startupTime() const;    // until the first hit becomes active
@@ -136,6 +150,7 @@ private:
     double rate_;
     Pose endPose_;
     MoveStaging staging_;
+    std::string weapon_;
 };
 
 }  // namespace sd
