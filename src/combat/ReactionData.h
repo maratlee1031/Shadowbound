@@ -14,6 +14,8 @@ struct ReactionStep {
     Pose endPose = Pose::Stand;
     double holdEnd = 0.0;           // seconds to stay on the last frame (lying on the floor)
     bool syncWithAttacker = false;  // paired throws: plays in lockstep with the attacker's clip
+    double blendIn = -1.0;          // seconds to cross-fade into this step; negative = the default
+                                    // (longer for a throw whose victim has to turn around)
 
     double length() const { return range.length() + holdEnd; }
 };

@@ -6,7 +6,7 @@
 namespace sd {
 
 MoveData::MoveData(std::string id, std::string name, std::string kind, ClipRange clip, std::vector<HitData> hits,
-                   Pairing pairing, double blendIn, double blendOut)
+                   Pairing pairing, double blendIn, double blendOut, Pose startPose, double rate, Pose endPose)
     : id_(std::move(id)),
       name_(std::move(name)),
       kind_(std::move(kind)),
@@ -14,7 +14,10 @@ MoveData::MoveData(std::string id, std::string name, std::string kind, ClipRange
       hits_(std::move(hits)),
       pairing_(pairing),
       blendIn_(blendIn),
-      blendOut_(blendOut) {
+      blendOut_(blendOut),
+      startPose_(startPose),
+      rate_(rate),
+      endPose_(endPose) {
     std::sort(hits_.begin(), hits_.end(), [](const HitData& a, const HitData& b) { return a.time < b.time; });
 }
 
@@ -24,12 +27,12 @@ bool MoveData::isThrow() const {
 
 double MoveData::startupTime() const {
     if (hits_.empty()) return totalTime();
-    return std::max(0.0, hits_.front().activeStart() - clip_.from);
+    return std::max(0.0, hits_.front().activeStart() - clip_.from) / rate_;
 }
 
 double MoveData::recoveryTime() const {
     if (hits_.empty()) return 0.0;
-    return std::max(0.0, clip_.to - hits_.back().activeEnd());
+    return std::max(0.0, clip_.to - hits_.back().activeEnd()) / rate_;
 }
 
 MovePhase MoveData::phaseAt(double clipTime) const {

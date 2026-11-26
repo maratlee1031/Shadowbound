@@ -30,13 +30,13 @@ const char* kSample = R"({
     "guard": { "file": "guard.fbx" }
   },
   "locomotion": {
-    "idle": { "clip": "idle", "from": 0, "to": 2 },
-    "forward": { "clip": "walk", "from": 0, "to": 1, "speed": 0.4 },
+    "idle": [ { "clip": "idle", "from": 0, "to": 2 }, { "clip": "idle", "from": 2, "to": 3.5 } ],
+    "forward": { "clip": "walk", "from": 0, "to": 1, "rate": 1.4, "speed": 0.4 },
     "backward": { "clip": "walk", "from": 0, "to": 1, "speed": 0.3 }
   },
   "guards": [
-    { "id": "guard_high", "clip": "guard", "from": 0, "to": 2, "hold": [0.5, 1.5], "blocks": ["high", "mid"] },
-    { "id": "guard_low", "clip": "guard", "from": 0, "to": 2, "hold": [0.5, 1.5], "blocks": ["low", "mid"] }
+    { "id": "guard_high", "clip": "guard", "from": 0, "to": 1, "active": [0.3, 0.5], "blocks": ["high", "mid"] },
+    { "id": "guard_low", "clip": "guard", "from": 0, "to": 1, "active": [0.3, 0.5], "blocks": ["low", "mid"] }
   ],
   "reactions": [
     { "id": "flinch", "steps": [ { "clip": "hit", "from": 0, "to": 0.4 } ] },
@@ -51,10 +51,12 @@ const char* kSample = R"({
     { "id": "jab", "name": "Jab", "kind": "punch", "clip": "jab", "from": 0.1, "to": 0.8,
       "hits": [ { "time": 0.3, "window": 0.1, "level": "high", "damage": 4, "onHit": "flinch" } ] },
     { "id": "combo", "kind": "kick", "clip": "combo", "from": 0, "to": 2,
-      "hits": [ { "time": 1.2, "level": "high", "damage": 8, "onHit": "knockdown" },
+      "hits": [ { "time": 1.2, "level": "high", "damage": 8, "onHit": "knockdown", "mirror": true, "knockback": 0.5 },
                 { "time": 0.6, "level": "low", "damage": 5, "onHit": "flinch" } ] },
     { "id": "throw", "kind": "throw", "clip": "throw", "from": 0.5, "to": 3, "pairing": { "mode": "shared" },
-      "hits": [ { "time": 1.0, "level": "throw", "damage": 15, "onHit": "thrown" } ] }
+      "hits": [ { "time": 1.0, "level": "throw", "damage": 15, "onHit": "thrown" } ] },
+    { "id": "upkick", "kind": "kick", "clip": "combo", "from": 0, "to": 1, "startPose": "lie_up",
+      "hits": [ { "time": 0.5, "level": "mid", "damage": 6, "onHit": "flinch" } ] }
   ]
 })";
 
@@ -72,14 +74,56 @@ bool mentions(const std::vector<std::string>& problems, const std::string& text)
 TEST("library: loads clips, moves, reactions and guards") {
     const MoveLibrary lib = sample();
     CHECK_EQ(lib.clips().size(), 10u);
-    CHECK_EQ(lib.moves().size(), 3u);
+    CHECK_EQ(lib.moves().size(), 4u);
     CHECK_EQ(lib.reactions().size(), 3u);
     CHECK_EQ(lib.guards().size(), 2u);
     CHECK(lib.move("jab") != nullptr);
     CHECK(lib.move("nope") == nullptr);
     CHECK_EQ(lib.move("jab")->name(), std::string("Jab"));
+    CHECK_EQ(lib.locomotion().idles.size(), 2u);
     CHECK_NEAR(lib.locomotion().forwardSpeed, 0.4, 1e-12);
+    CHECK_NEAR(lib.locomotion().forwardRate, 1.4, 1e-12);
+    CHECK_NEAR(lib.locomotion().backwardRate, 1.0, 1e-12);
     CHECK(LibraryValidator().check(lib).empty());
+}
+
+TEST("library: optional hit and move fields") {
+    const MoveLibrary lib = sample();
+    const HitData& plain = lib.move("jab")->hits()[0];
+    CHECK(!plain.mirrorReaction);
+    CHECK_NEAR(plain.knockback, 0.1, 1e-12);   // default
+    const HitData& heavy = lib.move("combo")->hits()[1];
+    CHECK(heavy.mirrorReaction);
+    CHECK_NEAR(heavy.knockback, 0.5, 1e-12);
+    CHECK_EQ(lib.move("jab")->startPose(), Pose::Stand);
+    CHECK_EQ(lib.move("upkick")->startPose(), Pose::LieFaceUp);
+    CHECK_NEAR(lib.move("jab")->rate(), 1.0, 1e-12);
+}
+
+TEST("move: rate speeds up the real-time timing, not the clip times") {
+    HitData h;
+    h.time = 0.6;
+    h.window = 0.1;
+    h.onHit = "flinch";
+    const MoveData fast("fast", "", "", {"jab", 0.2, 1.2}, {h}, {}, 0.1, 0.15, Pose::Stand, 2.0);
+    CHECK_NEAR(fast.totalTime(), 0.5, 1e-9);       // 1.0 clip second at double speed
+    CHECK_NEAR(fast.startupTime(), 0.175, 1e-9);   // (0.55 - 0.2) / 2
+    CHECK_NEAR(fast.recoveryTime(), 0.275, 1e-9);  // (1.2 - 0.65) / 2
+    CHECK_EQ(fast.phaseAt(0.6), MovePhase::Active);  // phases are still looked up by clip time
+}
+
+TEST("guard: works only inside its active window") {
+    const MoveLibrary lib = sample();
+    const HitResolver resolver(lib);
+    const GuardData& g = *lib.guard("guard_high");   // active 0.3 .. 0.5
+    CHECK_NEAR(g.startupTime(), 0.3, 1e-12);
+    CHECK_NEAR(g.activeTime(), 0.2, 1e-12);
+    HitData hit;
+    hit.level = AttackLevel::High;
+    hit.onHit = "flinch";
+    CHECK(resolver.resolve(hit, &g, 0.1).result == HitOutcome::Result::Hit);       // too early
+    CHECK(resolver.resolve(hit, &g, 0.4).result == HitOutcome::Result::Blocked);
+    CHECK(resolver.resolve(hit, &g, 0.8).result == HitOutcome::Result::Hit);       // too late
 }
 
 TEST("move: phases follow the hit windows") {
@@ -163,7 +207,7 @@ TEST("hit resolver: range check for strikes and throws") {
     HitData strike;
     strike.reach = 0.4;
     CHECK(HitResolver::inRange(strike, 0.3));
-    CHECK(HitResolver::inRange(strike, 0.4 + HitResolver::kBodyDepth));
+    CHECK(HitResolver::inRange(strike, 0.4 + HitResolver::kReachTolerance));
     CHECK(!HitResolver::inRange(strike, 0.7));
     CHECK(!HitResolver::inRange(strike, -0.1));
     HitData grab;
@@ -198,17 +242,68 @@ TEST("validator: reaction steps must chain by pose and end standing") {
 TEST("validator: throws need pairing and a synced reaction at the grab") {
     MoveLibrary lib = sample();
     lib.addMove(MoveData("bad_throw", "", "throw", {"throw", 0.5, 3}, {HitData{1.2, 0.1, "", AttackLevel::Throw, 10, 0, "thrown"}}));
+    Pairing shared;
+    shared.mode = Pairing::Mode::SharedSpace;
+    lib.addMove(MoveData("late_grab", "", "throw", {"throw", 0.5, 3}, {HitData{1.2, 0.1, "", AttackLevel::Throw, 10, 0, "thrown"}}, shared));
+    Pairing apart;
+    apart.mode = Pairing::Mode::Offset;
+    lib.addMove(MoveData("apart_grab", "", "throw", {"throw", 0.5, 3}, {HitData{1.2, 0.1, "", AttackLevel::Throw, 10, 0, "thrown"}}, apart));
     lib.addMove(MoveData("strike_with_throw_reaction", "", "punch", {"jab", 0, 1}, {HitData{0.5, 0.06, "", AttackLevel::Mid, 3, 0, "thrown"}}));
     const auto problems = LibraryValidator().check(lib);
     CHECK(mentions(problems, "move \"bad_throw\": a throw needs \"pairing\""));
-    CHECK(mentions(problems, "must start at the grab time"));
+    CHECK(mentions(problems, "move \"late_grab\": synced reaction \"thrown\" must start at the grab time"));
+    CHECK(!mentions(problems, "move \"apart_grab\""));   // clips recorded apart may be offset in time
     CHECK(mentions(problems, "strike uses the throw reaction"));
+}
+
+TEST("guard rule: a dodge avoids its levels completely") {
+    MoveLibrary lib = sample();
+    lib.addGuard(GuardData("duck", "", {"guard", 0, 1}, 0.2, 0.5, {AttackLevel::High}, GuardKind::Dodge));
+    const HitResolver resolver(lib);
+    HitData hit;
+    hit.onHit = "flinch";
+    hit.damage = 9;
+    hit.level = AttackLevel::High;
+    const HitOutcome under = resolver.resolve(hit, lib.guard("duck"), 0.3);
+    CHECK(under.result == HitOutcome::Result::Evaded);
+    CHECK_EQ(under.damage, 0);
+    CHECK_NEAR(under.blockstun, 0.0, 1e-12);   // unlike a block, no blockstun
+    hit.level = AttackLevel::Low;               // ducking doesn't help against a sweep
+    CHECK(resolver.resolve(hit, lib.guard("duck"), 0.3).result == HitOutcome::Result::Hit);
+    CHECK(lib.guard("guard_high")->kind() == GuardKind::Block);
+}
+
+TEST("hit resolver: only stomps hit a fighter on the floor") {
+    HitData kick;
+    HitData stomp;
+    stomp.hitsDowned = true;
+    CHECK(HitResolver::canHit(kick, Pose::Stand));
+    CHECK(!HitResolver::canHit(kick, Pose::LieFaceUp));
+    CHECK(!HitResolver::canHit(kick, Pose::LieFaceDown));
+    CHECK(HitResolver::canHit(stomp, Pose::LieFaceUp));
+    CHECK(HitResolver::canHit(stomp, Pose::Stand));
+}
+
+TEST("validator: a move that ends on the floor needs a way to get up") {
+    MoveLibrary lib = sample();
+    HitData h;
+    h.time = 0.5;
+    h.onHit = "flinch";
+    lib.addMove(MoveData("floor_kick", "", "kick", {"combo", 0, 1}, {h}, {}, 0.1, 0.15, Pose::LieFaceUp, 1.0, Pose::LieFaceUp));
+    CHECK(mentions(LibraryValidator().check(lib), "move \"floor_kick\": ends lie_up but \"getups\" has no way up"));
+    lib.setGetup(Pose::LieFaceUp, {"getup", 0, 1.5});
+    CHECK(!mentions(LibraryValidator().check(lib), "floor_kick"));
+    CHECK(lib.getup(Pose::LieFaceUp) != nullptr);
+    CHECK(lib.getup(Pose::LieFaceDown) == nullptr);
 }
 
 TEST("validator: guards cannot block throws") {
     MoveLibrary lib = sample();
     lib.addGuard(GuardData("cheat", "", {"guard", 0, 2}, 0.5, 1.5, {AttackLevel::Throw}));
-    CHECK(mentions(LibraryValidator().check(lib), "guard \"cheat\": throws cannot be blocked"));
+    lib.addGuard(GuardData("late", "", {"guard", 0, 1}, 0.5, 1.5, {AttackLevel::High}));
+    const auto problems = LibraryValidator().check(lib);
+    CHECK(mentions(problems, "guard \"cheat\": throws cannot be blocked"));
+    CHECK(mentions(problems, "guard \"late\": \"active\" must lie inside [from, to]"));
 }
 
 TEST("library: errors name the entry that is wrong") {

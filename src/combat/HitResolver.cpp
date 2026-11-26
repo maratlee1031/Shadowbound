@@ -9,12 +9,25 @@ namespace sd {
 bool HitResolver::inRange(const HitData& hit, double distance) {
     if (distance < 0.0) return false;   // defender is behind the attacker
     if (hit.level == AttackLevel::Throw) return std::fabs(distance - hit.reach) <= kGrabTolerance;
-    return distance <= hit.reach + kBodyDepth;
+    return distance <= hit.reach + kReachTolerance;
+}
+
+bool HitResolver::canHit(const HitData& hit, Pose defenderPose) {
+    const bool down = defenderPose == Pose::LieFaceUp || defenderPose == Pose::LieFaceDown;
+    return !down || hit.hitsDowned;
+}
+
+HitOutcome HitResolver::resolve(const HitData& hit, const GuardData* guard, double guardClipTime) const {
+    return resolve(hit, guard && guard->isActiveAt(guardClipTime) ? guard : nullptr);
 }
 
 HitOutcome HitResolver::resolve(const HitData& hit, const GuardData* guard) const {
     HitOutcome out;
     if (guard && guard->blocks(hit.level)) {
+        if (guard->isDodge()) {
+            out.result = HitOutcome::Result::Evaded;
+            return out;
+        }
         out.result = HitOutcome::Result::Blocked;
         out.blockstun = hit.blockstun;
         out.pushback = hit.pushback;

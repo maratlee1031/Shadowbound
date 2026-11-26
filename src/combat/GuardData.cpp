@@ -4,13 +4,14 @@
 
 namespace sd {
 
-GuardData::GuardData(std::string id, std::string name, ClipRange clip, double holdFrom, double holdTo,
-                     std::set<AttackLevel> blocks)
+GuardData::GuardData(std::string id, std::string name, ClipRange clip, double activeFrom, double activeTo,
+                     std::set<AttackLevel> blocks, GuardKind kind)
     : id_(std::move(id)),
       name_(std::move(name)),
       clip_(std::move(clip)),
-      holdFrom_(holdFrom),
-      holdTo_(holdTo),
-      blocks_(std::move(blocks)) {}
+      activeFrom_(activeFrom),
+      activeTo_(activeTo),
+      blocks_(std::move(blocks)),
+      kind_(kind) {}
 
 }  // namespace sd

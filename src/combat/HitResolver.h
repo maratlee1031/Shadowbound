@@ -1,5 +1,7 @@
 #pragma once
 
+#include "combat/CombatTypes.h"
+
 namespace sd {
 
 class MoveLibrary;
@@ -9,7 +11,11 @@ struct HitData;
 
 // What happens to a defender when a hit connects.
 struct HitOutcome {
-    enum class Result { Hit, Blocked };
+    enum class Result {
+        Hit,      // the defender plays `reaction` and loses `damage`
+        Blocked,  // stopped by a guard: blockstun and pushback, no damage
+        Evaded    // dodged: nothing happens
+    };
 
     Result result = Result::Hit;
     const ReactionData* reaction = nullptr;   // the reaction to play when Result::Hit
@@ -24,16 +30,23 @@ class HitResolver {
 public:
     explicit HitResolver(const MoveLibrary& library) : library_(library) {}
 
-    // guard: the defender's active guard, or nullptr when it isn't guarding
+    // guard: the defender's guard if its active window is on right now, or nullptr
     HitOutcome resolve(const HitData& hit, const GuardData* guard) const;
 
-    // Whether the hit reaches a defender `distance` body heights in front of where the attacker
-    // started the move. Strikes reach up to `reach` plus the defender's body depth; throws only
-    // grab a defender standing near `reach`.
+    // Same, given the guard the defender is performing and how far into its clip it is:
+    // a guard raised too early or too late does not count.
+    HitOutcome resolve(const HitData& hit, const GuardData* guard, double guardClipTime) const;
+
+    // Whether the hit reaches a defender whose hips are `distance` body heights in front of the
+    // attacker's hips at the moment of the hit. Throws only grab a defender standing near `reach`.
     static bool inRange(const HitData& hit, double distance);
 
-    static constexpr double kBodyDepth = 0.15;      // body heights
-    static constexpr double kGrabTolerance = 0.3;   // body heights
+    // A fighter lying on the floor can only be hit by moves made for it (stomps); everything else
+    // passes over it. Fighters on their feet (or in the air) can be hit by anything.
+    static bool canHit(const HitData& hit, Pose defenderPose);
+
+    static constexpr double kReachTolerance = 0.08;  // body heights
+    static constexpr double kGrabTolerance = 0.3;    // body heights
 
 private:
     const MoveLibrary& library_;

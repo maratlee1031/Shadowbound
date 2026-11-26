@@ -60,8 +60,11 @@ MoveData MoveLibrary::readMove(const JsonValue& v) {
         hit.damage = static_cast<int>(h.number("damage", 0));
         hit.reach = h.number("reach", 0.0);
         hit.onHit = h.at("onHit").asString();
+        hit.mirrorReaction = h.boolean("mirror", false);
+        hit.knockback = h.number("knockback", hit.knockback);
         hit.blockstun = h.number("blockstun", hit.blockstun);
         hit.pushback = h.number("pushback", hit.pushback);
+        hit.hitsDowned = h.boolean("hitsDowned", false);
         hits.push_back(std::move(hit));
     }
     Pairing pairing;
@@ -71,9 +74,12 @@ MoveData MoveLibrary::readMove(const JsonValue& v) {
         else if (mode == "offset") pairing.mode = Pairing::Mode::Offset;
         else throw std::invalid_argument("unknown pairing mode \"" + mode + "\" (expected shared or offset)");
         pairing.distance = p->number("distance", 0.0);
+        pairing.lateral = p->number("lateral", 0.0);
     }
     return MoveData(v.at("id").asString(), v.string("name", ""), v.string("kind", ""), readRange(v),
-                    std::move(hits), pairing, v.number("blendIn", 0.1), v.number("blendOut", 0.15));
+                    std::move(hits), pairing, v.number("blendIn", 0.1), v.number("blendOut", 0.15),
+                    parsePose(v.string("startPose", "stand")), v.number("rate", 1.0),
+                    parsePose(v.string("endPose", "stand")));
 }
 
 ReactionData MoveLibrary::readReaction(const JsonValue& v) {
@@ -85,6 +91,7 @@ ReactionData MoveLibrary::readReaction(const JsonValue& v) {
         step.endPose = parsePose(s.string("end", "stand"));
         step.holdEnd = s.number("holdEnd", 0.0);
         step.syncWithAttacker = s.boolean("sync", false);
+        step.blendIn = s.number("blendIn", -1.0);
         steps.push_back(std::move(step));
     }
     return ReactionData(v.at("id").asString(), v.string("name", ""), std::move(steps));
@@ -93,17 +100,28 @@ ReactionData MoveLibrary::readReaction(const JsonValue& v) {
 GuardData MoveLibrary::readGuard(const JsonValue& v) {
     std::set<AttackLevel> blocks;
     for (const JsonValue& b : v.at("blocks").asArray()) blocks.insert(parseAttackLevel(b.asString()));
-    const JsonValue& hold = v.at("hold");
-    if (hold.asArray().size() != 2) throw std::invalid_argument("\"hold\" must be [from, to]");
-    return GuardData(v.at("id").asString(), v.string("name", ""), readRange(v), hold.asArray()[0].asNumber(),
-                     hold.asArray()[1].asNumber(), std::move(blocks));
+    const JsonValue& active = v.at("active");
+    if (active.asArray().size() != 2) throw std::invalid_argument("\"active\" must be [from, to]");
+    const std::string type = v.string("type", "block");
+    if (type != "block" && type != "dodge") throw std::invalid_argument("unknown guard type \"" + type + "\" (expected block or dodge)");
+    return GuardData(v.at("id").asString(), v.string("name", ""), readRange(v), active.asArray()[0].asNumber(),
+                     active.asArray()[1].asNumber(), std::move(blocks), type == "dodge" ? GuardKind::Dodge : GuardKind::Block);
 }
 
 LocomotionData MoveLibrary::readLocomotion(const JsonValue& v) {
     LocomotionData l;
-    l.idle = withContext("locomotion.idle", v.at("idle"), readRange);
+    const JsonValue& idle = v.at("idle");
+    if (idle.isArray()) {   // several variations
+        for (std::size_t i = 0; i < idle.asArray().size(); ++i) {
+            l.idles.push_back(withContext("locomotion.idle[" + std::to_string(i) + "]", idle.asArray()[i], readRange));
+        }
+    } else {
+        l.idles.push_back(withContext("locomotion.idle", idle, readRange));
+    }
     l.forward = withContext("locomotion.forward", v.at("forward"), readRange);
     l.backward = withContext("locomotion.backward", v.at("backward"), readRange);
+    l.forwardRate = v.at("forward").number("rate", l.forwardRate);
+    l.backwardRate = v.at("backward").number("rate", l.backwardRate);
     l.forwardSpeed = v.at("forward").number("speed", l.forwardSpeed);
     l.backwardSpeed = v.at("backward").number("speed", l.backwardSpeed);
     return l;
@@ -123,6 +141,12 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
             lib.addClip({clips.keys()[i], clips.valueAt(i).at("file").asString()});
         }
         lib.setLocomotion(withContext("locomotion", root.at("locomotion"), readLocomotion));
+        if (const JsonValue* getups = root.find("getups")) {
+            for (std::size_t i = 0; i < getups->keys().size(); ++i) {
+                const std::string& pose = getups->keys()[i];
+                lib.setGetup(parsePose(pose), withContext("getups." + pose, getups->valueAt(i), readRange));
+            }
+        }
         const auto& reactions = root.at("reactions").asArray();
         for (std::size_t i = 0; i < reactions.size(); ++i) {
             lib.addReaction(withContext("reactions[" + std::to_string(i) + "]", reactions[i], readReaction));
@@ -173,6 +197,20 @@ void MoveLibrary::addReaction(ReactionData reaction) {
 void MoveLibrary::addGuard(GuardData guard) {
     if (findById(guards_, guard.id())) throw std::invalid_argument("duplicate guard id \"" + guard.id() + "\"");
     guards_.push_back(std::move(guard));
+}
+
+void MoveLibrary::setGetup(Pose from, ClipRange clip) {
+    for (auto& g : getups_) {
+        if (g.first == from) { g.second = std::move(clip); return; }
+    }
+    getups_.emplace_back(from, std::move(clip));
+}
+
+const ClipRange* MoveLibrary::getup(Pose from) const {
+    for (const auto& g : getups_) {
+        if (g.first == from) return &g.second;
+    }
+    return nullptr;
 }
 
 const ClipInfo* MoveLibrary::clip(std::string_view id) const { return findClip(clips_, id); }

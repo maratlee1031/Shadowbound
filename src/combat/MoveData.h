@@ -14,12 +14,15 @@ struct HitData {
     std::string limb;         // canonical bone that strikes (e.g. "RightFoot"), for effects and debugging
     AttackLevel level = AttackLevel::Mid;
     int damage = 0;
-    double reach = 0.0;       // body heights from where the attacker stood when the move started
-                              // (includes the move's own forward motion); for throws, where the
-                              // defender must stand to be grabbed
+    double reach = 0.0;       // body heights between the two fighters' hips at the moment of contact
+                              // when the strike just touches the defender's body; for throws, where
+                              // the defender must stand to be grabbed
     std::string onHit;        // reaction id the defender plays when this hit lands
+    bool mirrorReaction = false;  // play the reaction mirrored (the blow comes from the other side)
+    double knockback = 0.1;   // body heights the defender is driven back when hit
     double blockstun = 0.2;   // seconds the defender is stuck in guard when this hit is blocked
     double pushback = 0.05;   // body heights the defender slides back when blocking
+    bool hitsDowned = false;  // can hit a defender lying on the floor (a stomp); others pass over it
 
     double activeStart() const { return time - window * 0.5; }
     double activeEnd() const { return time + window * 0.5; }
@@ -34,7 +37,9 @@ struct Pairing {
         Offset        // clips recorded separately: defender stands `distance` in front, facing back
     };
     Mode mode = Mode::None;
-    double distance = 0.0;    // body heights, for Mode::Offset
+    double distance = 0.0;    // body heights in front of the attacker, for Mode::Offset
+    double lateral = 0.0;     // body heights to the attacker's right, for Mode::Offset
+                              // (a takedown goes in with the head beside the body, not through it)
 };
 
 // An attack: which part of which clip it plays, and when and how it hits.
@@ -42,7 +47,8 @@ struct Pairing {
 class MoveData {
 public:
     MoveData(std::string id, std::string name, std::string kind, ClipRange clip, std::vector<HitData> hits,
-             Pairing pairing = {}, double blendIn = 0.1, double blendOut = 0.15);
+             Pairing pairing = {}, double blendIn = 0.1, double blendOut = 0.15, Pose startPose = Pose::Stand,
+             double rate = 1.0, Pose endPose = Pose::Stand);
 
     const std::string& id() const { return id_; }
     const std::string& name() const { return name_; }
@@ -52,11 +58,18 @@ public:
     const Pairing& pairing() const { return pairing_; }
     double blendIn() const { return blendIn_; }
     double blendOut() const { return blendOut_; }
+    // The pose the fighter must be in to use this move: Stand for normal moves,
+    // LieFaceUp for attacks made from the floor instead of getting up.
+    Pose startPose() const { return startPose_; }
+    // The pose the move ends in. Anything but Stand is followed by MoveLibrary::getup(endPose()).
+    Pose endPose() const { return endPose_; }
+    // Playback speed: 1.2 plays the clip 20% faster. Hit times stay in clip time.
+    double rate() const { return rate_; }
 
     bool isThrow() const;
 
-    // Timing, all in seconds of play time (clip time minus clip().from)
-    double totalTime() const { return clip_.length(); }
+    // Timing, all in real seconds (clip seconds divided by rate())
+    double totalTime() const { return clip_.length() / rate_; }
     double startupTime() const;    // until the first hit becomes active
     double recoveryTime() const;   // after the last hit stops being active
 
@@ -73,6 +86,9 @@ private:
     Pairing pairing_;
     double blendIn_;
     double blendOut_;
+    Pose startPose_;
+    double rate_;
+    Pose endPose_;
 };
 
 }  // namespace sd

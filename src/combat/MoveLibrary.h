@@ -19,12 +19,14 @@ struct ClipInfo {
     std::string file;   // path under raw_assets/, e.g. "motions/kinemiq/Punch_jab_left_2.fbx"
 };
 
-// Standing, walking forward and walking backward.
+// Standing and walking. `forward` and `backward` are each one seamless walk cycle.
 struct LocomotionData {
-    ClipRange idle;
+    std::vector<ClipRange> idles;   // idle variations; one is picked at random each time an idle ends
     ClipRange forward;
     ClipRange backward;
-    double forwardSpeed = 0.3;    // body heights per second
+    double forwardRate = 1.0;       // playback speed of the walk cycles
+    double backwardRate = 1.0;
+    double forwardSpeed = 0.3;      // resulting walk speed in body heights per second
     double backwardSpeed = 0.25;
 };
 
@@ -48,18 +50,21 @@ public:
     void addReaction(ReactionData reaction);
     void addGuard(GuardData guard);
     void setLocomotion(LocomotionData locomotion) { locomotion_ = std::move(locomotion); }
+    void setGetup(Pose from, ClipRange clip);   // how to stand up from a lying pose
 
     // Lookup by id; nullptr when unknown
     const ClipInfo* clip(std::string_view id) const;
     const MoveData* move(std::string_view id) const;
     const ReactionData* reaction(std::string_view id) const;
     const GuardData* guard(std::string_view id) const;
+    const ClipRange* getup(Pose from) const;   // nullptr when none is defined for that pose
 
     const std::vector<ClipInfo>& clips() const { return clips_; }
     const std::vector<MoveData>& moves() const { return moves_; }
     const std::vector<ReactionData>& reactions() const { return reactions_; }
     const std::vector<GuardData>& guards() const { return guards_; }
     const LocomotionData& locomotion() const { return locomotion_; }
+    const std::vector<std::pair<Pose, ClipRange>>& getups() const { return getups_; }
 
 private:
     static ClipRange readRange(const JsonValue& v);
@@ -73,6 +78,7 @@ private:
     std::vector<ReactionData> reactions_;
     std::vector<GuardData> guards_;
     LocomotionData locomotion_;
+    std::vector<std::pair<Pose, ClipRange>> getups_;
 };
 
 }  // namespace sd
