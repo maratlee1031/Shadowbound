@@ -1,0 +1,174 @@
+#include <string>
+
+#include "TestFramework.h"
+#include "combat/Controls.h"
+#include "combat/HitResolver.h"
+#include "combat/LibraryValidator.h"
+#include "combat/MoveLibrary.h"
+
+using namespace sd;
+
+namespace sd {
+std::ostream& operator<<(std::ostream& os, Direction v) { return os << toString(v); }
+}  // namespace sd
+
+namespace {
+
+// A tiny library with two styles: the default walk and its own (capoeira-like) walk.
+const char* kStyles = R"({
+  "clips": {
+    "idle": { "file": "idle.fbx" }, "walk": { "file": "walk.fbx" }, "ginga": { "file": "ginga.fbx" },
+    "jab": { "file": "jab.fbx" }, "kick": { "file": "kick.fbx" }, "hit": { "file": "hit.fbx" },
+    "guard": { "file": "guard.fbx" }, "duck": { "file": "duck.fbx" },
+    "throw": { "file": "throw.fbx" }, "thrown": { "file": "thrown.fbx" }, "land": { "file": "land.fbx" }
+  },
+  "locomotion": {
+    "idle": [ { "clip": "idle", "from": 0, "to": 2 } ],
+    "forward": { "clip": "walk", "from": 0, "to": 1, "speed": 1.4 },
+    "backward": { "clip": "walk", "from": 0, "to": 1, "speed": 1.2 }
+  },
+  "guards": [
+    { "id": "block", "clip": "guard", "from": 0, "to": 1, "active": [0.3, 0.5], "blocks": ["high"] },
+    { "id": "duck", "type": "dodge", "clip": "duck", "from": 0, "to": 1, "active": [0.2, 0.6], "blocks": ["high"] }
+  ],
+  "reactions": [
+    { "id": "flinch", "steps": [ { "clip": "hit", "from": 0, "to": 0.4 } ] },
+    { "id": "thrown", "steps": [ { "clip": "thrown", "from": 1.5, "to": 3, "sync": true } ] }
+  ],
+  "moves": [
+    { "id": "jab", "clip": "jab", "from": 0, "to": 0.8, "hits": [ { "time": 0.3, "level": "high", "onHit": "flinch" } ] },
+    { "id": "kick", "clip": "kick", "from": 0, "to": 1.2, "hits": [ { "time": 0.6, "level": "mid", "onHit": "flinch" } ] },
+    { "id": "leap_throw", "kind": "throw", "clip": "throw", "from": 0, "to": 2,
+      "pairing": { "mode": "offset", "distance": 0.3, "lateral": 0.1, "yaw": 15 },
+      "lift": { "from": 0.6, "to": 2, "dy": -0.1, "ramp": 0.3 },
+      "hold": { "from": 1.2, "to": 1.9, "victim": "Head", "attacker": ["Hips"], "offset": 0.2 },
+      "recover": { "clip": "land", "from": 0.5, "to": 1.5, "rate": 2 },
+      "hits": [ { "time": 1.0, "level": "throw", "onHit": "thrown" } ] }
+  ],
+  "styles": [
+    { "id": "boxer", "name": "Boxer",
+      "controls": {
+        "punch": { "neutral": "jab", "up_forward": "kick" },
+        "kick":  { "neutral": "kick" },
+        "dodge": { "neutral": "duck" },
+        "guard": { "neutral": "block", "forward": "leap_throw" } } },
+    { "id": "dancer", "name": "Dancer",
+      "locomotion": {
+        "idle": [ { "clip": "ginga", "from": 0, "to": 3 } ],
+        "forward": { "clip": "ginga", "from": 3, "to": 4, "rate": 1.25, "speed": 1.0 },
+        "backward": { "clip": "ginga", "from": 4, "to": 5, "speed": 0.75 } },
+      "controls": {
+        "punch": { "neutral": "jab" }, "kick": { "neutral": "kick" },
+        "dodge": { "neutral": "duck" }, "guard": { "neutral": "block" } } }
+  ]
+})";
+
+MoveLibrary styled() { return MoveLibrary::fromJsonText(kStyles); }
+
+bool mentions(const std::vector<std::string>& problems, const std::string& text) {
+    for (const auto& p : problems) {
+        if (p.find(text) != std::string::npos) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST("controls: phone tilt picks one of 8 directions relative to the facing") {
+    CHECK_EQ(directionFromTilt(0.05, 0.1, 1), Direction::Neutral);   // inside the dead zone
+    CHECK_EQ(directionFromTilt(0.8, 0.0, 1), Direction::Forward);
+    CHECK_EQ(directionFromTilt(0.8, 0.0, -1), Direction::Back);      // facing left: tilting right walks away
+    CHECK_EQ(directionFromTilt(0.0, 0.8, 1), Direction::Up);
+    CHECK_EQ(directionFromTilt(0.0, -0.8, -1), Direction::Down);
+    CHECK_EQ(directionFromTilt(0.6, 0.6, 1), Direction::UpForward);
+    CHECK_EQ(directionFromTilt(-0.6, 0.6, 1), Direction::UpBack);
+    CHECK_EQ(directionFromTilt(0.6, -0.6, 1), Direction::DownForward);
+    CHECK_EQ(directionFromTilt(0.6, -0.6, -1), Direction::DownBack);
+    CHECK_EQ(directionFromTilt(0.9, 0.3, 1), Direction::Forward);    // 18 degrees: still the forward sector
+    CHECK_EQ(parseDirection("up_back"), Direction::UpBack);
+    CHECK_THROWS(parseDirection("sideways"), std::invalid_argument);
+}
+
+TEST("controls: an unbound diagonal falls back to horizontal, vertical, then neutral") {
+    ControlScheme c;
+    c.bind(Button::Punch, Direction::Neutral, "jab");
+    c.bind(Button::Punch, Direction::Forward, "cross");
+    c.bind(Button::Punch, Direction::Up, "uppercut");
+    c.bind(Button::Punch, Direction::UpBack, "hook");
+    CHECK_EQ(*c.action(Button::Punch, Direction::UpBack), std::string("hook"));      // its own
+    CHECK_EQ(*c.action(Button::Punch, Direction::UpForward), std::string("cross"));  // horizontal part first
+    CHECK_EQ(*c.action(Button::Punch, Direction::DownBack), std::string("jab"));     // nothing near: neutral
+    CHECK_EQ(*c.action(Button::Punch, Direction::Up), std::string("uppercut"));
+    CHECK(c.action(Button::Kick, Direction::Neutral) == nullptr);                    // button not bound at all
+}
+
+TEST("styles: each style has its own controls, and its own walk if it says so") {
+    const MoveLibrary lib = styled();
+    CHECK_EQ(lib.styles().size(), 2u);
+    const FightingStyle* boxer = lib.style("boxer");
+    const FightingStyle* dancer = lib.style("dancer");
+    CHECK(boxer && dancer);
+    CHECK_EQ(boxer->locomotion().forward.clip, std::string("walk"));    // the library's default walk
+    CHECK_EQ(dancer->locomotion().forward.clip, std::string("ginga"));   // its own
+    CHECK_NEAR(dancer->locomotion().forwardRate, 1.25, 1e-9);
+    CHECK_EQ(*boxer->controls().action(Button::Guard, Direction::DownForward), std::string("leap_throw"));
+    CHECK_EQ(*dancer->controls().action(Button::Guard, Direction::Forward), std::string("block"));
+    CHECK(LibraryValidator().check(lib).empty());
+}
+
+TEST("validator: style buttons must lead to the right kind of action") {
+    MoveLibrary lib = styled();
+    ControlScheme bad;
+    bad.bind(Button::Punch, Direction::Neutral, "duck");         // a dodge on the punch button
+    bad.bind(Button::Kick, Direction::Neutral, "kick");
+    bad.bind(Button::Dodge, Direction::Neutral, "jab");          // a strike on the dodge button
+    bad.bind(Button::Guard, Direction::Forward, "kick");         // a strike on guard, and no neutral guard
+    bad.bind(Button::Kick, Direction::Up, "nothing_like_this");
+    lib.addStyle(FightingStyle("broken", "", lib.locomotion(), bad));
+    const auto problems = LibraryValidator().check(lib);
+    CHECK(mentions(problems, "punch+neutral -> \"duck\": punch and kick do standing strikes"));
+    CHECK(mentions(problems, "dodge+neutral -> \"jab\": dodge must be a dodge"));
+    CHECK(mentions(problems, "guard+forward -> \"kick\": guard must be a block or a throw"));
+    CHECK(mentions(problems, "style \"broken\": guard has no \"neutral\" binding"));
+    CHECK(mentions(problems, "no such move or guard"));
+}
+
+TEST("staging: lift eases in and out, recover adds to the busy time, hold is read") {
+    const MoveLibrary lib = styled();
+    const MoveData& m = *lib.move("leap_throw");
+    const MoveStaging& s = m.staging();
+    CHECK(s.lift.active());
+    CHECK_NEAR(s.lift.at(0.5), 0.0, 1e-9);     // before it starts
+    CHECK_NEAR(s.lift.at(0.75), -0.05, 1e-9);  // half way through the ease-in
+    CHECK_NEAR(s.lift.at(1.3), -0.1, 1e-9);    // fully lowered
+    CHECK_NEAR(s.lift.at(2.0), 0.0, 1e-9);     // back by the end
+    CHECK(s.recover.has_value());
+    CHECK_NEAR(m.busyTime(), 2.0 + 0.5, 1e-9);  // 1 s of landing clip at double speed
+    CHECK(s.hold.has_value());
+    CHECK_EQ(s.hold->victimBone, std::string("Head"));
+    CHECK_NEAR(*s.hold->offset, 0.2, 1e-9);
+    CHECK_NEAR(m.pairing().yaw, 15.0, 1e-9);
+    CHECK(!lib.move("jab")->staging().recover && !lib.move("jab")->staging().lift.active());
+}
+
+TEST("validator: staging must fit its move") {
+    MoveLibrary lib = styled();
+    MoveData strike = *lib.move("jab");
+    MoveData copy("jab_hold", "", "", strike.clip(), strike.hits());
+    MoveStaging s;
+    s.hold = Hold{0.1, 0.5, "Head", {"Hips"}, std::nullopt};            // a strike holds nobody
+    s.lift = Lift{0.5, 3.0, -0.1, 0.3};                                  // ends after the clip
+    s.recover = Recovery{{"missing_clip", 0.0, 1.0}, 0.2, 1.0};
+    copy.setStaging(s);
+    lib.addMove(copy);
+    const auto problems = LibraryValidator().check(lib);
+    CHECK(mentions(problems, "move \"jab_hold\": only throws can \"hold\""));
+    CHECK(mentions(problems, "move \"jab_hold\": \"lift\" must lie inside the clip window"));
+    CHECK(mentions(problems, "move \"jab_hold\" recover: unknown clip \"missing_clip\""));
+}
+
+TEST("spacing: a defender standing too close is pushed out to where the move connects") {
+    CHECK_NEAR(HitResolver::pushIntoRange(0.15, 0.55), 0.40, 1e-9);
+    CHECK_NEAR(HitResolver::pushIntoRange(0.53, 0.55), 0.0, 1e-9);   // close enough already
+    CHECK_NEAR(HitResolver::pushIntoRange(0.90, 0.55), 0.0, 1e-9);   // too far is a real miss: never pulled in
+}

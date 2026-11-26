@@ -21,6 +21,15 @@ MoveData::MoveData(std::string id, std::string name, std::string kind, ClipRange
     std::sort(hits_.begin(), hits_.end(), [](const HitData& a, const HitData& b) { return a.time < b.time; });
 }
 
+double Lift::at(double clipTime) const {
+    if (!active() || clipTime <= from || clipTime >= to) return 0.0;
+    const auto smooth = [](double x) { x = std::clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); };
+    const double r = ramp > 0.0 ? ramp : 1e-9;
+    return height * std::min(smooth((clipTime - from) / r), smooth((to - clipTime) / r));
+}
+
+double MoveData::busyTime() const { return totalTime() + (staging_.recover ? staging_.recover->time() : 0.0); }
+
 bool MoveData::isThrow() const {
     return std::any_of(hits_.begin(), hits_.end(), [](const HitData& h) { return h.level == AttackLevel::Throw; });
 }

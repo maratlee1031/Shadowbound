@@ -21,11 +21,13 @@ add_library(sd_core
   src/combat/MoveLibrary.cpp
   src/combat/LibraryValidator.cpp
   src/combat/HitResolver.cpp
+  src/combat/Controls.cpp
+  src/combat/FightingStyle.cpp
 )
 target_include_directories(sd_core PUBLIC src)
 
 enable_testing()
-add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_moves.cpp)
+add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_moves.cpp tests/test_controls.cpp)
 target_link_libraries(core_tests PRIVATE sd_core)
 target_compile_definitions(core_tests PRIVATE SD_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(NAME core_tests COMMAND core_tests)

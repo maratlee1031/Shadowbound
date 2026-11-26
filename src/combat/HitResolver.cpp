@@ -39,4 +39,8 @@ HitOutcome HitResolver::resolve(const HitData& hit, const GuardData* guard) cons
     return out;
 }
 
+double HitResolver::pushIntoRange(double distance, double connectDistance) {
+    return distance < connectDistance - kSpacingSlack ? connectDistance - distance : 0.0;
+}
+
 }  // namespace sd

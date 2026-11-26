@@ -5,7 +5,9 @@
 #include <string_view>
 #include <vector>
 
+#include "combat/FightingStyle.h"
 #include "combat/GuardData.h"
+#include "combat/Locomotion.h"
 #include "combat/MoveData.h"
 #include "combat/ReactionData.h"
 
@@ -17,17 +19,6 @@ class JsonValue;
 struct ClipInfo {
     std::string id;
     std::string file;   // path under raw_assets/, e.g. "motions/kinemiq/Punch_jab_left_2.fbx"
-};
-
-// Standing and walking. `forward` and `backward` are each one seamless walk cycle.
-struct LocomotionData {
-    std::vector<ClipRange> idles;   // idle variations; one is picked at random each time an idle ends
-    ClipRange forward;
-    ClipRange backward;
-    double forwardRate = 1.0;       // playback speed of the walk cycles
-    double backwardRate = 1.0;
-    double forwardSpeed = 0.3;      // resulting walk speed in body heights per second
-    double backwardSpeed = 0.25;
 };
 
 // Thrown when data/moves.json cannot be read or is missing required fields.
@@ -51,6 +42,7 @@ public:
     void addGuard(GuardData guard);
     void setLocomotion(LocomotionData locomotion) { locomotion_ = std::move(locomotion); }
     void setGetup(Pose from, ClipRange clip);   // how to stand up from a lying pose
+    void addStyle(FightingStyle style);
 
     // Lookup by id; nullptr when unknown
     const ClipInfo* clip(std::string_view id) const;
@@ -58,6 +50,7 @@ public:
     const ReactionData* reaction(std::string_view id) const;
     const GuardData* guard(std::string_view id) const;
     const ClipRange* getup(Pose from) const;   // nullptr when none is defined for that pose
+    const FightingStyle* style(std::string_view id) const;
 
     const std::vector<ClipInfo>& clips() const { return clips_; }
     const std::vector<MoveData>& moves() const { return moves_; }
@@ -65,10 +58,13 @@ public:
     const std::vector<GuardData>& guards() const { return guards_; }
     const LocomotionData& locomotion() const { return locomotion_; }
     const std::vector<std::pair<Pose, ClipRange>>& getups() const { return getups_; }
+    const std::vector<FightingStyle>& styles() const { return styles_; }
 
 private:
     static ClipRange readRange(const JsonValue& v);
+    static ControlScheme readControls(const JsonValue& v);
     static MoveData readMove(const JsonValue& v);
+    static MoveStaging readStaging(const JsonValue& v);
     static ReactionData readReaction(const JsonValue& v);
     static GuardData readGuard(const JsonValue& v);
     static LocomotionData readLocomotion(const JsonValue& v);
@@ -79,6 +75,7 @@ private:
     std::vector<GuardData> guards_;
     LocomotionData locomotion_;
     std::vector<std::pair<Pose, ClipRange>> getups_;
+    std::vector<FightingStyle> styles_;
 };
 
 }  // namespace sd

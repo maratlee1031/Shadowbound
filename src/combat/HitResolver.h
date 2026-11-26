@@ -45,7 +45,14 @@ public:
     // passes over it. Fighters on their feet (or in the air) can be hit by anything.
     static bool canHit(const HitData& hit, Pose defenderPose);
 
+    // Spacing: when an attack starts with the defender closer than `connectDistance` (where the
+    // move's first hit lands), the defender is shoved back by the returned amount (body heights)
+    // during the wind-up, so a strike thrown at close range still lands instead of passing behind
+    // the body. A defender farther away is not pulled in: that is a real miss. 0 = no push.
+    static double pushIntoRange(double distance, double connectDistance);
+
     static constexpr double kReachTolerance = 0.08;  // body heights
+    static constexpr double kSpacingSlack = 0.03;    // body heights
     static constexpr double kGrabTolerance = 0.3;    // body heights
 
 private:
