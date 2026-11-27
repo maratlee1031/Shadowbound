@@ -66,6 +66,11 @@ const char* kStyles = R"({
         "punch": { "neutral": "jab" }, "kick": { "neutral": "kick" },
         "guard": { "neutral": "block" }, "move": { "neutral": "roll" }, "super": { "neutral": "leap_throw" } },
       "wakeUp": "rising_kick" }
+  ],
+  "characters": [
+    { "id": "bo", "name": "Bo", "title": "The Boxer", "style": "boxer", "bio": "Quick hands." },
+    { "id": "di", "name": "Di", "style": "dancer", "model": "characters/di.fbx" },
+    { "id": "di_alt", "name": "Di Alt", "style": "dancer" }
   ]
 })";
 
@@ -124,6 +129,24 @@ TEST("styles: each style has its own controls, and its own walk if it says so") 
     CHECK(dancer->hasWakeUp() && dancer->wakeUp() == "rising_kick");   // the super button while knocked down
     CHECK(lib.move("rising_kick")->staging().mirror && !lib.move("jab")->staging().mirror);
     CHECK(LibraryValidator().check(lib).empty());
+}
+
+TEST("characters: each one fights with a style from the library; styles can be shared") {
+    MoveLibrary lib = styled();
+    CHECK_EQ(lib.characters().size(), 3u);
+    const CharacterData* bo = lib.character("bo");
+    CHECK(bo && bo->name() == "Bo" && bo->title() == "The Boxer" && bo->styleId() == "boxer" && bo->model().empty());
+    CHECK(lib.character("di")->model() == "characters/di.fbx");
+    CHECK(lib.character("di")->styleId() == lib.character("di_alt")->styleId());   // same moves, another look
+    CHECK(LibraryValidator().check(lib).empty());
+
+    lib.addCharacter(CharacterData("ghost", "Ghost", "no_such_style"));
+    lib.addCharacter(CharacterData("nameless", "", "boxer", "", "", "nomodel"));
+    const auto problems = LibraryValidator().check(lib);
+    CHECK(mentions(problems, "character \"ghost\": unknown style \"no_such_style\""));
+    CHECK(mentions(problems, "character \"nameless\": needs a name"));
+    CHECK(mentions(problems, "character \"nameless\": \"model\" must be a model file"));
+    CHECK_THROWS(lib.addCharacter(CharacterData("bo", "Bo again", "boxer")), std::invalid_argument);
 }
 
 TEST("chains: pressing again inside a move's window goes on into the next one") {

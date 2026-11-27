@@ -85,6 +85,7 @@ std::vector<std::string> LibraryValidator::check(const MoveLibrary& lib) const {
     checkMovements(lib, out);
     checkEnergy(lib, out);
     checkStyles(lib, out);
+    checkCharacters(lib, out);
     checkWeapons(lib, out);
     return out;
 }
@@ -293,6 +294,17 @@ void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::stri
             else if (move->startPose() != Pose::Stand || move->isThrow() || !move->isSuper()) {
                 out.push_back(what + ": a wake-up must be a super (with a \"cost\") that isn't a throw or a floor attack");
             }
+        }
+    }
+}
+
+void LibraryValidator::checkCharacters(const MoveLibrary& lib, std::vector<std::string>& out) const {
+    for (const CharacterData& c : lib.characters()) {
+        const std::string where = "character " + q(c.id());
+        if (c.name().empty()) out.push_back(where + ": needs a name");
+        if (!lib.style(c.styleId())) out.push_back(where + ": unknown style " + q(c.styleId()));
+        if (!c.model().empty() && c.model().find('.') == std::string::npos) {
+            out.push_back(where + ": \"model\" must be a model file (e.g. characters/Ch15.fbx)");
         }
     }
 }

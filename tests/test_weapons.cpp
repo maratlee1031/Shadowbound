@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -243,6 +244,12 @@ TEST("data/moves.json: the street style throws as supers (大招), the dagger st
         if (id && lib.move(*id) && lib.move(*id)->isThrow() && lib.move(*id)->isSuper()) ++throws;
     }
     CHECK(throws >= 6);
+    // the roster: one character per style, every style played by someone
+    CHECK(lib.characters().size() >= 5u);
+    for (const FightingStyle& st : lib.styles()) {
+        CHECK(std::any_of(lib.characters().begin(), lib.characters().end(),
+                          [&](const CharacterData& c) { return c.styleId() == st.id(); }));
+    }
     const MoveData* knife = lib.move("st_knife");   // grabbed from behind, with a knife
     CHECK(knife && knife->weapon() == "knife" && knife->pairing().yaw == 180.0);
 }

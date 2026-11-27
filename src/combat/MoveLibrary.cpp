@@ -327,6 +327,15 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
                 }));
             }
         }
+        // characters: who plays each style (name, title, bio, model)
+        if (const JsonValue* chars = root.find("characters")) {
+            for (std::size_t i = 0; i < chars->asArray().size(); ++i) {
+                lib.addCharacter(withContext("characters[" + std::to_string(i) + "]", chars->asArray()[i], [](const JsonValue& v) {
+                    return CharacterData(v.at("id").asString(), v.string("name", ""), v.at("style").asString(),
+                                         v.string("title", ""), v.string("bio", ""), v.string("model", ""));
+                }));
+            }
+        }
     } catch (const LibraryLoadError&) {
         throw;
     } catch (const std::exception& e) {
@@ -366,6 +375,13 @@ void MoveLibrary::addGuard(GuardData guard) {
     if (findById(guards_, guard.id())) throw std::invalid_argument("duplicate guard id \"" + guard.id() + "\"");
     guards_.push_back(std::move(guard));
 }
+
+void MoveLibrary::addCharacter(CharacterData character) {
+    if (findById(characters_, character.id())) throw std::invalid_argument("duplicate character id \"" + character.id() + "\"");
+    characters_.push_back(std::move(character));
+}
+
+const CharacterData* MoveLibrary::character(std::string_view id) const { return findById(characters_, id); }
 
 void MoveLibrary::addStyle(FightingStyle style) {
     if (findById(styles_, style.id())) throw std::invalid_argument("duplicate style id \"" + style.id() + "\"");

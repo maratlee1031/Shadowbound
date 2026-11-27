@@ -207,7 +207,36 @@
     "kq_rec_light_a":     {"file": "motions/kinemiq/Recovery_-_after_light_slash_A.fbx"},
     "kq_rec_light_b":     {"file": "motions/kinemiq/Recovery_-_after_light_slash_B.fbx"},
     "kq_rec_light_c":     {"file": "motions/kinemiq/Recovery_-_after_light_slash_C.fbx"},
-    "kq_rec_heavy_a":     {"file": "motions/kinemiq/Recovery_-_after_heavy_slash_A.fbx"}
+    "kq_rec_heavy_a":     {"file": "motions/kinemiq/Recovery_-_after_heavy_slash_A.fbx"},
+    "kq_rec_heavy_b":     {"file": "motions/kinemiq/Recovery_-_after_heavy_slash_B.fbx"},
+    "kq_rec_heavy_c":     {"file": "motions/kinemiq/Recovery_-_after_heavy_slash_C.fbx"},
+    "kq_slash_a":         {"file": "motions/kinemiq/Sword_-_slash_A.fbx"},
+    "kq_rec_slash_a":     {"file": "motions/kinemiq/Recovery_-_after_slash_A.fbx"},
+    "kq_slash_b":         {"file": "motions/kinemiq/Sword_-_slash_B.fbx"},
+    "kq_rec_slash_b":     {"file": "motions/kinemiq/Recovery_-_after_slash_B.fbx"},
+    "kq_slash_c":         {"file": "motions/kinemiq/Sword_-_slash_C.fbx"},
+    "kq_slash_combo":     {"file": "motions/kinemiq/Sword_-_slash_combo.fbx"},
+    "kq_heavy_combo":     {"file": "motions/kinemiq/Sword_-_heavy_combo.fbx"},
+    "kq_heavy_c":         {"file": "motions/kinemiq/Sword_-_heavy_slash_C.fbx"},
+    "kq_heavy_d":         {"file": "motions/kinemiq/Sword_-_heavy_slash_D.fbx"},
+    "kq_light_d":         {"file": "motions/kinemiq/Sword_-_light_slash_D.fbx"},
+    "kq_aerial_a":        {"file": "motions/kinemiq/Sword_-_aerial_slash_A.fbx"},
+    "kq_rec_aerial_a":    {"file": "motions/kinemiq/Recovery_-_after_aerial_slash_A.fbx"},
+    "kq_aerial_b":        {"file": "motions/kinemiq/Sword_-_aerial_slash_B.fbx"},
+    "kq_sword_slash":     {"file": "motions/kinemiq/Sword_slash.fbx"},
+    "gs2_heavy":          {"file": "motions/mixamo/Heavy Weapon Swing.fbx"},
+    "sw1_combo":          {"file": "motions/mixamo/One Hand Sword Combo.fbx"},
+    "sw1_inward":         {"file": "motions/mixamo/Stable Sword Inward Slash.fbx"},
+    "sw1_outward":        {"file": "motions/mixamo/Stable Sword Outward Slash.fbx"},
+    "axe_horizontal":     {"file": "motions/mixamo/Axe Horizontal.fbx"},
+    "axe_downward":       {"file": "motions/mixamo/Axe Downward.fbx"},
+    "axe_backhand":       {"file": "motions/mixamo/Axe Backhand.fbx"},
+    "axe_360_high":       {"file": "motions/mixamo/Axe 360 High.fbx"},
+    "axe_360_low":        {"file": "motions/mixamo/Axe 360 Low.fbx"},
+    "axe_combo_1":        {"file": "motions/mixamo/Axe Combo 1.fbx"},
+    "axe_combo_2":        {"file": "motions/mixamo/Axe Combo 2.fbx"},
+    "axe_combo_3":        {"file": "motions/mixamo/Axe Combo 3.fbx"},
+    "axe_run_jump":       {"file": "motions/mixamo/Axe Run Jump Attack.fbx"}
   },
 
   "locomotion": {
@@ -580,6 +609,13 @@
     {"id": "gs_side_kick", "name": "大劍側踢", "kind": "great_sword", "clip": "gs_side_kick", "from": 0.2, "to": 1.73, "hits": [
       {"time": 0.8, "window": 0.1, "limb": "LeftFoot", "reach": 0.66, "level": "mid", "damage": 8, "onHit": "stomach_hit", "knockback": 0.25}
     ] },
+    {"id": "gs_heavy_swing", "name": "大劍蓄力揮", "kind": "great_sword", "clip": "gs2_heavy", "from": 1.2, "to": 4.2, "weapon": "great_sword", "hits": [
+      {"time": 2.55, "window": 0.1, "limb": "Weapon", "reach": 0.71, "level": "high", "damage": 16, "onHit": "stagger_back", "knockback": 0.4}
+    ] },
+    {"id": "gs_combo_tail", "name": "大劍連斬・續", "kind": "great_sword", "clip": "gs_combo", "from": 1.3, "to": 3.3, "weapon": "great_sword", "face": "travel", "hits": [
+      {"time": 1.8, "window": 0.1, "limb": "Weapon", "reach": 0.76, "level": "mid", "damage": 9, "onHit": "side_hit", "knockback": 0.25},
+      {"time": 2.7, "window": 0.1, "limb": "Weapon", "reach": 0.52, "level": "high", "damage": 12, "onHit": "stagger_back", "knockback": 0.25}
+    ] },
     {"id": "ss_combo_slash", "name": "劍盾連斬", "kind": "sword_shield", "clip": "ss_combo", "from": 0.3, "to": 3.0, "weapon": "sword", "face": "clip", "hits": [
       {"time": 0.7, "window": 0.1, "limb": "Weapon", "reach": 0.9, "level": "high", "damage": 6, "onHit": "flinch_head_light", "knockback": 0.06},
       {"time": 1.24, "window": 0.1, "limb": "Weapon", "reach": 0.81, "level": "mid", "damage": 7, "onHit": "side_hit", "knockback": 0.06},
@@ -612,13 +648,13 @@
     {"id": "ss_sparta_kick", "name": "斯巴達踢", "kind": "sword_shield", "clip": "ss_kick", "from": 0.0, "to": 1.2, "face": "clip", "hits": [
       {"time": 0.52, "window": 0.1, "limb": "RightFoot", "reach": 0.68, "level": "mid", "damage": 9, "onHit": "stagger_back", "knockback": 0.45}
     ] },
-    {"id": "sw_light_a", "name": "爪刀輕斬", "kind": "dagger", "clip": "kq_light_a", "from": 0.0, "to": 0.37, "rate": 0.65, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_light_a", "from": 0.0, "to": 0.5, "rate": 0.8, "blendIn": 0.05}, "hits": [
+    {"id": "sw_light_a", "name": "爪刀輕斬", "kind": "dagger", "clip": "kq_light_a", "from": 0.0, "to": 0.37, "rate": 0.65, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_light_a", "from": 0.0, "to": 0.5, "rate": 0.8, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_light_b", "window": [0.18, 0.37]}], "hits": [
       {"time": 0.22, "window": 0.1, "limb": "Weapon", "reach": 0.96, "level": "mid", "damage": 5, "onHit": "flinch_body_light", "knockback": 0.06}
     ] },
-    {"id": "sw_light_b", "name": "爪刀回斬", "kind": "dagger", "clip": "kq_light_b", "from": 0.0, "to": 0.43, "rate": 0.65, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_light_b", "from": 0.0, "to": 0.57, "rate": 0.8, "blendIn": 0.05}, "hits": [
+    {"id": "sw_light_b", "name": "爪刀回斬", "kind": "dagger", "clip": "kq_light_b", "from": 0.0, "to": 0.43, "rate": 0.65, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_light_b", "from": 0.0, "to": 0.57, "rate": 0.8, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_light_c", "window": [0.18, 0.43]}], "hits": [
       {"time": 0.22, "window": 0.1, "limb": "Weapon", "reach": 0.8, "level": "mid", "damage": 5, "onHit": "side_hit", "knockback": 0.06}
     ] },
-    {"id": "sw_light_c", "name": "爪刀斜斬", "kind": "dagger", "clip": "kq_light_c", "from": 0.0, "to": 0.87, "weapon": "dagger", "recover": {"clip": "kq_rec_light_c", "from": 0.0, "to": 0.7, "blendIn": 0.05}, "hits": [
+    {"id": "sw_light_c", "name": "爪刀斜斬", "kind": "dagger", "clip": "kq_light_c", "from": 0.0, "to": 0.87, "weapon": "dagger", "recover": {"clip": "kq_rec_light_c", "from": 0.0, "to": 0.7, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_light_d", "window": [0.4, 0.87]}], "hits": [
       {"time": 0.45, "window": 0.1, "limb": "Weapon", "reach": 0.69, "level": "mid", "damage": 6, "onHit": "flinch_body_heavy", "knockback": 0.1}
     ] },
     {"id": "sw_light_combo", "name": "爪刀四連斬", "kind": "dagger", "clip": "kq_light_combo", "from": 0.0, "to": 3.4, "weapon": "dagger", "pace": [{"from": 1.45, "to": 1.95, "rate": 1.8}], "hits": [
@@ -627,7 +663,7 @@
       {"time": 1.29, "window": 0.1, "limb": "Weapon", "reach": 0.83, "level": "mid", "damage": 5, "onHit": "flinch_body_light", "knockback": 0.05},
       {"time": 2.05, "window": 0.1, "limb": "Weapon", "reach": 0.58, "level": "mid", "damage": 7, "onHit": "stagger_back", "knockback": 0.3}
     ] },
-    {"id": "sw_heavy_a", "name": "爪刀重斬", "kind": "dagger", "clip": "kq_heavy_a", "from": 0.0, "to": 0.73, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_heavy_a", "from": 0.0, "to": 1.0, "blendIn": 0.05}, "hits": [
+    {"id": "sw_heavy_a", "name": "爪刀重斬", "kind": "dagger", "clip": "kq_heavy_a", "from": 0.0, "to": 0.73, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_heavy_a", "from": 0.0, "to": 1.0, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_heavy_b", "window": [0.42, 0.73]}], "hits": [
       {"time": 0.46, "window": 0.1, "limb": "Weapon", "reach": 0.96, "level": "mid", "damage": 10, "onHit": "stagger_back", "knockback": 0.3}
     ] },
     {"id": "sw_uppercut", "name": "上挑斬", "kind": "dagger", "clip": "kq_uppercut_slash", "from": 0.0, "to": 0.62, "weapon": "dagger", "recover": {"clip": "kq_jump_landing", "from": 0.0, "to": 1.23, "blendIn": 0.15},
@@ -653,8 +689,73 @@
       {"time": 0.53, "window": 0.2, "limb": "Weapon", "reach": 0.4, "level": "high", "damage": 7, "onHit": "flinch_head_heavy", "knockback": 0.08},
       {"time": 1.37, "window": 0.2, "limb": "Weapon", "reach": 0.63, "level": "low", "damage": 8, "onHit": "trip", "knockback": 0.05}
     ] },
+    {"id": "sw_light_d", "name": "爪刀收刀斬", "kind": "dagger", "clip": "kq_light_d", "from": 0.0, "to": 1.3, "rate": 0.8, "weapon": "dagger", "face": "clip", "hits": [
+      {"time": 0.31, "window": 0.1, "limb": "Weapon", "reach": 0.61, "level": "mid", "damage": 7, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "sw_slash_a", "name": "爪刀連劈・一", "kind": "dagger", "clip": "kq_slash_a", "from": 0.0, "to": 0.43, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_slash_a", "from": 0.0, "to": 0.97, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_slash_b", "window": [0.18, 0.43]}], "hits": [
+      {"time": 0.23, "window": 0.1, "limb": "Weapon", "reach": 0.39, "level": "mid", "damage": 5, "onHit": "flinch_body_light", "knockback": 0.08}
+    ] },
+    {"id": "sw_slash_b", "name": "爪刀連劈・二", "kind": "dagger", "clip": "kq_slash_b", "from": 0.0, "to": 0.53, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_slash_b", "from": 0.0, "to": 1.03, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_slash_c", "window": [0.17, 0.53]}], "hits": [
+      {"time": 0.22, "window": 0.1, "limb": "Weapon", "reach": 0.52, "level": "low", "damage": 5, "onHit": "flinch_body_light", "knockback": 0.08}
+    ] },
+    {"id": "sw_slash_c", "name": "爪刀連劈・三", "kind": "dagger", "clip": "kq_slash_c", "from": 0.0, "to": 1.4, "weapon": "dagger", "face": "clip", "hits": [
+      {"time": 0.62, "window": 0.1, "limb": "Weapon", "reach": 0.24, "level": "high", "damage": 8, "onHit": "stagger_back", "knockback": 0.25}
+    ] },
+    {"id": "sw_heavy_b", "name": "爪刀重斬・二", "kind": "dagger", "clip": "kq_heavy_b", "from": 0.0, "to": 0.5, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_heavy_b", "from": 0.0, "to": 0.77, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_heavy_c", "window": [0.3, 0.5]}], "hits": [
+      {"time": 0.4, "window": 0.1, "limb": "Weapon", "reach": 0.28, "level": "mid", "damage": 9, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "sw_heavy_c", "name": "爪刀重斬・三", "kind": "dagger", "clip": "kq_heavy_c", "from": 0.0, "to": 0.7, "weapon": "dagger", "face": "clip", "recover": {"clip": "kq_rec_heavy_c", "from": 0.0, "to": 0.57, "blendIn": 0.05}, "chains": [{"button": "punch", "into": "sw_heavy_d", "window": [0.38, 0.7]}], "hits": [
+      {"time": 0.48, "window": 0.1, "limb": "Weapon", "reach": 0.66, "level": "mid", "damage": 9, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "sw_heavy_d", "name": "爪刀重斬・終", "kind": "dagger", "clip": "kq_heavy_d", "from": 0.0, "to": 1.6, "weapon": "dagger", "face": "clip", "hits": [
+      {"time": 0.55, "window": 0.1, "limb": "Weapon", "reach": 0.51, "level": "high", "damage": 12, "onHit": "head_big_side", "knockback": 0.12}
+    ] },
+    {"id": "sw_backhand", "name": "爪刀反手上撩", "kind": "dagger", "clip": "axe_backhand", "from": 0.6, "to": 2.4, "weapon": "dagger", "face": "clip", "hits": [
+      {"time": 1.1, "window": 0.1, "limb": "Weapon", "reach": 0.45, "level": "mid", "damage": 8, "onHit": "stagger_back", "knockback": 0.25}
+    ] },
+    {"id": "sw_spin_low", "name": "爪刀迴旋低斬", "kind": "dagger", "clip": "axe_360_low", "from": 0.3, "to": 2.0, "weapon": "dagger", "hits": [
+      {"time": 0.93, "window": 0.1, "limb": "Weapon", "reach": 0.53, "level": "mid", "damage": 8, "onHit": "side_hit", "knockback": 0.25}
+    ] },
     {"id": "shield_dash", "name": "盾衝", "kind": "sword_shield", "clip": "kq_shield_dash", "from": 0.0, "to": 1.1, "weapon": "sword", "hits": [
       {"time": 0.18, "window": 0.1, "limb": "LeftHand", "reach": 0.5, "level": "mid", "damage": 7, "onHit": "stagger_back", "knockback": 0.4}
+    ] },
+    {"id": "ss_combo_c", "name": "單手連斬・三", "kind": "sword_shield", "clip": "sw1_combo", "from": 2.6, "to": 4.0, "weapon": "sword", "hits": [
+      {"time": 3.03, "window": 0.1, "limb": "Weapon", "reach": 0.75, "level": "mid", "damage": 9, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "ss_inward", "name": "劍盾內斬", "kind": "sword_shield", "clip": "sw1_inward", "from": 0.5, "to": 2.0, "weapon": "sword", "chains": [{"button": "punch", "into": "ss_outward", "window": [1.15, 1.5]}], "hits": [
+      {"time": 1.2, "window": 0.1, "limb": "Weapon", "reach": 0.46, "level": "high", "damage": 7, "onHit": "flinch_head_light", "knockback": 0.08}
+    ] },
+    {"id": "ss_outward", "name": "劍盾外斬", "kind": "sword_shield", "clip": "sw1_outward", "from": 0.3, "to": 1.7, "weapon": "sword", "chains": [{"button": "punch", "into": "ss_inward", "window": [0.82, 1.15]}], "hits": [
+      {"time": 0.87, "window": 0.1, "limb": "Weapon", "reach": 0.72, "level": "high", "damage": 7, "onHit": "flinch_head_light", "knockback": 0.08}
+    ] },
+    {"id": "ss_lunge_slash", "name": "劍盾突進斬", "kind": "sword_shield", "clip": "kq_sword_slash", "from": 0.0, "to": 1.53, "weapon": "sword", "hits": [
+      {"time": 0.45, "window": 0.1, "limb": "Weapon", "reach": 0.88, "level": "mid", "damage": 6, "onHit": "flinch_body_light", "knockback": 0.08},
+      {"time": 0.85, "window": 0.1, "limb": "Weapon", "reach": 0.9, "level": "mid", "damage": 8, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "ss_wide_slash", "name": "劍盾橫掃", "kind": "sword_shield", "clip": "axe_horizontal", "from": 0.4, "to": 2.0, "weapon": "sword", "hits": [
+      {"time": 0.98, "window": 0.1, "limb": "Weapon", "reach": 0.66, "level": "mid", "damage": 10, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "ss_chop", "name": "劍盾劈砍", "kind": "sword_shield", "clip": "axe_downward", "from": 0.3, "to": 1.8, "weapon": "sword", "hits": [
+      {"time": 0.85, "window": 0.1, "limb": "Weapon", "reach": 0.8, "level": "high", "damage": 11, "onHit": "head_big_side", "knockback": 0.12}
+    ] },
+    {"id": "ss_spin_slash", "name": "劍盾迴旋斬", "kind": "sword_shield", "clip": "axe_360_high", "from": 0.5, "to": 2.3, "weapon": "sword", "hits": [
+      {"time": 1.07, "window": 0.1, "limb": "Weapon", "reach": 0.78, "level": "mid", "damage": 11, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "ss_double_slash", "name": "劍盾二連斬", "kind": "sword_shield", "clip": "axe_combo_1", "from": 1.0, "to": 3.9, "weapon": "sword", "hits": [
+      {"time": 2, "window": 0.1, "limb": "Weapon", "reach": 0.82, "level": "mid", "damage": 6, "onHit": "flinch_body_light", "knockback": 0.08},
+      {"time": 2.95, "window": 0.1, "limb": "Weapon", "reach": 0.64, "level": "high", "damage": 9, "onHit": "stagger_back", "knockback": 0.25}
+    ] },
+    {"id": "ss_triple_slash", "name": "劍盾三連斬", "kind": "sword_shield", "clip": "axe_combo_2", "from": 0.4, "to": 3.5, "weapon": "sword", "hits": [
+      {"time": 1.09, "window": 0.1, "limb": "Weapon", "reach": 0.65, "level": "mid", "damage": 5, "onHit": "flinch_body_light", "knockback": 0.08},
+      {"time": 1.63, "window": 0.1, "limb": "Weapon", "reach": 0.06, "level": "mid", "damage": 5, "onHit": "flinch_body_light", "knockback": 0.08},
+      {"time": 2.63, "window": 0.1, "limb": "Weapon", "reach": 0.9, "level": "mid", "damage": 9, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "ss_high_low", "name": "劍盾上下斬", "kind": "sword_shield", "clip": "axe_combo_3", "from": 0.4, "to": 2.6, "weapon": "sword", "hits": [
+      {"time": 1, "window": 0.1, "limb": "Weapon", "reach": 0.78, "level": "mid", "damage": 6, "onHit": "flinch_body_light", "knockback": 0.08},
+      {"time": 1.8, "window": 0.1, "limb": "Weapon", "reach": 0.48, "level": "mid", "damage": 8, "onHit": "side_hit", "knockback": 0.25}
+    ] },
+    {"id": "ss_leap_slash", "name": "劍盾躍斬", "kind": "sword_shield", "cost": 40, "clip": "axe_run_jump", "from": 0.3, "to": 3.0, "weapon": "sword", "hits": [
+      {"time": 1.73, "window": 0.1, "limb": "Weapon", "reach": 0.39, "level": "mid", "damage": 16, "onHit": "knockout", "knockback": 0.4}
     ] },
     {"id": "st_kick_mid", "name": "街頭中踢", "kind": "street", "clip": "rz_kick1", "from": 0.2, "to": 1.6, "hits": [
       {"time": 0.83, "window": 0.1, "limb": "RightFoot", "reach": 0.6, "level": "mid", "damage": 8, "onHit": "side_hit", "knockback": 0.2}
@@ -728,6 +829,21 @@
     ] }
   ],
 
+  "characters": [
+    {"id": "ryan", "name": "雷恩", "title": "重拳獵犬", "style": "fighter",
+     "bio": "拳擊出身轉戰 MMA。出拳最快，近身連拳接摔技，大招多是投技。"},
+    {"id": "marco", "name": "馬可", "title": "街角舞者", "style": "capoeira",
+     "bio": "卡波耶拉舞者，用腳不用手。踢技距離長、旋身多，靠翻滾和閃身拉開距離。"},
+    {"id": "barton", "name": "巴頓", "title": "斷鋼傭兵", "style": "great_sword",
+     "bio": "揹著雙手大劍的傭兵。出手慢，但一刀距離最遠、傷害最重；蓄力揮要算準時機。"},
+    {"id": "erin", "name": "艾琳", "title": "鐵壁隊長", "style": "sword_shield",
+     "bio": "城衛隊長，舉盾能擋上段和中段。攻守平均，內斬外斬可以來回接。"},
+    {"id": "raven", "name": "夜鴉", "title": "無聲之爪", "style": "dagger",
+     "bio": "反握爪刀的刺客。刀短、要貼身，但每一刀都能連按接下一刀（輕斬、連劈、重斬三條連段）。"},
+    {"id": "jayden", "name": "傑登", "title": "街頭老大", "style": "street",
+     "bio": "吊兒郎噹的街頭老大，平常徒手、拳腳連段加摔人，只有大招才拔槍；被打倒還能跪姿開槍。"}
+  ],
+
   "styles": [
     {"id": "fighter", "name": "格鬥（拳擊／MMA）",
      "controls": {
@@ -765,7 +881,7 @@
      },
      "controls": {
        "punch": {"neutral": "gs_combo_slash", "forward": "gs_power_slash", "back": "gs_hilt", "up": "gs_down_slash", "down": "gs_low_slash",
-                "down_forward": "gs_crouch_slash", "down_back": "gs_slide_attack"},
+                "down_forward": "gs_crouch_slash", "down_back": "gs_slide_attack", "up_forward": "gs_combo_tail", "up_back": "gs_heavy_swing"},
        "kick": {"neutral": "gs_side_kick", "forward": "gs_spin_kick", "back": "spin_back_kick", "up": "high_kick", "down": "low_kick",
                "down_forward": "low_sweep"},
        "guard": {"neutral": "gs_guard", "down": "gs_guard_low", "back": "duck", "down_back": "duck_deep", "down_forward": "lie_low"},
@@ -782,13 +898,13 @@
      },
      "controls": {
        "punch": {"neutral": "ss_combo_slash", "forward": "ss_cross_slash", "back": "ss_hilt", "up": "ss_down_slash", "down": "ss_crouch_slash",
-                "down_forward": "ss_low_attack", "down_back": "ss_power_slash"},
+                "down_forward": "ss_low_attack", "down_back": "ss_power_slash", "up_forward": "ss_lunge_slash", "up_back": "ss_inward"},
        "kick": {"neutral": "ss_sparta_kick", "back": "spin_back_kick", "up": "high_kick", "down": "low_kick", "down_forward": "shield_dash",
-               "up_forward": "side_kick_mma"},
+               "up_forward": "ss_triple_slash", "forward": "ss_wide_slash", "up_back": "ss_chop", "down_back": "ss_spin_slash"},
        "guard": {"neutral": "ss_guard", "down": "ss_guard_low", "back": "duck", "down_back": "duck_deep", "down_forward": "lie_low"},
        "move": {"neutral": "backflip", "forward": "roll", "back": "macaco", "up": "aerial_evade", "up_forward": "corkscrew_evade",
                "up_back": "au", "down_forward": "run_roll"},
-       "super": {"down": "corkscrew_kick", "neutral": "ss_jump_attack", "up": "ss_high_attack", "up_forward": "flying_kick"}
+       "super": {"down": "corkscrew_kick", "neutral": "ss_jump_attack", "up": "ss_high_attack", "up_forward": "flying_kick", "forward": "ss_leap_slash"}
      }},
     {"id": "dagger", "name": "爪刀", "weapons": ["dagger"],
      "locomotion": {
@@ -798,8 +914,8 @@
      },
      "controls": {
        "punch": {"neutral": "sw_light_combo", "forward": "sw_heavy_a", "back": "sw_light_c", "up": "sw_uppercut", "down": "sw_dash",
-                "down_forward": "sw_light_a", "up_forward": "sw_light_b"},
-       "kick": {"neutral": "front_snap", "forward": "side_kick_mma", "back": "spin_back_kick", "up": "high_kick", "down": "low_kick"},
+                "down_forward": "sw_light_a", "up_forward": "sw_light_b", "up_back": "sw_slash_a", "down_back": "sw_backhand"},
+       "kick": {"neutral": "front_snap", "forward": "side_kick_mma", "back": "spin_back_kick", "up": "high_kick", "down": "low_kick", "up_forward": "knee", "down_forward": "sw_spin_low", "down_back": "low_sweep"},
        "guard": {"neutral": "guard_high", "down": "guard_low", "back": "duck", "down_back": "duck_deep", "down_forward": "lie_low"},
        "move": {"neutral": "backflip", "forward": "roll", "back": "macaco", "up": "aerial_evade", "up_forward": "corkscrew_evade",
                "up_back": "au", "down_forward": "run_roll"},
@@ -814,7 +930,7 @@
      },
      "controls": {
        "punch": {"neutral": "st_combo_a", "forward": "st_combo_b", "back": "st_combo_c", "up": "uppercut", "down": "st_body_cross",
-                "up_forward": "st_four_hit", "down_forward": "body_hook"},
+                "up_forward": "st_four_hit", "down_forward": "body_hook", "up_back": "hook_head", "down_back": "elbow_punch"},
        "kick": {"neutral": "st_kick_mid", "forward": "st_kick_front", "back": "st_back_kick", "up": "st_spin_crescent", "down": "low_kick",
                "up_forward": "st_punch_kick", "down_back": "low_sweep"},
        "guard": {"neutral": "guard_high", "down": "guard_low", "back": "duck", "down_back": "duck_deep", "down_forward": "lie_low"},

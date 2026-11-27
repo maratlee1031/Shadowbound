@@ -38,6 +38,7 @@ private:
     void checkMovements(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkEnergy(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkStyles(const MoveLibrary& lib, std::vector<std::string>& out) const;
+    void checkCharacters(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkWeapons(const MoveLibrary& lib, std::vector<std::string>& out) const;
 };
 

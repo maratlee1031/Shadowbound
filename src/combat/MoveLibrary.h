@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "combat/CharacterData.h"
 #include "combat/Energy.h"
 #include "combat/Tempo.h"
 #include "combat/FightingStyle.h"
@@ -55,6 +56,7 @@ public:
     void setLocomotion(LocomotionData locomotion) { locomotion_ = std::move(locomotion); }
     void setGetup(Pose from, ClipRange clip, double rate = 1.0);   // how to stand up from a lying pose
     void addStyle(FightingStyle style);
+    void addCharacter(CharacterData character);
     void addWeapon(WeaponData weapon);
     void addMovement(MovementData movement);
     void setEnergyRules(EnergyRules rules) { energy_ = rules; }
@@ -71,6 +73,7 @@ public:
     const ClipRange* getup(Pose from) const;   // nullptr when none is defined for that pose
     double getupRate(Pose from) const;         // its playback speed (1 when none)
     const FightingStyle* style(std::string_view id) const;
+    const CharacterData* character(std::string_view id) const;
     const WeaponData* weapon(std::string_view id) const;
 
     const std::vector<ClipInfo>& clips() const { return clips_; }
@@ -80,6 +83,7 @@ public:
     const LocomotionData& locomotion() const { return locomotion_; }
     const std::vector<GetupData>& getups() const { return getups_; }
     const std::vector<FightingStyle>& styles() const { return styles_; }
+    const std::vector<CharacterData>& characters() const { return characters_; }
     const std::vector<WeaponData>& weapons() const { return weapons_; }
     const std::vector<MovementData>& movements() const { return movements_; }
     const EnergyRules& energyRules() const { return energy_; }
@@ -106,6 +110,7 @@ private:
     LocomotionData locomotion_;
     std::vector<GetupData> getups_;
     std::vector<FightingStyle> styles_;
+    std::vector<CharacterData> characters_;
     std::vector<WeaponData> weapons_;
     std::vector<MovementData> movements_;
     EnergyRules energy_;
