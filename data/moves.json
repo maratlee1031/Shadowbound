@@ -258,7 +258,7 @@
     "lie_down": {"clip": "getup_face_down", "from": 2.0, "to": 5.4, "rate": 1.6}
   },
 
-  "tempo": {"moves": 1.14, "movements": 1.1, "byKind": {"dagger": 0.95, "great_sword": 1.2}, "byMove": {"flying_kick": 0.95, "uppercut": 1.08, "kq_combo": 1.08}},
+  "tempo": {"moves": 1.14, "movements": 1.1, "byKind": {"dagger": 0.95, "great_sword": 1.2}, "byMove": {"flying_kick": 0.95, "uppercut": 1.08, "kq_combo": 1.08, "sw_leap": 1.368, "sw_ground_pound": 1.14, "ss_jump_attack": 1.368}},
 
   "energy": {"max": 100, "perDamage": 1.0, "block": 10, "whiffedGuard": 5},
   "movements": [
@@ -293,6 +293,9 @@
     ] },
     {"id": "head_snap_back", "name": "頭往後仰", "steps": [
       {"clip": "big_head_left", "from": 0.07, "to": 0.27}
+    ] },
+    {"id": "head_snap_quick", "name": "頭往後仰（快）", "steps": [
+      {"clip": "big_head_left", "from": 0.07, "to": 0.27, "rate": 1.4}
     ] },
     {"id": "head_big_side", "name": "頭被打偏", "steps": [
       {"clip": "big_head_side", "from": 0.05, "to": 1.15}
@@ -379,8 +382,8 @@
       {"clip": "rz_neck_vic", "from": 0.85, "to": 3.03, "sync": true, "start": "stand", "end": "lie_up", "holdEnd": 0.2, "blendIn": 0.2},
       {"clip": "getup_face_up", "from": 0.0, "to": 1.5, "rate": 1.4, "start": "lie_up", "end": "stand"}
     ] },
-    {"id": "choked", "name": "被隔空鎖喉", "steps": [
-      {"clip": "rz_choke_vic", "from": 0.1, "to": 6.03, "sync": true, "ground": true, "start": "stand", "end": "lie_up", "holdEnd": 0.2, "blendIn": 0.2},
+    {"id": "choked", "name": "被抓頸鎖喉", "steps": [
+      {"clip": "rz_choke_vic", "from": 1.3, "to": 6.03, "sync": true, "ground": true, "start": "stand", "end": "lie_up", "holdEnd": 0.2, "blendIn": 0.2},
       {"clip": "getup_face_up", "from": 0.0, "to": 1.5, "rate": 1.4, "start": "lie_up", "end": "stand"}
     ] },
     {"id": "stabbed", "name": "被刺殺", "steps": [
@@ -680,8 +683,9 @@
     {"id": "sw_dash", "name": "衝刺低斬", "kind": "dagger", "clip": "kq_dash_slash", "from": 0.0, "to": 1.57, "weapon": "dagger", "pace": [{"from": 0.16, "to": 0.42, "rate": 0.45}], "rootMotion": [{"from": 0.16, "to": 0.45, "scale": 0.45}], "hits": [
       {"time": 0.3, "window": 0.1, "limb": "Weapon", "reach": 0.44, "level": "low", "damage": 9, "onHit": "trip", "knockback": 0.35}
     ] },
-    {"id": "sw_leap", "name": "飛撲斬", "kind": "dagger", "cost": 45, "clip": "rz_aerial", "from": 0.0, "to": 2.6, "weapon": "dagger", "rootMotion": [{"from": 0.2, "to": 1.15, "scale": 0.65}], "hits": [
-      {"time": 0.58, "window": 0.2, "limb": "Weapon", "reach": 0.52, "level": "high", "damage": 6, "onHit": "head_snap_back", "knockback": 0.08},
+    {"id": "sw_leap", "name": "飛撲斬", "kind": "dagger", "cost": 45, "clip": "rz_aerial", "from": 0.0, "to": 2.6, "weapon": "dagger", "pace": [{"from": 0.2, "to": 0.61, "rate": 1.2}, {"from": 1.03, "to": 1.08, "rate": 1.2}], "rootMotion": [{"from": 0.2, "to": 1.15, "scale": 0.455}],
+     "lift": {"from": 0.25, "to": 1.05, "dy": -0.15, "ramp": 0.25}, "hits": [
+      {"time": 0.61, "window": 0.2, "limb": "Weapon", "reach": 0.39, "level": "high", "damage": 6, "onHit": "head_snap_quick", "knockback": 0.08},
       {"time": 1.03, "window": 0.15, "limb": "Weapon", "reach": 0.11, "level": "high", "damage": 10, "onHit": "head_big_side", "knockback": 0.3}
     ] },
     {"id": "sw_leap_combo", "name": "飛撲兩連斬", "kind": "dagger", "cost": 50, "clip": "ss_high", "from": 0.0, "to": 1.3, "weapon": "dagger", "face": "clip", "hits": [
@@ -819,8 +823,9 @@
     {"id": "st_neck_break", "name": "背後扭頸", "kind": "throw", "cost": 60, "clip": "rz_neck_att", "from": 0.4, "to": 3.03, "pairing": {"mode": "offset", "distance": 0.75, "yaw": 180}, "hits": [
       {"time": 0.85, "window": 0.1, "limb": "RightHand", "reach": 0.32, "level": "throw", "damage": 24, "onHit": "neck_broken", "knockback": 0.1}
     ] },
-    {"id": "st_choke", "name": "隔空鎖喉", "kind": "throw", "cost": 50, "clip": "rz_choke_att", "from": 0.0, "to": 6.03, "pairing": {"mode": "offset", "distance": 1.2}, "hits": [
-      {"time": 0.1, "window": 0.1, "limb": "RightHand", "reach": 1.19, "level": "throw", "damage": 20, "onHit": "choked", "knockback": 0.1}
+    {"id": "st_choke", "name": "抓頸鎖喉", "kind": "throw", "cost": 50, "clip": "rz_choke_att", "from": 1.0, "to": 6.03, "pairing": {"mode": "offset", "distance": 0.66},
+     "hold": {"from": 1.3, "to": 3.5, "victim": "Neck", "attacker": ["LeftHand"], "offset": 0.04}, "hits": [
+      {"time": 1.3, "window": 0.1, "limb": "LeftHand", "reach": 0.37, "level": "throw", "damage": 20, "onHit": "choked", "knockback": 0.1}
     ] },
     {"id": "st_knife", "name": "背後刺殺", "kind": "throw", "cost": 60, "clip": "rz_knife_att", "from": 0.0, "to": 3.03, "weapon": "knife", "pairing": {"mode": "offset", "distance": 0.8, "yaw": 180}, "hits": [
       {"time": 0.6, "window": 0.1, "limb": "RightHand", "reach": 0.52, "level": "throw", "damage": 26, "onHit": "stabbed", "knockback": 0.1}

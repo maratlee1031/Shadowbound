@@ -1,5 +1,6 @@
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "TestFramework.h"
 #include "combat/HitResolver.h"
@@ -243,9 +244,13 @@ TEST("data/moves.json: the street style throws as supers (大招), the dagger st
         if (id && lib.move(*id) && lib.move(*id)->isThrow() && lib.move(*id)->isSuper()) ++throws;
     }
     CHECK(throws >= 6);
-    // the choke from a distance was recorded levitating its victim: it is held on the floor instead
+    // the neck grab (a force-choke recording, which levitates its victim): the victim is held on the
+    // floor, with its neck in the attacker's left hand until the shove
     const ReactionData* choked = lib.reaction("choked");
     CHECK(choked && choked->steps().front().keepOnFloor && !choked->steps().back().keepOnFloor);
+    const MoveData* choke = lib.move("st_choke");
+    CHECK(choke && choke->staging().hold && choke->staging().hold->victimBone == "Neck");
+    CHECK(choke && choke->staging().hold->attackerBones == std::vector<std::string>{"LeftHand"});
     const MoveData* knife = lib.move("st_knife");   // grabbed from behind, with a knife
     CHECK(knife && knife->weapon() == "knife" && knife->pairing().yaw == 180.0);
 }
