@@ -18,6 +18,8 @@ struct ReactionStep {
                                     // (longer for a throw whose victim has to turn around)
     double rate = 1.0;              // playback speed (a get-up played faster); synced steps follow
                                     // the attacker's clip instead
+    bool keepOnFloor = false;       // "ground": the body is held on the floor (a recording that
+                                    // lifts the victim off it, like a choke from a distance)
 
     double length() const { return range.length() / rate + holdEnd; }   // real seconds
 };

@@ -211,6 +211,7 @@ ReactionData MoveLibrary::readReaction(const JsonValue& v) {
         step.syncWithAttacker = s.boolean("sync", false);
         step.blendIn = s.number("blendIn", -1.0);
         step.rate = s.number("rate", 1.0);
+        step.keepOnFloor = s.boolean("ground", false);
         steps.push_back(std::move(step));
     }
     return ReactionData(v.at("id").asString(), v.string("name", ""), std::move(steps));
