@@ -20,6 +20,7 @@ public:
     const std::string& name() const { return name_; }
     const ClipRange& clip() const { return clip_; }
     double rate() const { return rate_; }       // playback speed, as for moves
+    void scaleSpeed(double factor) { rate_ *= factor; }   // Tempo
     double time() const { return clip_.length() / rate_; }   // real seconds it takes
 
     // How far it carries the body, changed along stretches of the clip (a dive that slides too far

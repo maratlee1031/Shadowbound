@@ -224,15 +224,14 @@ TEST("data/moves.json: the street style throws as supers (大招), the dagger st
     CHECK(lib.weapon("dagger")->tipDistance() < 0.15 && lib.weapon("dagger")->shape().ring);       // a karambit
     const MoveData* shot = lib.move("st_pistol_shot");                                             // a pistol super
     CHECK(shot && shot->isSuper() && shot->hits().front().isShot() && lib.weapon(shot->weapon())->kind() == WeaponKind::Gun);
-    // the gunslinger carries the pistol; its supers are shots, and it fires from one knee on the way
-    // up from the floor (its wake-up)
-    const FightingStyle* gun = lib.style("gunslinger");
-    CHECK(gun && gun->weapons().size() == 1u && gun->weapons()[0] == "pistol");
-    for (Direction d : {Direction::Neutral, Direction::Back, Direction::UpForward}) {
-        const MoveData* m = lib.move(*gun->controls().action(Button::Super, d));
+    // the street fighter is bare-handed and only draws the pistol for its gun supers (each one shot),
+    // and it fires from one knee on the way up from the floor (its wake-up)
+    CHECK(street->weapons().empty());
+    for (Direction d : {Direction::Back, Direction::UpForward, Direction::Down}) {
+        const MoveData* m = lib.move(*street->controls().action(Button::Super, d));
         CHECK(m && m->weapon() == "pistol" && m->hits().size() == 1u && m->hits().front().isShot());
     }
-    const MoveData* kneel = gun->hasWakeUp() ? lib.move(gun->wakeUp()) : nullptr;
+    const MoveData* kneel = street->hasWakeUp() ? lib.move(street->wakeUp()) : nullptr;
     CHECK(kneel && kneel->isSuper() && kneel->hits().front().isShot() && kneel->staging().recover);
     // 側身瞄射 was recorded left-handed: it is played mirrored, so the right hand holding the gun fires
     const MoveData* aim = lib.move("gun_side_aim");

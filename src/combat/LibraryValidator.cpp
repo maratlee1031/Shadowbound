@@ -79,6 +79,7 @@ std::vector<std::string> LibraryValidator::check(const MoveLibrary& lib) const {
     std::vector<std::string> out;
     checkClipRefs(lib, out);
     checkMoves(lib, out);
+    checkChains(lib, out);
     checkReactions(lib, out);
     checkGuards(lib, out);
     checkMovements(lib, out);
@@ -86,6 +87,25 @@ std::vector<std::string> LibraryValidator::check(const MoveLibrary& lib) const {
     checkStyles(lib, out);
     checkWeapons(lib, out);
     return out;
+}
+
+// Follow-ups: pressed with an attack button inside the move, into a standing move (no throw: the
+// opponent is still reeling from the cut, nobody to grab)
+void LibraryValidator::checkChains(const MoveLibrary& lib, std::vector<std::string>& out) const {
+    for (const MoveData& m : lib.moves()) {
+        for (const ChainLink& c : m.chains()) {
+            const std::string where = "move " + q(m.id()) + " chain " + toString(c.button) + " -> " + q(c.into);
+            if (c.button != Button::Punch && c.button != Button::Kick && c.button != Button::Super) {
+                out.push_back(where + ": only 拳, 腳 and 大招 go on into another move");
+            }
+            if (!(c.from < c.to) || c.from < m.clip().from || c.to > m.clip().to) {
+                out.push_back(where + ": its window must lie inside the move's clip");
+            }
+            const MoveData* next = lib.move(c.into);
+            if (!next) out.push_back(where + ": no such move");
+            else if (next->isThrow() || next->startPose() != Pose::Stand) out.push_back(where + ": must go on into a standing strike");
+        }
+    }
 }
 
 void LibraryValidator::checkClipRefs(const MoveLibrary& lib, std::vector<std::string>& out) const {
@@ -208,6 +228,16 @@ void LibraryValidator::checkMovements(const MoveLibrary& lib, std::vector<std::s
 }
 
 void LibraryValidator::checkEnergy(const MoveLibrary& lib, std::vector<std::string>& out) const {
+    // the tempo: every factor speeds up or slows down, and its exceptions name real moves
+    const Tempo& t = lib.tempo();
+    if (!(t.moves > 0.0) || !(t.movements > 0.0)) out.push_back("tempo: \"moves\" and \"movements\" must be positive");
+    for (const auto& [kind, f] : t.byKind) {
+        if (!(f > 0.0)) out.push_back("tempo byKind " + q(kind) + ": must be positive");
+    }
+    for (const auto& [id, f] : t.byMove) {
+        if (!(f > 0.0)) out.push_back("tempo byMove " + q(id) + ": must be positive");
+        if (!lib.move(id)) out.push_back("tempo byMove " + q(id) + ": no such move");
+    }
     const EnergyRules& e = lib.energyRules();
     if (!(e.max > 0.0)) out.push_back("energy: \"max\" must be positive");
     if (e.perDamage < 0.0 || e.block < 0.0 || e.whiffedGuard < 0.0) out.push_back("energy: gains and losses must not be negative");

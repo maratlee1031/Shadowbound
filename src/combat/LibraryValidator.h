@@ -32,6 +32,7 @@ public:
 private:
     void checkClipRefs(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkMoves(const MoveLibrary& lib, std::vector<std::string>& out) const;
+    void checkChains(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkReactions(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkGuards(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkMovements(const MoveLibrary& lib, std::vector<std::string>& out) const;

@@ -37,7 +37,8 @@ const char* kStyles = R"({
     { "id": "thrown", "steps": [ { "clip": "thrown", "from": 1.5, "to": 3, "sync": true } ] }
   ],
   "moves": [
-    { "id": "jab", "clip": "jab", "from": 0, "to": 0.8, "hits": [ { "time": 0.3, "level": "high", "onHit": "flinch" } ] },
+    { "id": "jab", "clip": "jab", "from": 0, "to": 0.8, "hits": [ { "time": 0.3, "level": "high", "onHit": "flinch" } ],
+      "chains": [ { "button": "punch", "into": "kick", "window": [0.4, 0.7] } ] },
     { "id": "kick", "clip": "kick", "from": 0, "to": 1.2, "hits": [ { "time": 0.6, "level": "mid", "onHit": "flinch" } ] },
     { "id": "rising_kick", "cost": 20, "clip": "kick", "from": 0.5, "to": 1.2, "mirror": true,
       "hits": [ { "time": 0.8, "level": "mid", "onHit": "flinch" } ] },
@@ -123,6 +124,28 @@ TEST("styles: each style has its own controls, and its own walk if it says so") 
     CHECK(dancer->hasWakeUp() && dancer->wakeUp() == "rising_kick");   // the super button while knocked down
     CHECK(lib.move("rising_kick")->staging().mirror && !lib.move("jab")->staging().mirror);
     CHECK(LibraryValidator().check(lib).empty());
+}
+
+TEST("chains: pressing again inside a move's window goes on into the next one") {
+    MoveLibrary lib = styled();
+    const MoveData& jab = *lib.move("jab");
+    const ChainLink* c = jab.chainFor(Button::Punch, 0.5);
+    CHECK(c && c->into == "kick" && c->to == 0.7);           // starts at 0.7, the rest of the jab skipped
+    CHECK(!jab.chainFor(Button::Punch, 0.3));                // too early: the jab is still landing
+    CHECK(!jab.chainFor(Button::Punch, 0.75));               // too late
+    CHECK(!jab.chainFor(Button::Kick, 0.5));                 // another button
+    CHECK(!lib.move("kick")->chainFor(Button::Punch, 0.5));  // a move without follow-ups
+    CHECK(LibraryValidator().check(lib).empty());
+
+    MoveData bad("bad_chain", "", "", jab.clip(), jab.hits());
+    bad.setChains({{Button::Guard, "kick", 0.4, 0.7}, {Button::Punch, "leap_throw", 0.4, 0.7},
+                   {Button::Kick, "nothing_like_this", 0.4, 0.7}, {Button::Punch, "kick", 0.6, 1.5}});
+    lib.addMove(bad);
+    const auto problems = LibraryValidator().check(lib);
+    CHECK(mentions(problems, "chain guard -> \"kick\": only 拳, 腳 and 大招 go on into another move"));
+    CHECK(mentions(problems, "chain punch -> \"leap_throw\": must go on into a standing strike"));
+    CHECK(mentions(problems, "chain kick -> \"nothing_like_this\": no such move"));
+    CHECK(mentions(problems, "chain punch -> \"kick\": its window must lie inside the move's clip"));
 }
 
 TEST("validator: a style's wake-up must be a super that isn't a throw or a floor attack") {

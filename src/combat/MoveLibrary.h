@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "combat/Energy.h"
+#include "combat/Tempo.h"
 #include "combat/FightingStyle.h"
 #include "combat/GuardData.h"
 #include "combat/Locomotion.h"
@@ -57,6 +58,9 @@ public:
     void addWeapon(WeaponData weapon);
     void addMovement(MovementData movement);
     void setEnergyRules(EnergyRules rules) { energy_ = rules; }
+    // How fast moves and movements play; fromJsonText applies it to each one as it reads them, so
+    // the rates stored are already at this tempo. Set by hand, it only records it.
+    void setTempo(Tempo tempo) { tempo_ = std::move(tempo); }
 
     // Lookup by id; nullptr when unknown
     const ClipInfo* clip(std::string_view id) const;
@@ -79,6 +83,7 @@ public:
     const std::vector<WeaponData>& weapons() const { return weapons_; }
     const std::vector<MovementData>& movements() const { return movements_; }
     const EnergyRules& energyRules() const { return energy_; }
+    const Tempo& tempo() const { return tempo_; }
 
 private:
     static ClipRange readRange(const JsonValue& v);
@@ -91,6 +96,7 @@ private:
     static WeaponData readWeapon(const JsonValue& v);
     static MovementData readMovement(const JsonValue& v);
     static EnergyRules readEnergy(const JsonValue& v);
+    static Tempo readTempo(const JsonValue& v);
     static std::vector<RootMotionSpan> readRootMotion(const JsonValue& v);
 
     std::vector<ClipInfo> clips_;
@@ -103,6 +109,7 @@ private:
     std::vector<WeaponData> weapons_;
     std::vector<MovementData> movements_;
     EnergyRules energy_;
+    Tempo tempo_;
 };
 
 }  // namespace sd

@@ -85,6 +85,16 @@ MoveData MoveLibrary::readMove(const JsonValue& v) {
     move.setStaging(readStaging(v));
     move.setWeapon(v.string("weapon", ""));
     move.setCost(v.number("cost", 0.0));
+    // "chains": [ {button, into, window: [from, to]}, ... ]
+    if (const JsonValue* c = v.find("chains")) {
+        std::vector<ChainLink> links;
+        for (const JsonValue& l : c->asArray()) {
+            const auto& w = l.at("window").asArray();
+            if (w.size() != 2) throw std::invalid_argument("a chain's \"window\" is [from, to]");
+            links.push_back({parseButton(l.at("button").asString()), l.at("into").asString(), w[0].asNumber(), w[1].asNumber()});
+        }
+        move.setChains(std::move(links));
+    }
     // "pace": [ {from, to, rate}, ... ]
     if (const JsonValue* p = v.find("pace")) {
         std::vector<PaceSpan> spans;
@@ -110,6 +120,19 @@ MovementData MoveLibrary::readMovement(const JsonValue& v) {
     MovementData m(v.at("id").asString(), v.string("name", ""), readRange(v), v.number("rate", 1.0));
     m.setRootMotion(readRootMotion(v));
     return m;
+}
+
+// "tempo": {moves, movements, byKind: {kind: factor}, byMove: {id: factor}}
+Tempo MoveLibrary::readTempo(const JsonValue& v) {
+    Tempo t;
+    t.moves = v.number("moves", t.moves);
+    t.movements = v.number("movements", t.movements);
+    for (const auto& [key, table] : {std::pair{"byKind", &t.byKind}, std::pair{"byMove", &t.byMove}}) {
+        if (const JsonValue* k = v.find(key)) {
+            for (std::size_t i = 0; i < k->keys().size(); ++i) (*table)[k->keys()[i]] = k->valueAt(i).asNumber();
+        }
+    }
+    return t;
 }
 
 // "energy": {max, perDamage, block, whiffedGuard}
@@ -267,9 +290,12 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
         for (std::size_t i = 0; i < guards.size(); ++i) {
             lib.addGuard(withContext("guards[" + std::to_string(i) + "]", guards[i], readGuard));
         }
+        if (const JsonValue* tempo = root.find("tempo")) lib.setTempo(withContext("tempo", *tempo, readTempo));
         if (const JsonValue* movements = root.find("movements")) {
             for (std::size_t i = 0; i < movements->asArray().size(); ++i) {
-                lib.addMovement(withContext("movements[" + std::to_string(i) + "]", movements->asArray()[i], readMovement));
+                MovementData m = withContext("movements[" + std::to_string(i) + "]", movements->asArray()[i], readMovement);
+                m.scaleSpeed(lib.tempo().movements);
+                lib.addMovement(std::move(m));
             }
         }
         if (const JsonValue* energy = root.find("energy")) lib.setEnergyRules(withContext("energy", *energy, readEnergy));
@@ -280,7 +306,9 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
         }
         const auto& moves = root.at("moves").asArray();
         for (std::size_t i = 0; i < moves.size(); ++i) {
-            lib.addMove(withContext("moves[" + std::to_string(i) + "]", moves[i], readMove));
+            MoveData m = withContext("moves[" + std::to_string(i) + "]", moves[i], readMove);
+            m.scaleSpeed(lib.tempo().forMove(m.id(), m.kind()));
+            lib.addMove(std::move(m));
         }
         // styles: each has its own controls, and its own way of standing and walking if it says so
         if (const JsonValue* styles = root.find("styles")) {

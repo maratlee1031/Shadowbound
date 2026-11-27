@@ -152,9 +152,11 @@
     "kq_shield_idle":     {"file": "motions/kinemiq/Idle_-_with_a_shield.fbx"},
     "kq_jump_landing":   {"file": "motions/kinemiq/Jump_landing.fbx"},
     "pistol_shoot":      {"file": "motions/mixamo/Shooting.fbx"},
-    "gun_idle":           {"file": "motions/mixamo/Pistol Idle.fbx"},
-    "gun_walk":           {"file": "motions/mixamo/Pistol Walk.fbx"},
-    "gun_walk_back":      {"file": "motions/mixamo/Pistol Walk Backward.fbx"},
+    "st_cocky":           {"file": "motions/mixamo/Being Cocky.fbx"},
+    "st_cocky_head":      {"file": "motions/mixamo/Cocky Head Turn.fbx"},
+    "st_offensive_idle":  {"file": "motions/mixamo/Offensive Idle.fbx"},
+    "st_swagger":         {"file": "motions/mixamo/Swagger Walk.fbx"},
+    "st_walk_back":       {"file": "motions/mixamo/Walking Backwards.fbx"},
     "gun_turn":           {"file": "motions/mixamo/Turn Around Aim.fbx"},
     "gun_kneel":          {"file": "motions/mixamo/Pistol Stand To Kneel.fbx"},
     "gun_side_aim":       {"file": "motions/mixamo/Shooting Gun.fbx"},
@@ -226,6 +228,8 @@
     "lie_up": {"clip": "kip_up", "from": 0.2, "to": 1.95, "rate": 1.3},
     "lie_down": {"clip": "getup_face_down", "from": 2.0, "to": 5.4, "rate": 1.6}
   },
+
+  "tempo": {"moves": 1.2, "movements": 1.1, "byKind": {"dagger": 1.0}, "byMove": {"flying_kick": 1.0}},
 
   "energy": {"max": 100, "perDamage": 1.0, "block": 10, "whiffedGuard": 5},
   "movements": [
@@ -664,7 +668,7 @@
     ] },
     {"id": "st_four_hit", "name": "拳腳連擊", "kind": "street", "clip": "rz_kick4", "from": 0.8, "to": 2.1, "blendIn": 0.2, "hits": [
       {"time": 1.08, "window": 0.1, "limb": "RightHand", "reach": 0.57, "level": "high", "damage": 5, "onHit": "flinch_head_light", "knockback": 0.15},
-      {"time": 1.31, "window": 0.1, "limb": "RightFoot", "reach": 0.6, "level": "high", "damage": 9, "onHit": "head_big_side", "knockback": 0.2}
+      {"time": 1.28, "window": 0.1, "limb": "RightFoot", "reach": 0.58, "level": "high", "damage": 9, "onHit": "head_big_side", "knockback": 0.2}
     ] },
     {"id": "st_combo_a", "name": "街頭連拳A", "kind": "street", "clip": "rz_combo1", "from": 0.4, "to": 2.0, "hits": [
       {"time": 0.6, "window": 0.1, "limb": "RightHand", "reach": 0.58, "level": "high", "damage": 4, "onHit": "flinch_head_light", "knockback": 0.05},
@@ -801,29 +805,12 @@
                "up_back": "au", "down_forward": "run_roll"},
        "super": {"down": "corkscrew_kick", "neutral": "sw_leap", "forward": "sw_leap_combo", "up": "sw_ground_pound", "up_back": "sw_aerial_combo"}
      }},
-    {"id": "gunslinger", "name": "槍手", "weapons": ["pistol"],
-     "locomotion": {
-       "idle": [{"clip": "gun_idle", "from": 0.0, "to": 4.0, "face": "clip"}],
-       "forward":  {"clip": "gun_walk", "from": 0.0, "to": 0.8, "rate": 0.8, "speed": 1.26},
-       "backward": {"clip": "gun_walk_back", "from": 0.0, "to": 1.03, "rate": 1.0, "speed": 0.83}
-     },
-     "controls": {
-       "punch": {"neutral": "jab", "forward": "cross", "back": "backfist", "up": "uppercut", "down": "body_hook",
-                 "up_forward": "st_combo_a", "down_forward": "st_body_cross"},
-       "kick": {"neutral": "front_snap", "forward": "st_kick_front", "back": "spin_back_kick", "up": "high_kick", "down": "low_kick",
-                "down_forward": "low_sweep"},
-       "guard": {"neutral": "guard_high", "down": "guard_low", "back": "duck", "down_back": "duck_deep", "down_forward": "lie_low"},
-       "move": {"neutral": "backflip", "forward": "roll", "back": "macaco", "up": "aerial_evade", "up_forward": "corkscrew_evade",
-                "up_back": "au", "down_forward": "run_roll"},
-       "super": {"neutral": "st_pistol_shot", "back": "gun_turn_shot", "up_forward": "gun_side_aim", "down": "corkscrew_kick"}
-     },
-     "wakeUp": "gun_kneel_shot"},
     {"id": "street", "name": "街頭格鬥",
      "locomotion": {
-       "idle": [{"clip": "rz_idle", "from": 0.0, "to": 5.03}, {"clip": "rz_idle_standing", "from": 0.0, "to": 5.03},
-                {"clip": "kq_stance", "from": 0.0, "to": 2.9}, {"clip": "kq_switch2", "from": 0.0, "to": 4.83}],
-       "forward":  {"clip": "kq_fight_advance", "from": 0.75, "to": 1.75, "rate": 1.5, "speed": 0.57},
-       "backward": {"clip": "kq_fight_retreat", "from": 4.35, "to": 5.35, "rate": 1.5, "speed": 0.45}
+       "idle": [{"clip": "st_cocky", "from": 0.0, "to": 2.9, "face": "clip"}, {"clip": "st_offensive_idle", "from": 0.0, "to": 10.5, "face": "clip"},
+                {"clip": "st_cocky_head", "from": 0.0, "to": 2.53, "face": "clip"}],
+       "forward":  {"clip": "st_swagger", "from": 0.0, "to": 2.8, "rate": 1.1, "speed": 0.56},
+       "backward": {"clip": "st_walk_back", "from": 0.0, "to": 0.87, "rate": 1.1, "speed": 0.43}
      },
      "controls": {
        "punch": {"neutral": "st_combo_a", "forward": "st_combo_b", "back": "st_combo_c", "up": "uppercut", "down": "st_body_cross",
@@ -833,8 +820,9 @@
        "guard": {"neutral": "guard_high", "down": "guard_low", "back": "duck", "down_back": "duck_deep", "down_forward": "lie_low"},
        "move": {"neutral": "backflip", "forward": "roll", "back": "macaco", "up": "aerial_evade", "up_forward": "corkscrew_evade",
                "up_back": "au", "down_forward": "run_roll"},
-       "super": {"back": "st_pistol_shot", "down": "corkscrew_kick", "neutral": "st_push", "forward": "st_press_throw", "down_forward": "st_groin", "up": "st_choke", "up_back": "st_neck_break",
+       "super": {"back": "st_pistol_shot", "up_forward": "gun_side_aim", "down": "gun_turn_shot", "neutral": "st_push", "forward": "st_press_throw", "down_forward": "st_groin", "up": "st_choke", "up_back": "st_neck_break",
                 "down_back": "st_knife"}
-     }}
+     },
+     "wakeUp": "gun_kneel_shot"}
   ]
 }

@@ -46,6 +46,19 @@ void MoveData::setPace(std::vector<PaceSpan> pace) {
     pace_ = std::move(pace);
 }
 
+const ChainLink* MoveData::chainFor(Button button, double clipTime) const {
+    for (const ChainLink& c : chains_) {
+        if (c.button == button && clipTime >= c.from && clipTime <= c.to) return &c;
+    }
+    return nullptr;
+}
+
+void MoveData::scaleSpeed(double factor) {
+    rate_ *= factor;
+    for (PaceSpan& s : pace_) s.rate *= factor;
+    if (staging_.recover) staging_.recover->rate *= factor;
+}
+
 double MoveData::rateAt(double clipTime) const {
     for (const PaceSpan& s : pace_) {
         if (clipTime >= s.from && clipTime < s.to) return s.rate;

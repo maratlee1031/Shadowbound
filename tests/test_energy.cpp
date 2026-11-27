@@ -102,6 +102,36 @@ TEST("pace: a stretch of the clip plays at its own speed") {
     CHECK_NEAR(dash.recoveryTime(), (0.6 - 0.45) / 0.5 + 1.0, 1e-9);    // from 0.45 to the end
 }
 
+TEST("tempo: moves and movements play faster as a whole; a kind or a move can keep its own pace") {
+    std::string text = kArena;
+    const std::string at = "\"energy\":";
+    text.replace(text.find(at), at.size(), "\"tempo\": { \"moves\": 2, \"movements\": 1.5, \"byMove\": { \"leap\": 1 } }, " + at);
+    const MoveLibrary base = arena(), fast = MoveLibrary::fromJsonText(text);
+    CHECK_NEAR(fast.move("jab")->rate(), 2.0, 1e-9);
+    CHECK_NEAR(fast.move("jab")->totalTime(), base.move("jab")->totalTime() / 2.0, 1e-9);
+    // the slowed dash keeps its rhythm: its slow stretch speeds up as much as the rest
+    CHECK_NEAR(fast.move("dash")->rateAt(0.4), 1.0, 1e-9);
+    CHECK_NEAR(fast.move("dash")->secondsBetween(0.0, 1.6), base.move("dash")->secondsBetween(0.0, 1.6) / 2.0, 1e-9);
+    CHECK_NEAR(fast.move("leap")->rate(), 1.0, 1e-9);           // kept as it was
+    CHECK_NEAR(fast.movement("roll")->rate(), 1.2 * 1.5, 1e-9);
+    CHECK(LibraryValidator().check(fast).empty());
+
+    Tempo t;
+    t.moves = 1.2;
+    t.byKind["dagger"] = 1.0;
+    t.byMove["flying_kick"] = 0.9;
+    CHECK_NEAR(t.forMove("cut", "dagger"), 1.0, 1e-9);
+    CHECK_NEAR(t.forMove("flying_kick", "kick"), 0.9, 1e-9);   // a move's own wins over its kind's
+    CHECK_NEAR(t.forMove("jab", "punch"), 1.2, 1e-9);
+    MoveLibrary bad = arena();
+    t.byMove["nothing_like_this"] = 1.0;
+    t.movements = 0.0;
+    bad.setTempo(t);
+    const auto problems = LibraryValidator().check(bad);
+    CHECK(mentions(problems, "tempo byMove \"nothing_like_this\": no such move"));
+    CHECK(mentions(problems, "tempo: \"moves\" and \"movements\" must be positive"));
+}
+
 TEST("validator: supers cost energy within the bar, movements and pace are checked") {
     MoveLibrary lib = arena();
     MoveData pricey = *lib.move("leap");

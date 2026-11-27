@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "combat/CombatTypes.h"
+#include "combat/Controls.h"
 
 namespace sd {
 
@@ -115,6 +116,17 @@ struct PaceSpan {
     double rate = 1.0;
 };
 
+// A follow-up (連按接招): pressing `button` while this move's clip is between `from` and `to` goes on
+// into move `into` at clip time `to`, skipping the rest of this one. A sword's cuts are strung
+// together one press at a time this way, each cut a move of its own, and the fighter can stop after
+// any of them.
+struct ChainLink {
+    Button button = Button::Punch;
+    std::string into;
+    double from = 0.0;   // clip time the press window opens
+    double to = 0.0;     // ... and closes; the next move starts here
+};
+
 // An attack: which part of which clip it plays, and when and how it hits.
 // Pure data plus timing queries; it knows nothing about input, characters or rendering.
 class MoveData {
@@ -141,6 +153,14 @@ public:
     // Stretches played at their own speed (sorted, not overlapping); outside them, rate().
     const std::vector<PaceSpan>& pace() const { return pace_; }
     void setPace(std::vector<PaceSpan> pace);
+    // Follow-ups (see ChainLink)
+    const std::vector<ChainLink>& chains() const { return chains_; }
+    void setChains(std::vector<ChainLink> chains) { chains_ = std::move(chains); }
+    // the follow-up for `button` pressed at clip time `clipTime`, or nullptr when there is none
+    const ChainLink* chainFor(Button button, double clipTime) const;
+    // Play the whole move `factor` times as fast (Tempo): its rate, its pace spans and its
+    // recovery clip alike, so it keeps its own rhythm.
+    void scaleSpeed(double factor);
     double rateAt(double clipTime) const;
     // Real seconds the clip takes to play from clip time a to b (a <= b), with rate() and pace().
     double secondsBetween(double a, double b) const;
@@ -187,6 +207,7 @@ private:
     std::string weapon_;
     std::vector<PaceSpan> pace_;
     double cost_ = 0.0;
+    std::vector<ChainLink> chains_;
 };
 
 }  // namespace sd
