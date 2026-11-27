@@ -5,16 +5,25 @@
 #include <string_view>
 #include <vector>
 
+#include "combat/Energy.h"
 #include "combat/FightingStyle.h"
 #include "combat/GuardData.h"
 #include "combat/Locomotion.h"
 #include "combat/MoveData.h"
+#include "combat/MovementData.h"
 #include "combat/ReactionData.h"
 #include "combat/WeaponData.h"
 
 namespace sd {
 
 class JsonValue;
+
+// How to stand up from a lying pose: a clip, played at its own speed.
+struct GetupData {
+    Pose from = Pose::LieFaceUp;
+    ClipRange clip;
+    double rate = 1.0;
+};
 
 // An animation file the library refers to by id.
 struct ClipInfo {
@@ -28,7 +37,8 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-// Every move, reaction, guard, style and weapon in the game, loaded from data (data/moves.json).
+// Every move, reaction, guard, movement, style and weapon in the game, and the energy rules,
+// loaded from data (data/moves.json).
 // Adding a move means adding an entry to the data file; no code changes.
 // The library only stores and looks up; consistency checks live in LibraryValidator.
 class MoveLibrary {
@@ -42,16 +52,20 @@ public:
     void addReaction(ReactionData reaction);
     void addGuard(GuardData guard);
     void setLocomotion(LocomotionData locomotion) { locomotion_ = std::move(locomotion); }
-    void setGetup(Pose from, ClipRange clip);   // how to stand up from a lying pose
+    void setGetup(Pose from, ClipRange clip, double rate = 1.0);   // how to stand up from a lying pose
     void addStyle(FightingStyle style);
     void addWeapon(WeaponData weapon);
+    void addMovement(MovementData movement);
+    void setEnergyRules(EnergyRules rules) { energy_ = rules; }
 
     // Lookup by id; nullptr when unknown
     const ClipInfo* clip(std::string_view id) const;
     const MoveData* move(std::string_view id) const;
     const ReactionData* reaction(std::string_view id) const;
     const GuardData* guard(std::string_view id) const;
+    const MovementData* movement(std::string_view id) const;
     const ClipRange* getup(Pose from) const;   // nullptr when none is defined for that pose
+    double getupRate(Pose from) const;         // its playback speed (1 when none)
     const FightingStyle* style(std::string_view id) const;
     const WeaponData* weapon(std::string_view id) const;
 
@@ -60,9 +74,11 @@ public:
     const std::vector<ReactionData>& reactions() const { return reactions_; }
     const std::vector<GuardData>& guards() const { return guards_; }
     const LocomotionData& locomotion() const { return locomotion_; }
-    const std::vector<std::pair<Pose, ClipRange>>& getups() const { return getups_; }
+    const std::vector<GetupData>& getups() const { return getups_; }
     const std::vector<FightingStyle>& styles() const { return styles_; }
     const std::vector<WeaponData>& weapons() const { return weapons_; }
+    const std::vector<MovementData>& movements() const { return movements_; }
+    const EnergyRules& energyRules() const { return energy_; }
 
 private:
     static ClipRange readRange(const JsonValue& v);
@@ -73,15 +89,20 @@ private:
     static GuardData readGuard(const JsonValue& v);
     static LocomotionData readLocomotion(const JsonValue& v);
     static WeaponData readWeapon(const JsonValue& v);
+    static MovementData readMovement(const JsonValue& v);
+    static EnergyRules readEnergy(const JsonValue& v);
+    static std::vector<RootMotionSpan> readRootMotion(const JsonValue& v);
 
     std::vector<ClipInfo> clips_;
     std::vector<MoveData> moves_;
     std::vector<ReactionData> reactions_;
     std::vector<GuardData> guards_;
     LocomotionData locomotion_;
-    std::vector<std::pair<Pose, ClipRange>> getups_;
+    std::vector<GetupData> getups_;
     std::vector<FightingStyle> styles_;
     std::vector<WeaponData> weapons_;
+    std::vector<MovementData> movements_;
+    EnergyRules energy_;
 };
 
 }  // namespace sd

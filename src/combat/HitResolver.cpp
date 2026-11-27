@@ -8,6 +8,7 @@ namespace sd {
 
 bool HitResolver::inRange(const HitData& hit, double distance) {
     if (distance < 0.0) return false;   // defender is behind the attacker
+    if (hit.isShot()) return distance <= hit.range;
     if (hit.level == AttackLevel::Throw) return std::fabs(distance - hit.reach) <= kGrabTolerance;
     return distance <= hit.reach + kReachTolerance;
 }

@@ -31,11 +31,24 @@ void checkLocomotion(const MoveLibrary& lib, const LocomotionData& loco, const s
     if (loco.forwardRate <= 0.0 || loco.backwardRate <= 0.0) out.push_back(where + ": rates must be positive");
 }
 
+void checkRootMotion(const std::vector<RootMotionSpan>& spans, const ClipRange& clip, const std::string& where,
+                     std::vector<std::string>& out) {
+    for (const RootMotionSpan& s : spans) {
+        if (!(s.to > s.from && s.from >= clip.from - kTimeEpsilon && s.to <= clip.to + kTimeEpsilon) || s.scale < 0.0) {
+            out.push_back(where + ": \"rootMotion\" spans must lie inside the clip window, with a scale of 0 or more");
+            return;
+        }
+    }
+}
+
 void checkStaging(const MoveLibrary& lib, const MoveData& m, const std::string& where, std::vector<std::string>& out) {
     const MoveStaging& st = m.staging();
     const auto inside = [&m](double t) { return t >= m.clip().from - kTimeEpsilon && t <= m.clip().to + kTimeEpsilon; };
-    if (st.lift.height != 0.0 && !(st.lift.to > st.lift.from && inside(st.lift.from) && inside(st.lift.to) && st.lift.ramp >= 0.0)) {
-        out.push_back(where + ": \"lift\" must lie inside the clip window, with \"to\" after \"from\"");
+    // A lift may start before the move (a clip that begins in the air, brought down to the floor
+    // and eased up) or run on past its end (a jump cut short in the air): it only has to overlap it.
+    if (st.lift.height != 0.0 && !(st.lift.to > st.lift.from && st.lift.from < m.clip().to && st.lift.to > m.clip().from &&
+                                   st.lift.ramp >= 0.0)) {
+        out.push_back(where + ": \"lift\" must overlap the clip window, with \"to\" after \"from\"");
     }
     if (st.hold) {
         if (m.pairing().mode == Pairing::Mode::None) out.push_back(where + ": only throws can \"hold\" the victim");
@@ -52,6 +65,7 @@ void checkStaging(const MoveLibrary& lib, const MoveData& m, const std::string& 
             out.push_back(where + ": \"squeeze\" must be legs or arms");
         }
     }
+    checkRootMotion(st.rootMotion, m.clip(), where, out);
     if (st.recover) {
         checkRange(lib, st.recover->clip, where + " recover", out);
         if (!(st.recover->rate > 0.0) || st.recover->blendIn < 0.0) out.push_back(where + ": bad \"recover\" rate or blendIn");
@@ -67,6 +81,8 @@ std::vector<std::string> LibraryValidator::check(const MoveLibrary& lib) const {
     checkMoves(lib, out);
     checkReactions(lib, out);
     checkGuards(lib, out);
+    checkMovements(lib, out);
+    checkEnergy(lib, out);
     checkStyles(lib, out);
     checkWeapons(lib, out);
     return out;
@@ -77,7 +93,10 @@ void LibraryValidator::checkClipRefs(const MoveLibrary& lib, std::vector<std::st
         if (c.file.empty()) out.push_back("clip " + q(c.id) + ": empty file path");
     }
     checkLocomotion(lib, lib.locomotion(), "locomotion", out);
-    for (const auto& [pose, range] : lib.getups()) checkRange(lib, range, std::string("getups.") + toString(pose), out);
+    for (const GetupData& g : lib.getups()) {
+        checkRange(lib, g.clip, std::string("getups.") + toString(g.from), out);
+        if (!(g.rate > 0.0)) out.push_back(std::string("getups.") + toString(g.from) + ": \"rate\" must be positive");
+    }
 }
 
 void LibraryValidator::checkMoves(const MoveLibrary& lib, std::vector<std::string>& out) const {
@@ -94,6 +113,9 @@ void LibraryValidator::checkMoves(const MoveLibrary& lib, std::vector<std::strin
             if (prev && h.activeStart() < prev->activeEnd()) out.push_back(where + ": hits overlap");
             if (h.damage < 0) out.push_back(where + ": negative damage");
             if (h.knockback < 0.0 || h.pushback < 0.0) out.push_back(where + ": negative knockback or pushback");
+            if (h.range < 0.0) out.push_back(where + ": negative \"range\"");
+            if (h.isShot() && h.level == AttackLevel::Throw) out.push_back(where + ": a shot can't be a throw");
+            if (h.isShot() && h.range < h.reach) out.push_back(where + ": a shot's \"range\" must reach at least its \"reach\"");
             const ReactionData* r = lib.reaction(h.onHit);
             if (!r) {
                 out.push_back(where + ": unknown reaction " + q(h.onHit));
@@ -115,6 +137,16 @@ void LibraryValidator::checkMoves(const MoveLibrary& lib, std::vector<std::strin
         }
         if (m.blendIn() < 0.0 || m.blendOut() < 0.0) out.push_back(where + ": negative blend time");
         if (!(m.rate() > 0.0)) out.push_back(where + ": \"rate\" must be positive");
+        double paceEnd = m.clip().from;
+        for (const PaceSpan& s : m.pace()) {
+            if (!(s.rate > 0.0) || !(s.to > s.from) || s.from < paceEnd - kTimeEpsilon || s.to > m.clip().to + kTimeEpsilon) {
+                out.push_back(where + ": \"pace\" spans must lie inside the clip window, in order, apart, with a positive rate");
+                break;
+            }
+            paceEnd = s.to;
+        }
+        if (m.cost() < 0.0) out.push_back(where + ": negative \"cost\"");
+        if (m.isThrow() && !m.isSuper()) out.push_back(where + ": a throw is a super: it needs a \"cost\"");
         if (m.endPose() != Pose::Stand && !lib.getup(m.endPose())) {
             out.push_back(where + ": ends " + std::string(toString(m.endPose())) + " but \"getups\" has no way up from it");
         }
@@ -133,6 +165,7 @@ void LibraryValidator::checkReactions(const MoveLibrary& lib, std::vector<std::s
             const ReactionStep& s = r.steps()[i];
             checkRange(lib, s.range, where + " step " + std::to_string(i + 1), out);
             if (s.holdEnd < 0.0) out.push_back(where + ": negative holdEnd");
+            if (!(s.rate > 0.0)) out.push_back(where + ": step " + std::to_string(i + 1) + " \"rate\" must be positive");
             if (i > 0 && s.syncWithAttacker) out.push_back(where + ": only the first step can be synced");
             if (i > 0 && r.steps()[i - 1].endPose != s.startPose) {
                 out.push_back(where + ": step " + std::to_string(i) + " ends " + toString(r.steps()[i - 1].endPose) +
@@ -154,11 +187,37 @@ void LibraryValidator::checkGuards(const MoveLibrary& lib, std::vector<std::stri
         }
         if (g.blockedLevels().empty()) out.push_back(where + ": blocks nothing");
         if (g.blocks(AttackLevel::Throw)) out.push_back(where + ": throws cannot be blocked");
+        if (g.impact()) {
+            checkRange(lib, *g.impact(), where + " impact", out);
+            if (g.isDodge()) out.push_back(where + ": a dodge is never hit, so it has no \"impact\"");
+        }
+    }
+}
+
+void LibraryValidator::checkMovements(const MoveLibrary& lib, std::vector<std::string>& out) const {
+    for (const MovementData& m : lib.movements()) {
+        const std::string where = "movement " + q(m.id());
+        checkRange(lib, m.clip(), where, out);
+        if (!(m.rate() > 0.0)) out.push_back(where + ": \"rate\" must be positive");
+        checkRootMotion(m.rootMotion(), m.clip(), where, out);
+        if (lib.move(m.id()) || lib.guard(m.id())) out.push_back(where + ": the id is also a move or a guard");
+    }
+    for (const GuardData& g : lib.guards()) {
+        if (lib.move(g.id())) out.push_back("guard " + q(g.id()) + ": the id is also a move");
+    }
+}
+
+void LibraryValidator::checkEnergy(const MoveLibrary& lib, std::vector<std::string>& out) const {
+    const EnergyRules& e = lib.energyRules();
+    if (!(e.max > 0.0)) out.push_back("energy: \"max\" must be positive");
+    if (e.perDamage < 0.0 || e.block < 0.0 || e.whiffedGuard < 0.0) out.push_back("energy: gains and losses must not be negative");
+    for (const MoveData& m : lib.moves()) {
+        if (m.cost() > e.max) out.push_back("move " + q(m.id()) + ": costs more energy than a full bar");
     }
 }
 
 void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::string>& out) const {
-    static constexpr Button kButtons[] = {Button::Punch, Button::Kick, Button::Dodge, Button::Guard};
+    static constexpr Button kButtons[] = {Button::Punch, Button::Kick, Button::Guard, Button::Move, Button::Super};
     for (const FightingStyle& style : lib.styles()) {
         const std::string where = "style " + q(style.id());
         checkLocomotion(lib, style.locomotion(), where + " locomotion", out);
@@ -171,26 +230,38 @@ void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::stri
             const std::string what = where + " " + toString(input.first) + "+" + toString(input.second) + " -> " + q(id);
             const MoveData* move = lib.move(id);
             const GuardData* guard = lib.guard(id);
-            if (!move && !guard) {
-                out.push_back(what + ": no such move or guard");
+            const MovementData* movement = lib.movement(id);
+            if (!move && !guard && !movement) {
+                out.push_back(what + ": no such move, guard or movement");
                 continue;
             }
             const bool stomp = move && std::any_of(move->hits().begin(), move->hits().end(),
                                                    [](const HitData& h) { return h.hitsDowned; });
-            const bool standingStrike = move && !move->isThrow() && move->startPose() == Pose::Stand && !stomp;
+            const bool standing = move && move->startPose() == Pose::Stand && !stomp;
             switch (input.first) {
                 case Button::Punch:
                 case Button::Kick:
-                    if (!standingStrike) out.push_back(what + ": punch and kick do standing strikes");
-                    break;
-                case Button::Dodge:
-                    if (!guard || guard->kind() != GuardKind::Dodge) out.push_back(what + ": dodge must be a dodge");
+                    if (!(standing && !move->isSuper())) out.push_back(what + ": punch and kick do standing strikes (not supers)");
                     break;
                 case Button::Guard:
-                    if (!(guard && guard->kind() == GuardKind::Block) && !(move && move->isThrow())) {
-                        out.push_back(what + ": guard must be a block or a throw");
-                    }
+                    if (!guard) out.push_back(what + ": guard must be a block or a dodge");
                     break;
+                case Button::Move:
+                    if (!movement) out.push_back(what + ": move must be a movement (a roll, flip or jump)");
+                    break;
+                case Button::Super:
+                    if (!(standing && move->isSuper())) out.push_back(what + ": super must be a standing move with a \"cost\"");
+                    break;
+            }
+        }
+        // the wake-up: a super thrown on the way up (it starts from its own first frame, not from
+        // the lying pose like a floor attack), and no throw (nobody to grab from the floor)
+        if (style.hasWakeUp()) {
+            const std::string what = where + " wakeUp -> " + q(style.wakeUp());
+            const MoveData* move = lib.move(style.wakeUp());
+            if (!move) out.push_back(what + ": no such move");
+            else if (move->startPose() != Pose::Stand || move->isThrow() || !move->isSuper()) {
+                out.push_back(what + ": a wake-up must be a super (with a \"cost\") that isn't a throw or a floor attack");
             }
         }
     }
@@ -202,6 +273,7 @@ void LibraryValidator::checkWeapons(const MoveLibrary& lib, std::vector<std::str
         if (w.hand() != "RightHand" && w.hand() != "LeftHand") out.push_back(where + ": hand must be RightHand or LeftHand");
         if (w.strikes() && !(w.shape().blade > 0.0 && w.shape().width > 0.0)) out.push_back(where + ": a blade needs a length and a width");
         if (w.kind() == WeaponKind::Shield && !(w.shape().radius > 0.0)) out.push_back(where + ": a shield needs a radius");
+        if (w.kind() == WeaponKind::Gun && !(w.shape().barrel > 0.0)) out.push_back(where + ": a gun needs a barrel length");
     }
     for (const MoveData& m : lib.moves()) {
         const std::string where = "move " + q(m.id());
@@ -209,6 +281,8 @@ void LibraryValidator::checkWeapons(const MoveLibrary& lib, std::vector<std::str
         if (!m.weapon().empty() && !w) out.push_back(where + ": unknown weapon " + q(m.weapon()));
         const bool bladeHits = std::any_of(m.hits().begin(), m.hits().end(), [](const HitData& h) { return h.limb == "Weapon"; });
         if (bladeHits && (!w || !w->strikes())) out.push_back(where + ": a \"Weapon\" hit needs the move's \"weapon\" to be a blade");
+        const bool shots = std::any_of(m.hits().begin(), m.hits().end(), [](const HitData& h) { return h.isShot(); });
+        if (shots && (!w || w->kind() != WeaponKind::Gun)) out.push_back(where + ": a shot needs the move's \"weapon\" to be a gun");
     }
     for (const FightingStyle& style : lib.styles()) {
         const std::string where = "style " + q(style.id());

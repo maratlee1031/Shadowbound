@@ -38,7 +38,8 @@ public:
     HitOutcome resolve(const HitData& hit, const GuardData* guard, double guardClipTime) const;
 
     // Whether the hit reaches a defender whose hips are `distance` body heights in front of the
-    // attacker's hips at the moment of the hit. Throws only grab a defender standing near `reach`.
+    // attacker's hips at the moment of the hit. Throws only grab a defender standing near `reach`;
+    // a shot reaches anyone in front up to its `range`.
     static bool inRange(const HitData& hit, double distance);
 
     // A fighter lying on the floor can only be hit by moves made for it (stomps); everything else

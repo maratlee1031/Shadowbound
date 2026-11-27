@@ -16,8 +16,10 @@ struct ReactionStep {
     bool syncWithAttacker = false;  // paired throws: plays in lockstep with the attacker's clip
     double blendIn = -1.0;          // seconds to cross-fade into this step; negative = the default
                                     // (longer for a throw whose victim has to turn around)
+    double rate = 1.0;              // playback speed (a get-up played faster); synced steps follow
+                                    // the attacker's clip instead
 
-    double length() const { return range.length() + holdEnd; }
+    double length() const { return range.length() / rate + holdEnd; }   // real seconds
 };
 
 // What a defender plays after being hit: a chain of steps that ends back on its feet.

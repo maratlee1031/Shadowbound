@@ -53,7 +53,7 @@ const char* kSample = R"({
     { "id": "combo", "kind": "kick", "clip": "combo", "from": 0, "to": 2,
       "hits": [ { "time": 1.2, "level": "high", "damage": 8, "onHit": "knockdown", "mirror": true, "knockback": 0.5 },
                 { "time": 0.6, "level": "low", "damage": 5, "onHit": "flinch" } ] },
-    { "id": "throw", "kind": "throw", "clip": "throw", "from": 0.5, "to": 3, "pairing": { "mode": "shared" },
+    { "id": "throw", "kind": "throw", "cost": 30, "clip": "throw", "from": 0.5, "to": 3, "pairing": { "mode": "shared" },
       "hits": [ { "time": 1.0, "level": "throw", "damage": 15, "onHit": "thrown" } ] },
     { "id": "upkick", "kind": "kick", "clip": "combo", "from": 0, "to": 1, "startPose": "lie_up",
       "hits": [ { "time": 0.5, "level": "mid", "damage": 6, "onHit": "flinch" } ] }
@@ -247,13 +247,16 @@ TEST("validator: throws need pairing and a synced reaction at the grab") {
     lib.addMove(MoveData("late_grab", "", "throw", {"throw", 0.5, 3}, {HitData{1.2, 0.1, "", AttackLevel::Throw, 10, 0, "thrown"}}, shared));
     Pairing apart;
     apart.mode = Pairing::Mode::Offset;
-    lib.addMove(MoveData("apart_grab", "", "throw", {"throw", 0.5, 3}, {HitData{1.2, 0.1, "", AttackLevel::Throw, 10, 0, "thrown"}}, apart));
+    MoveData apartGrab("apart_grab", "", "throw", {"throw", 0.5, 3}, {HitData{1.2, 0.1, "", AttackLevel::Throw, 10, 0, "thrown"}}, apart);
+    apartGrab.setCost(30);
+    lib.addMove(apartGrab);
     lib.addMove(MoveData("strike_with_throw_reaction", "", "punch", {"jab", 0, 1}, {HitData{0.5, 0.06, "", AttackLevel::Mid, 3, 0, "thrown"}}));
     const auto problems = LibraryValidator().check(lib);
     CHECK(mentions(problems, "move \"bad_throw\": a throw needs \"pairing\""));
     CHECK(mentions(problems, "move \"late_grab\": synced reaction \"thrown\" must start at the grab time"));
     CHECK(!mentions(problems, "move \"apart_grab\""));   // clips recorded apart may be offset in time
     CHECK(mentions(problems, "strike uses the throw reaction"));
+    CHECK(mentions(problems, "move \"late_grab\": a throw is a super: it needs a \"cost\""));
 }
 
 TEST("guard rule: a dodge avoids its levels completely") {

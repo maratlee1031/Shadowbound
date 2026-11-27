@@ -11,11 +11,13 @@ namespace sd {
 // Forward is toward the opponent.
 enum class Direction { Neutral, Forward, Back, Up, Down, UpForward, UpBack, DownForward, DownBack };
 
-// The four action buttons on the phone.
-enum class Button { Punch, Kick, Dodge, Guard };
+// The four action buttons on the phone, plus the super: 拳 (punch) and 腳 (kick) strike,
+// 防 (guard) blocks or dodges on the spot, 動 (move) rolls, flips and jumps somewhere.
+// Super (大招) is 拳 and 腳 pressed together: throws and showy moves, paid for with energy.
+enum class Button { Punch, Kick, Guard, Move, Super };
 
 Direction parseDirection(std::string_view text);   // "neutral", "forward", "up_back", ... (throws std::invalid_argument)
-Button parseButton(std::string_view text);         // "punch", "kick", "dodge", "guard"
+Button parseButton(std::string_view text);         // "punch", "kick", "guard", "move", "super"
 const char* toString(Direction d);
 const char* toString(Button b);
 
@@ -24,7 +26,8 @@ const char* toString(Button b);
 // Tilts smaller than deadZone count as Neutral; otherwise the tilt picks one of 8 45° sectors.
 Direction directionFromTilt(double tiltX, double tiltY, int facing, double deadZone = 0.25);
 
-// What each button does in each direction: button + direction -> action id (a move or a guard).
+// What each button does in each direction: button + direction -> action id (a move, a guard or a
+// movement).
 class ControlScheme {
 public:
     void bind(Button button, Direction direction, std::string actionId);

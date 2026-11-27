@@ -33,4 +33,16 @@ struct ClipRange {
     bool contains(double t) const { return t >= from && t <= to; }
 };
 
+// A stretch [from, to] of a clip whose travel along the ground is changed: the clip's own travel is
+// multiplied by `scale` (a dash or a leap that carries the body too far, or slides it along the
+// floor), and the body is also moved `shift` body heights along its facing, eased in and out
+// (negative = backward: a backflip recorded on the spot made to land a little behind).
+// Presentation and spacing: where the body ends up, not when anything happens.
+struct RootMotionSpan {
+    double from = 0.0;
+    double to = 0.0;
+    double scale = 1.0;
+    double shift = 0.0;
+};
+
 }  // namespace sd

@@ -31,6 +31,7 @@ const char* kStyles = R"({
     { "id": "block", "clip": "guard", "from": 0, "to": 1, "active": [0.3, 0.5], "blocks": ["high"] },
     { "id": "duck", "type": "dodge", "clip": "duck", "from": 0, "to": 1, "active": [0.2, 0.6], "blocks": ["high"] }
   ],
+  "movements": [ { "id": "roll", "clip": "duck", "from": 0, "to": 1, "rate": 1.2 } ],
   "reactions": [
     { "id": "flinch", "steps": [ { "clip": "hit", "from": 0, "to": 0.4 } ] },
     { "id": "thrown", "steps": [ { "clip": "thrown", "from": 1.5, "to": 3, "sync": true } ] }
@@ -38,7 +39,9 @@ const char* kStyles = R"({
   "moves": [
     { "id": "jab", "clip": "jab", "from": 0, "to": 0.8, "hits": [ { "time": 0.3, "level": "high", "onHit": "flinch" } ] },
     { "id": "kick", "clip": "kick", "from": 0, "to": 1.2, "hits": [ { "time": 0.6, "level": "mid", "onHit": "flinch" } ] },
-    { "id": "leap_throw", "kind": "throw", "clip": "throw", "from": 0, "to": 2,
+    { "id": "rising_kick", "cost": 20, "clip": "kick", "from": 0.5, "to": 1.2, "mirror": true,
+      "hits": [ { "time": 0.8, "level": "mid", "onHit": "flinch" } ] },
+    { "id": "leap_throw", "kind": "throw", "cost": 40, "clip": "throw", "from": 0, "to": 2,
       "pairing": { "mode": "offset", "distance": 0.3, "lateral": 0.1, "yaw": 15 },
       "lift": { "from": 0.6, "to": 2, "dy": -0.1, "ramp": 0.3 },
       "hold": { "from": 1.2, "to": 1.9, "victim": "Head", "attacker": ["Hips"], "offset": 0.2 },
@@ -50,8 +53,9 @@ const char* kStyles = R"({
       "controls": {
         "punch": { "neutral": "jab", "up_forward": "kick" },
         "kick":  { "neutral": "kick" },
-        "dodge": { "neutral": "duck" },
-        "guard": { "neutral": "block", "forward": "leap_throw" } } },
+        "guard": { "neutral": "block", "back": "duck" },
+        "move":  { "neutral": "roll" },
+        "super": { "neutral": "leap_throw" } } },
     { "id": "dancer", "name": "Dancer",
       "locomotion": {
         "idle": [ { "clip": "ginga", "from": 0, "to": 3 } ],
@@ -59,7 +63,8 @@ const char* kStyles = R"({
         "backward": { "clip": "ginga", "from": 4, "to": 5, "speed": 0.75 } },
       "controls": {
         "punch": { "neutral": "jab" }, "kick": { "neutral": "kick" },
-        "dodge": { "neutral": "duck" }, "guard": { "neutral": "block" } } }
+        "guard": { "neutral": "block" }, "move": { "neutral": "roll" }, "super": { "neutral": "leap_throw" } },
+      "wakeUp": "rising_kick" }
   ]
 })";
 
@@ -111,26 +116,48 @@ TEST("styles: each style has its own controls, and its own walk if it says so") 
     CHECK_EQ(boxer->locomotion().forward.clip, std::string("walk"));    // the library's default walk
     CHECK_EQ(dancer->locomotion().forward.clip, std::string("ginga"));   // its own
     CHECK_NEAR(dancer->locomotion().forwardRate, 1.25, 1e-9);
-    CHECK_EQ(*boxer->controls().action(Button::Guard, Direction::DownForward), std::string("leap_throw"));
+    CHECK_EQ(*boxer->controls().action(Button::Super, Direction::DownForward), std::string("leap_throw"));
+    CHECK_EQ(*boxer->controls().action(Button::Guard, Direction::DownBack), std::string("duck"));   // back: a dodge on the spot
     CHECK_EQ(*dancer->controls().action(Button::Guard, Direction::Forward), std::string("block"));
+    CHECK(!boxer->hasWakeUp());
+    CHECK(dancer->hasWakeUp() && dancer->wakeUp() == "rising_kick");   // the super button while knocked down
+    CHECK(lib.move("rising_kick")->staging().mirror && !lib.move("jab")->staging().mirror);
     CHECK(LibraryValidator().check(lib).empty());
+}
+
+TEST("validator: a style's wake-up must be a super that isn't a throw or a floor attack") {
+    MoveLibrary lib = styled();
+    const FightingStyle& boxer = *lib.style("boxer");
+    for (const char* id : {"leap_throw", "jab", "nothing_like_this"}) {
+        FightingStyle s(std::string("wake_") + id, "", lib.locomotion(), boxer.controls());
+        s.setWakeUp(id);
+        lib.addStyle(s);
+    }
+    const auto problems = LibraryValidator().check(lib);
+    CHECK(mentions(problems, "style \"wake_leap_throw\" wakeUp -> \"leap_throw\": a wake-up must be a super"));   // a throw
+    CHECK(mentions(problems, "style \"wake_jab\" wakeUp -> \"jab\": a wake-up must be a super"));                // costs nothing
+    CHECK(mentions(problems, "style \"wake_nothing_like_this\" wakeUp -> \"nothing_like_this\": no such move"));
+    CHECK(!mentions(problems, "style \"dancer\""));
 }
 
 TEST("validator: style buttons must lead to the right kind of action") {
     MoveLibrary lib = styled();
     ControlScheme bad;
     bad.bind(Button::Punch, Direction::Neutral, "duck");         // a dodge on the punch button
-    bad.bind(Button::Kick, Direction::Neutral, "kick");
-    bad.bind(Button::Dodge, Direction::Neutral, "jab");          // a strike on the dodge button
-    bad.bind(Button::Guard, Direction::Forward, "kick");         // a strike on guard, and no neutral guard
+    bad.bind(Button::Kick, Direction::Neutral, "leap_throw");    // a super on the kick button
+    bad.bind(Button::Move, Direction::Neutral, "jab");           // a strike on the move button
+    bad.bind(Button::Guard, Direction::Forward, "roll");         // a movement on guard, and no neutral guard
+    bad.bind(Button::Super, Direction::Neutral, "kick");         // a super must cost energy
     bad.bind(Button::Kick, Direction::Up, "nothing_like_this");
     lib.addStyle(FightingStyle("broken", "", lib.locomotion(), bad));
     const auto problems = LibraryValidator().check(lib);
     CHECK(mentions(problems, "punch+neutral -> \"duck\": punch and kick do standing strikes"));
-    CHECK(mentions(problems, "dodge+neutral -> \"jab\": dodge must be a dodge"));
-    CHECK(mentions(problems, "guard+forward -> \"kick\": guard must be a block or a throw"));
+    CHECK(mentions(problems, "kick+neutral -> \"leap_throw\": punch and kick do standing strikes (not supers)"));
+    CHECK(mentions(problems, "move+neutral -> \"jab\": move must be a movement"));
+    CHECK(mentions(problems, "guard+forward -> \"roll\": guard must be a block or a dodge"));
+    CHECK(mentions(problems, "super+neutral -> \"kick\": super must be a standing move with a \"cost\""));
     CHECK(mentions(problems, "style \"broken\": guard has no \"neutral\" binding"));
-    CHECK(mentions(problems, "no such move or guard"));
+    CHECK(mentions(problems, "no such move, guard or movement"));
 }
 
 TEST("staging: lift eases in and out, recover adds to the busy time, hold is read") {
@@ -159,14 +186,20 @@ TEST("validator: staging must fit its move") {
     Hold hold;                                                           // a strike holds nobody
     hold.from = 0.1; hold.to = 0.5; hold.victimBone = "Head"; hold.attackerBones = {"Hips"};
     s.hold = hold;
-    s.lift = Lift{0.5, 3.0, -0.1, 0.3};                                  // ends after the clip
+    s.lift = Lift{1.5, 3.0, -0.1, 0.3};                                  // starts after the clip (0 - 0.8)
     s.recover = Recovery{{"missing_clip", 0.0, 1.0}, 0.2, 1.0};
     copy.setStaging(s);
     lib.addMove(copy);
+    MoveData hop("jab_hop", "", "", strike.clip(), strike.hits());     // a lift still on at the end is fine
+    MoveStaging h;
+    h.lift = Lift{0.2, 3.0, -0.5, 0.3};
+    hop.setStaging(h);
+    lib.addMove(hop);
     const auto problems = LibraryValidator().check(lib);
     CHECK(mentions(problems, "move \"jab_hold\": only throws can \"hold\""));
-    CHECK(mentions(problems, "move \"jab_hold\": \"lift\" must lie inside the clip window"));
+    CHECK(mentions(problems, "move \"jab_hold\": \"lift\" must overlap the clip window"));
     CHECK(mentions(problems, "move \"jab_hold\" recover: unknown clip \"missing_clip\""));
+    CHECK(!mentions(problems, "move \"jab_hop\""));
 }
 
 TEST("spacing: a defender standing too close is pushed out to where the move connects") {

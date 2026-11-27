@@ -41,9 +41,10 @@ Direction parseDirection(std::string_view text) {
 Button parseButton(std::string_view text) {
     if (text == "punch") return Button::Punch;
     if (text == "kick") return Button::Kick;
-    if (text == "dodge") return Button::Dodge;
     if (text == "guard") return Button::Guard;
-    throw std::invalid_argument("unknown button \"" + std::string(text) + "\" (expected punch, kick, dodge or guard)");
+    if (text == "move") return Button::Move;
+    if (text == "super") return Button::Super;
+    throw std::invalid_argument("unknown button \"" + std::string(text) + "\" (expected punch, kick, guard, move or super)");
 }
 
 const char* toString(Direction d) {
@@ -57,8 +58,9 @@ const char* toString(Button b) {
     switch (b) {
         case Button::Punch: return "punch";
         case Button::Kick: return "kick";
-        case Button::Dodge: return "dodge";
         case Button::Guard: return "guard";
+        case Button::Move: return "move";
+        case Button::Super: return "super";
     }
     return "?";
 }

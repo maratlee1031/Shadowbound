@@ -13,7 +13,7 @@ struct HitData {
     double time = 0.0;        // clip time of contact
     double window = 0.06;     // seconds the hit stays active, centred on `time`
     std::string limb;         // canonical bone that strikes (e.g. "RightFoot"), or "Weapon" for the
-                              // blade of the move's weapon; for effects and debugging
+                              // blade of the move's weapon and the fist holding it
     AttackLevel level = AttackLevel::Mid;
     int damage = 0;
     double reach = 0.0;       // body heights between the two fighters' hips at the moment of contact
@@ -25,6 +25,11 @@ struct HitData {
     double blockstun = 0.2;   // seconds the defender is stuck in guard when this hit is blocked
     double pushback = 0.05;   // body heights the defender slides back when blocking
     bool hitsDowned = false;  // can hit a defender lying on the floor (a stomp); others pass over it
+    double range = 0.0;       // a shot (a gun): at `time` it lands on a defender standing anywhere in
+                              // front, up to this far (body heights); `reach` is then only where the
+                              // defender is put to try it. 0 = a blow, which has to touch.
+
+    bool isShot() const { return range > 0.0; }
 
     double activeStart() const { return time - window * 0.5; }
     double activeEnd() const { return time + window * 0.5; }
@@ -35,21 +40,25 @@ struct HitData {
 struct Pairing {
     enum class Mode {
         None,         // ordinary strike: the defender stays where it is
-        SharedSpace,  // both clips were recorded together: play them in the same space
-        Offset        // clips recorded separately: defender stands `distance` in front, facing back
+        SharedSpace,  // both clips were exported in one space: play them in the same space
+        Offset        // recorded together but exported as two clips, each around its own origin
+                      // (Mixamo's and Unreal's paired animations): the victim's clip origin is put
+                      // back where it stood in the recording, then both play rigidly together
     };
     Mode mode = Mode::None;
-    double distance = 0.0;    // body heights in front of the attacker, for Mode::Offset
+    double distance = 0.0;    // body heights from the attacker's clip origin to the victim's, along
+                              // the way the attacker faced in the recording, for Mode::Offset
     double lateral = 0.0;     // body heights to the attacker's right, for Mode::Offset
-                              // (a takedown goes in with the head beside the body, not through it)
-    double yaw = 0.0;         // degrees the victim is turned away from facing the attacker, for Mode::Offset
+    double yaw = 0.0;         // degrees the victim is turned away from facing the attacker, for
+                              // Mode::Offset (180 = grabbed from behind)
 };
 
-// Staging: presentation data for a move whose clip doesn't fit the opponent's by itself (e.g. a
-// flying throw recorded alone). Hit timing doesn't depend on it; the animation side uses it.
+// Staging: presentation data for a move whose clip doesn't fit the fight by itself (a jump that
+// goes too high, a throw recorded alone). Hit timing doesn't depend on it; the animation side uses it.
 
-// Moves the whole body up (+) or down (-) for a while, eased in and out: a leap that should come
-// down lower so the legs land around a neck.
+// Moves the whole body up (+) or down (-) for a while, eased in and out: a rising slash that
+// should only hop instead of leaping a body height. `to` may lie past the end of the move, which
+// then ends with the lift still on.
 struct Lift {
     double from = 0.0;     // clip time
     double to = 0.0;
@@ -78,8 +87,9 @@ struct Hold {
 };
 Hold::Mover parseHoldMover(const std::string& s);   // "victim" or "attacker"; throws std::invalid_argument
 
-// Played after the move instead of going straight back to idle (landing a flip on the feet
-// instead of falling), continuing from wherever the move left the body.
+// Played after the move instead of going straight back to idle, continuing from wherever the move
+// left the body (a light cut's own recovery). A body left in the air (a rising cut) first falls to
+// the floor under gravity, holding the clip's first frame, then plays it on (a landing).
 struct Recovery {
     ClipRange clip;
     double blendIn = 0.2;
@@ -91,6 +101,18 @@ struct MoveStaging {
     Lift lift;
     std::optional<Hold> hold;
     std::optional<Recovery> recover;
+    std::vector<RootMotionSpan> rootMotion;   // travel scaled or added along stretches of the clip
+    // play the clip mirrored left <-> right: a left-handed recording thrown with the right hand
+    // (a shot with the gun the style holds in its right hand). Hit limbs name the limbs as played.
+    bool mirror = false;
+};
+
+// A stretch of the clip played at its own speed instead of the move's `rate`: a dash that crosses
+// two body heights in a quarter of a second is slowed down, while the cut after it keeps its pace.
+struct PaceSpan {
+    double from = 0.0;   // clip time
+    double to = 0.0;
+    double rate = 1.0;
 };
 
 // An attack: which part of which clip it plays, and when and how it hits.
@@ -116,8 +138,20 @@ public:
     Pose endPose() const { return endPose_; }
     // Playback speed: 1.2 plays the clip 20% faster. Hit times stay in clip time.
     double rate() const { return rate_; }
+    // Stretches played at their own speed (sorted, not overlapping); outside them, rate().
+    const std::vector<PaceSpan>& pace() const { return pace_; }
+    void setPace(std::vector<PaceSpan> pace);
+    double rateAt(double clipTime) const;
+    // Real seconds the clip takes to play from clip time a to b (a <= b), with rate() and pace().
+    double secondsBetween(double a, double b) const;
 
     bool isThrow() const;
+
+    // Energy the move costs (EnergyMeter). Moves that cost energy are supers (大招): throws and
+    // showy moves, done with punch and kick pressed together. 0 for ordinary strikes.
+    double cost() const { return cost_; }
+    void setCost(double cost) { cost_ = cost; }
+    bool isSuper() const { return cost_ > 0.0; }
 
     const MoveStaging& staging() const { return staging_; }
     void setStaging(MoveStaging staging) { staging_ = std::move(staging); }
@@ -127,8 +161,8 @@ public:
     const std::string& weapon() const { return weapon_; }
     void setWeapon(std::string weapon) { weapon_ = std::move(weapon); }
 
-    // Timing, all in real seconds (clip seconds divided by rate())
-    double totalTime() const { return clip_.length() / rate_; }
+    // Timing, all in real seconds (clip seconds played at rate() and pace())
+    double totalTime() const { return secondsBetween(clip_.from, clip_.to); }
     double startupTime() const;    // until the first hit becomes active
     double recoveryTime() const;   // after the last hit stops being active
     double busyTime() const;       // totalTime() plus the staging's recovery clip, if any
@@ -151,6 +185,8 @@ private:
     Pose endPose_;
     MoveStaging staging_;
     std::string weapon_;
+    std::vector<PaceSpan> pace_;
+    double cost_ = 0.0;
 };
 
 }  // namespace sd

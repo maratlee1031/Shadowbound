@@ -41,14 +41,40 @@ bool MoveData::isThrow() const {
     return std::any_of(hits_.begin(), hits_.end(), [](const HitData& h) { return h.level == AttackLevel::Throw; });
 }
 
+void MoveData::setPace(std::vector<PaceSpan> pace) {
+    std::sort(pace.begin(), pace.end(), [](const PaceSpan& a, const PaceSpan& b) { return a.from < b.from; });
+    pace_ = std::move(pace);
+}
+
+double MoveData::rateAt(double clipTime) const {
+    for (const PaceSpan& s : pace_) {
+        if (clipTime >= s.from && clipTime < s.to) return s.rate;
+    }
+    return rate_;
+}
+
+double MoveData::secondsBetween(double a, double b) const {
+    if (b <= a) return 0.0;
+    double seconds = 0.0, t = a;
+    for (const PaceSpan& s : pace_) {   // sorted and apart: walk them in order
+        if (s.to <= t || s.rate <= 0.0) continue;
+        if (s.from >= b) break;
+        if (s.from > t) { seconds += (s.from - t) / rate_; t = s.from; }
+        const double end = std::min(s.to, b);
+        seconds += (end - t) / s.rate;
+        t = end;
+    }
+    return seconds + (b - t) / rate_;
+}
+
 double MoveData::startupTime() const {
     if (hits_.empty()) return totalTime();
-    return std::max(0.0, hits_.front().activeStart() - clip_.from) / rate_;
+    return secondsBetween(clip_.from, std::max(clip_.from, hits_.front().activeStart()));
 }
 
 double MoveData::recoveryTime() const {
     if (hits_.empty()) return 0.0;
-    return std::max(0.0, clip_.to - hits_.back().activeEnd()) / rate_;
+    return secondsBetween(std::min(clip_.to, hits_.back().activeEnd()), clip_.to);
 }
 
 MovePhase MoveData::phaseAt(double clipTime) const {

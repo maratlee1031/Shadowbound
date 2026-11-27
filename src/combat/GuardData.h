@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <set>
 #include <string>
 
@@ -38,6 +39,11 @@ public:
     double startupTime() const { return activeFrom_ - clip_.from; }
     double activeTime() const { return activeTo_ - activeFrom_; }
 
+    // Blocks only: what the defender plays when a blow lands on the guard (a shield taking the hit
+    // and rocking back), stretched over the blockstun. Without one the guard pose is held still.
+    const std::optional<ClipRange>& impact() const { return impact_; }
+    void setImpact(ClipRange impact) { impact_ = std::move(impact); }
+
 private:
     std::string id_;
     std::string name_;
@@ -46,6 +52,7 @@ private:
     double activeTo_;
     std::set<AttackLevel> blocks_;
     GuardKind kind_;
+    std::optional<ClipRange> impact_;
 };
 
 }  // namespace sd
