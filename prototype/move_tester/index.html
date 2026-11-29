@@ -1,0 +1,1671 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Move Tester</title>
+<style>
+  :root { --bg:#0e0d12; --panel:#17161d; --line:#2a2833; --text:#e8e4dc; --muted:#9a948a; --acc:#e0894a;
+          --high:#e8645a; --mid:#e0b04a; --low:#5ab0e8; --throw:#b07ae8; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 "Microsoft JhengHei", system-ui, sans-serif;
+         display:grid; grid-template-columns:1fr 330px; overflow:hidden; }
+  .stage { position:relative; min-width:0; display:grid; grid-template-rows:1fr auto; }
+  #view { width:100%; height:100%; display:block; background:radial-gradient(circle at 50% 35%, #2c2833, #0f0e13 75%); }
+  .stage.sil #view { background:linear-gradient(#2b2236, #a65a3c 45%, #f0b06a 75%); }
+  .hud { position:absolute; left:14px; top:12px; pointer-events:none; text-shadow:0 1px 2px #000; }
+  .hud .big { font-size:18px; font-weight:600; }
+  .hud .res { font-size:15px; margin-top:4px; }
+  .hp { position:absolute; top:12px; right:14px; display:flex; gap:12px; pointer-events:none; }
+  .hp div { width:140px; }
+  .hp .bar { height:8px; background:#3a3540; border-radius:4px; overflow:hidden; margin-top:2px; }
+  .hp .bar i { display:block; height:100%; background:var(--acc); transition:width .25s; }
+  .hp .bar.en { height:5px; } .hp .bar.en i { background:#5ab0e8; } .hp .bar.en.full i { background:#7fd4ff; box-shadow:0 0 6px #7fd4ff; }
+  .timeline { background:var(--panel); border-top:1px solid var(--line); padding:8px 14px 10px; }
+  .timeline canvas { width:100%; height:54px; display:block; }
+  .legend { display:flex; gap:12px; color:var(--muted); font-size:11px; margin-top:4px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  aside { background:var(--panel); border-left:1px solid var(--line); padding:12px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:16px; margin:0; }
+  h2 { font-size:12px; color:var(--muted); font-weight:400; margin:0 0 6px; }
+  .moves { display:flex; flex-direction:column; gap:8px; }
+  .group b { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; font-weight:400; }
+  .btns { display:flex; flex-wrap:wrap; gap:5px; }
+  .btn { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:7px; padding:4px 8px; font:inherit; font-size:12px; cursor:pointer; }
+  .btn:hover { border-color:#4a4656; }
+  .btn.on { border-color:var(--acc); background:#2a1d14; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .lv { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:1px; }
+  .lv.high { background:var(--high); } .lv.mid { background:var(--mid); } .lv.low { background:var(--low); } .lv.throw { background:var(--throw); }
+  .row { display:flex; align-items:center; gap:8px; }
+  .row input[type=range] { flex:1; }
+  .info { background:#121117; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:12px; }
+  .info table { border-collapse:collapse; width:100%; }
+  .info td { padding:1px 0; vertical-align:top; }
+  .info td:first-child { color:var(--muted); width:72px; }
+  .hint { color:var(--muted); font-size:11px; }
+  kbd { border:1px solid var(--line); border-radius:4px; padding:0 4px; font:inherit; font-size:11px; }
+  select { background:#121117; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
+  .loading { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted); font-size:14px; pointer-events:none; }
+  .err { color:#ff9a6a; }
+  @media (max-width: 760px) { body { grid-template-columns:1fr; grid-template-rows:55vh auto; overflow:auto; } aside { border-left:0; } }
+  /* 角色配招 (roster.js): replaces the side panel while it is open */
+  .roster { display:none; background:var(--panel); border-left:1px solid var(--line); padding:12px; overflow:hidden; flex-direction:column; gap:8px; min-height:0; }
+  body.rostering { grid-template-columns:minmax(0,1fr) min(700px, 64vw); }
+  body.rostering aside { display:none; }
+  body.rostering .roster { display:flex; }
+  .rhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .rsel { background:#121117; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12px; min-height:40px; }
+  .rtools { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .rcols { display:grid; grid-template-columns:minmax(200px, 38%) 1fr; gap:10px; min-height:0; flex:1; }
+  .palette { display:flex; flex-direction:column; gap:6px; min-height:0; overflow:auto; padding-right:4px; }
+  .palette input[type=search] { background:#121117; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; }
+  .pgroup { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+  .pgroup > .hint { width:100%; margin-top:4px; }
+  .pitem, .chip { border:1px solid var(--line); border-radius:7px; padding:3px 7px; font-size:12px; cursor:grab; user-select:none; background:#121117; }
+  .pitem:hover, .chip:hover { border-color:#4a4656; }
+  .pitem.on, .chip.on { border-color:var(--acc); background:#2a1d14; }
+  .pitem.wait { opacity:.6; }
+  .pitem .cnt { margin-left:5px; font-size:10px; color:#0e0d12; background:var(--mid); border-radius:6px; padding:0 4px; }
+  .chars { display:grid; grid-template-columns:1fr; gap:8px; overflow:auto; min-height:0; padding-right:4px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:6px; background:#121117; }
+  .cname { width:100%; background:transparent; color:var(--text); border:0; border-bottom:1px solid var(--line); font:inherit; font-weight:600; padding:2px 2px 4px; margin-bottom:6px; }
+  .zones { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .zone { border:1px dashed var(--line); border-radius:7px; padding:5px; display:flex; flex-direction:column; gap:5px; min-height:70px; }
+  .zone.super { border-color:#3b4f63; }
+  .zone.over { border-color:var(--acc); background:#1e1712; }
+  .zh { font-size:11px; color:var(--muted); } .zh b { color:var(--text); margin-left:2px; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; flex:1; align-content:flex-start; }
+  .chip .x { margin-left:6px; color:var(--muted); font-weight:400; cursor:pointer; }
+  .chip .x:hover { color:#ff9a6a; }
+  .chip.odd { border-style:dashed; }
+  .zone .add { align-self:flex-start; font-size:11px; padding:2px 6px; }
+  @media (max-width: 1000px) { body.rostering { grid-template-columns:1fr; grid-template-rows:45vh auto; overflow:auto; } .roster { border-left:0; overflow:visible; } .rcols { grid-template-columns:1fr; } .palette, .chars { overflow:visible; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div style="position:relative;min-height:0">
+    <canvas id="view"></canvas>
+    <div class="hud"><div class="big" id="hudMove"></div><div id="hudPhase"></div><div class="res" id="hudRes"></div></div>
+    <div class="hp"><div>攻擊方 <span id="hpA">100</span><div class="bar"><i id="barA" style="width:100%"></i></div>
+                      <div class="bar en" id="enBarA"><i id="enA" style="width:0"></i></div></div>
+                    <div>防守方 <span id="hpB">100</span><div class="bar"><i id="barB" style="width:100%"></i></div>
+                      <div class="bar en" id="enBarB"><i id="enB" style="width:0"></i></div></div></div>
+    <div class="loading" id="loading">載入中…</div>
+  </div>
+  <div class="timeline">
+    <canvas id="tl"></canvas>
+    <div class="legend"><span><i style="background:#5a5568"></i>出招前搖</span><span><i style="background:var(--high)"></i>打擊判定（上段）</span>
+      <span><i style="background:var(--mid)"></i>中段</span><span><i style="background:var(--low)"></i>下段</span><span><i style="background:var(--throw)"></i>投技</span>
+      <span><i style="background:#3d4a5e"></i>收招</span><span><i style="background:#6a3b3b"></i>防守方受擊動作</span><span><i style="background:#3f7a55"></i>防守方格擋有效時間</span></div>
+  </div>
+</div>
+<aside>
+  <div><div class="row" style="justify-content:space-between"><h1>招式測試</h1><button class="btn" id="rosterOpen">角色配招</button></div><div class="hint">每一招：待機／移動 → 出招 → 回到待機／移動；打中時防守方播放對應的受擊動作。資料來自 <code>data/moves.json</code>。</div></div>
+  <div>
+    <h2>操作（攻擊方）：方向 + 按鍵</h2>
+    <div class="row" style="flex-wrap:wrap;gap:6px 12px"><label class="row">攻擊方風格 <select id="styleA"></select></label><label class="row">防守方風格 <select id="styleB"></select></label></div>
+    <div class="hint" style="margin:4px 0">方向 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>（八方向，手機上是陀螺儀；只按左右就是走路）·
+      <kbd>J</kbd> 拳 · <kbd>K</kbd> 腳 · <kbd>I</kbd> 防（擋、原地閃）· <kbd>L</kbd> 動（滾、翻、跳）·
+      <kbd>J</kbd>+<kbd>K</kbd> 一起按（或 <kbd>U</kbd>）大招：投技和飛撲斬這類招式，要用能量 · 倒地時按大招：起身技（街頭格鬥的跪姿射擊）· 防守方用 <kbd>←</kbd><kbd>→</kbd> 走路</div>
+    <div class="hint" style="margin:4px 0">能量（血條下的藍條）：打中對手、擋住或閃過攻擊會累積；擋了卻什麼都沒擋到會扣一點。</div>
+    <label class="row" style="margin-bottom:4px"><input id="freeSuper" type="checkbox"> 大招不扣能量（測試用；下面清單上的招式本來就不扣）</label>
+    <div class="info" id="controls" style="padding:6px 8px"></div>
+  </div>
+  <div><h2>招式（點一下出招）<span class="hint" id="loadMoves" style="margin-left:6px"></span></h2><div class="moves" id="moves"></div></div>
+  <div>
+    <h2>防守方格擋與閃躲（只在一小段時間有效）</h2>
+    <div class="btns" id="guards"></div>
+    <div class="btns" id="timing" style="margin-top:5px"></div>
+    <div class="hint" style="margin-top:4px">也可以自己抓時機：<kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> … 依序是上面每一個格擋／閃躲（先把自動格擋關掉）。
+      滾、翻、跳是位移不是閃躲：沒有無敵，會穿過對方，被打到就中斷。</div>
+    <label class="row" style="margin-top:6px"><input id="wake" type="checkbox"> 防守方倒地時用倒地技反擊</label>
+    <div class="hint">只有從躺的方向踢得到對手時才會出；把防守方打倒後，可以用「踩踏」攻擊倒地的人</div>
+  </div>
+  <div><h2>距離</h2><div class="btns" id="dist"></div><div class="hint" id="distHint"></div></div>
+  <div class="info" id="info"><span class="hint">選一招看資料</span></div>
+  <div>
+    <h2>播放</h2>
+    <div class="row">速度 <input id="speed" type="range" min="0.1" max="1.5" step="0.05" value="1"><span id="speedv">1.00×</span></div>
+    <label class="row"><input id="repeat" type="checkbox"> 自動重複這一招</label>
+    <label class="row"><input id="sil" type="checkbox"> 遊戲剪影樣式</label>
+    <label class="row"><input id="boxes" type="checkbox"> 顯示判定框（紅：攻擊　藍：受擊）</label>
+    <label class="row">角色 <select id="char"></select></label>
+    <div><div class="hint">視角</div><div class="btns" id="views"></div></div>
+  </div>
+  <div class="hint">快捷鍵：<kbd>空白</kbd> 暫停 · <kbd>Enter</kbd> 再出一次 · <kbd>↑</kbd><kbd>↓</kbd> 換招</div>
+</aside>
+<section class="roster" id="roster"></section>
+
+<script type="module">
+import * as THREE from 'three';
+import * as R from '../shared/retarget.js';
+import * as HB from '../shared/hitboxes.js';
+import * as W from '../shared/weapons.js';
+import { RosterBoard } from './roster.js';
+
+const DATA_URL = new URL('../../data/moves.json', import.meta.url).href;
+const CHARACTERS = [['characters/Ch15_nonPBR.fbx', 'Ch15（士兵）'], [R.MANNEQUIN, 'KinemIQ 人偶']];
+const HIT_STOP = 0.06;      // seconds both fighters freeze when a hit lands
+const PUSHBOX = 0.3;        // fighters' hips never get closer than this (body heights), except in throws
+// how fast a body may be slid along the ground (body heights a second, at the start of the slide):
+// knockback and blockstun pushback, the shove into range before a blow, and an attacker's body
+// pushing into the defender's. Faster than this the feet visibly skate.
+const SLIDE_VMAX = 2.0, PUSH_VMAX = 2.5, BODY_VMAX = 1.2;
+const GRAB_TOL = 0.3;       // = HitResolver::kGrabTolerance
+// A strike's hitbox is live from a little before its contact frame to a little after; the hit
+// registers on the first frame its capsules actually touch the defender's.
+const HIT_EARLY = 0.12, HIT_LATE = 0.06;   // clip seconds around hit.time
+const activeFrom = h => h.time - Math.max(HIT_EARLY, (h.window ?? 0.06) / 2);
+const activeTo = h => h.time + Math.max(HIT_LATE, (h.window ?? 0.06) / 2);
+// throws, strikes marked "contact": "range" (a hooking sweep whose foot is planted) and shots (a
+// "range": a gun) land by distance at their time like HitResolver::inRange instead of by contact
+const isShot = h => (h.range ?? 0) > 0;
+const byRange = h => h.level === 'throw' || h.contact === 'range' || isShot(h);
+// a style's wake-up ("wakeUp"): thrown on the way up from the floor
+const isWakeUpMove = m => !!lib && [...lib.styles.values()].some(st => st.wakeUp === m.id);
+const KIND = { punch:'拳', elbow:'肘', knee:'膝', kick:'踢', capoeira:'卡波耶拉', sweep:'掃腿', great_sword:'大劍', sword_shield:'劍盾', dagger:'爪刀', street:'街頭格鬥', gun:'手槍', throw:'投技', ground:'倒地技' };
+const LEVEL = { high:'上段', mid:'中段', low:'下段', throw:'投技' };
+const $ = id => document.getElementById(id);
+const smooth = x => x * x * (3 - 2 * x);
+const lying = p => p === 'lie_up' || p === 'lie_down';
+// Lift::at — body heights the move's "lift" raises (+) or lowers (-) the body at clip time t
+function liftAt(l, t){
+  if (!l || t <= l.from || t >= l.to) return 0;
+  const r = l.ramp ?? 0.3;
+  return l.dy * Math.min(smooth(Math.min(1, (t - l.from) / r)), smooth(Math.min(1, (l.to - t) / r)));
+}
+// RootMotionSpan ("rootMotion" of a move or movement): a stretch of the clip whose travel along the
+// ground is scaled (`scale` < 1: a dash or a leap that carries the body too far, or slides it along
+// the floor), and/or which moves the body `shift` body heights along its facing, eased in and out
+// (negative = backward: a backflip on the spot made to land a little behind). Returns the place to
+// pose clip time t with: the clip's origin moved by what those spans take away or add.
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3();
+function movedPlace(place, src, spans, t){
+  if (!spans?.length) return place;
+  let ox = 0, oz = 0;
+  for (const s of spans) {
+    if (t <= s.from) continue;
+    if ((s.scale ?? 1) !== 1) {
+      src.at(s.from); src.wp('Hips', _ra); src.at(Math.min(t, s.to)); src.wp('Hips', _rb);
+      ox += (1 - s.scale) * (_rb.x - _ra.x); oz += (1 - s.scale) * (_rb.z - _ra.z);
+    }
+    if (s.shift && place.fwd) {
+      const e = smooth(Math.min(1, (t - s.from) / (s.to - s.from))) * s.shift * src.H;
+      ox -= e * place.fwd.x; oz -= e * place.fwd.z;
+    }
+  }
+  return { ...place, ox: (place.ox ?? src.origin.x) + ox, oz: (place.oz ?? src.origin.z) + oz };
+}
+// a recovery that starts with the body in the air: it falls to the floor first (9.8 m/s² for a
+// 1.8 m body), holding the clip's first frame, then the clip plays on (landing)
+const GRAVITY = 5.4;   // body heights per second²
+// MoveData::rateAt / secondsBetween — a move's "pace" spans play at their own speed
+const rateAt = (m, t) => m.pace?.find(s => t >= s.from && t < s.to)?.rate ?? m.rate ?? 1;
+function secondsBetween(m, a, b){
+  if (b <= a) return 0;
+  let sec = 0, t = a;
+  for (const s of [...(m.pace ?? [])].sort((x, y) => x.from - y.from)) {
+    if (s.to <= t) continue;
+    if (s.from >= b) break;
+    if (s.from > t) { sec += (s.from - t) / (m.rate ?? 1); t = s.from; }
+    const e = Math.min(s.to, b); sec += (e - t) / s.rate; t = e;
+  }
+  return sec + (b - t) / (m.rate ?? 1);
+}
+
+// ======================= data =======================
+// Mirrors src/combat (MoveLibrary, MoveData, GuardData, HitResolver). The C++ classes are the
+// reference; this page will call them through WebAssembly later.
+class Library {
+  static async load(){ return new Library(await (await fetch(DATA_URL, { cache:'no-store' })).json()); }
+  constructor(json){
+    this.json = json;
+    this.clipFiles = Object.fromEntries(Object.entries(json.clips).map(([k, v]) => [k, v.file]));
+    this.loco = json.locomotion;
+    this.idles = [].concat(json.locomotion.idle);
+    this.moves = json.moves;
+    this.reactions = new Map(json.reactions.map(r => [r.id, r]));
+    this.guards = new Map(json.guards.map(g => [g.id, g]));
+    this.movements = new Map((json.movements ?? []).map(m => [m.id, m]));   // MovementData: rolls, flips, jumps
+    this.energy = { max: 100, perDamage: 1, block: 10, whiffedGuard: 5, ...json.energy };   // EnergyRules
+    this.styles = new Map((json.styles ?? []).map(st => [st.id, st]));   // FightingStyle
+    this.weapons = new Map((json.weapons ?? []).map(w => [w.id, w]));   // WeaponData
+    // Tempo: moves and movements play faster than recorded, on top of their own rate, the whole
+    // move alike (its pace spans and recovery too); a kind or a move can keep its own (MoveLibrary)
+    this.tempo = { moves: 1, movements: 1, ...json.tempo };
+    for (const m of this.moves) this.applyTempo(m);
+    for (const mv of this.movements.values()) mv.rate = (mv.rate ?? 1) * this.tempo.movements;
+    // a hit with the "Weapon" limb strikes with its move's blade
+    for (const m of this.moves) for (const h of m.hits) if (h.limb === 'Weapon') h.blade = this.weapons.get(m.weapon);
+    this.src = new Map();   // clip id -> R.Source
+  }
+  move(id){ return this.moves.find(m => m.id === id); }
+  // CharacterData: who plays a style
+  charactersOf(styleId){ return (this.json.characters ?? []).filter(c => c.style === styleId); }
+  applyTempo(m){
+    const T = this.tempo, f = m.tempo = T.byMove?.[m.id] ?? T.byKind?.[m.kind] ?? T.moves;
+    m.rate = (m.rate ?? 1) * f;
+    for (const s of m.pace ?? []) s.rate *= f;
+    if (m.recover) m.recover.rate = (m.recover.rate ?? 1) * f;
+  }
+  // load the given clip ids (already loaded ones are skipped); returns the ones that failed
+  async loadClips(ids, progress = () => {}){
+    ids = [...new Set(ids)]; let n = 0;
+    await Promise.all(ids.map(async id => {
+      if (!this.src.has(id)) {
+        try { this.src.set(id, await R.loadSource(this.clipFiles[id])); }
+        catch (e) { console.warn('clip', id, e); this.src.set(id, null); }
+      }
+      progress(++n, ids.length);
+    }));
+    return ids.filter(id => !this.src.get(id));
+  }
+  // every way of standing and walking: the default one and each style's own
+  locomotions(){ return [this.loco, ...[...this.styles.values()].map(st => st.locomotion).filter(Boolean)]; }
+  basicClips(){
+    return [...this.locomotions().flatMap(L => [...[].concat(L.idle).map(c => c.clip), L.forward.clip, L.backward.clip]), ...[...this.guards.values()].flatMap(g => [g.clip, ...(g.impact ? [g.impact.clip] : [])]),
+            ...[...this.movements.values()].map(m => m.clip), ...Object.values(this.json.getups ?? {}).map(g => g.clip)];
+  }
+  moveClips(m){ return [m.clip, ...(m.recover ? [m.recover.clip] : []), ...m.hits.flatMap(h => (this.reactions.get(h.onHit)?.steps ?? []).map(s => s.clip))]; }
+  // HitResolver::resolve — `guard` is the defender's guard only while its active window is on
+  resolve(hit, guard){
+    if (guard && guard.blocks.includes(hit.level)) {
+      if (guard.type === 'dodge') return { evaded:true };
+      return { blocked:true, blockstun: hit.blockstun ?? 0.2, pushback: hit.pushback ?? 0.05 };
+    }
+    return { blocked:false, reaction: this.reactions.get(hit.onHit), damage: hit.damage ?? 0 };
+  }
+}
+
+// ======================= controls =======================
+// Direction (8 ways + neutral, from the stick or the phone's tilt) x button (拳 腳 防 動, and 大招 =
+// 拳+腳 together) -> a move, guard or movement id, from the style's "controls" table. Like
+// ControlScheme::action: a diagonal with nothing bound falls back to its horizontal part, then its
+// vertical part, then neutral.
+const DIRECTIONS = ['up_back', 'up', 'up_forward', 'back', 'neutral', 'forward', 'down_back', 'down', 'down_forward'];   // 3x3, as on a pad
+const DIR_NAME = { neutral:'中', forward:'前', back:'後', up:'上', down:'下', up_forward:'前上', up_back:'後上', down_forward:'前下', down_back:'後下' };
+const BUTTONS = [['punch', '拳', 'J'], ['kick', '腳', 'K'], ['guard', '防', 'I'], ['move', '動', 'L'], ['super', '大招', 'J+K']];
+function controlAction(style, button, dir){
+  const c = style?.controls?.[button] ?? {};
+  if (c[dir]) return c[dir];
+  if (dir.includes('_')) { const [v, h] = dir.split('_'); if (c[h]) return c[h]; if (c[v]) return c[v]; }
+  return c.neutral ?? null;
+}
+
+// ======================= clip directions =======================
+// Which way a clip "faces the opponent". Mocap fighters stand bladed, so the hip axis is not it:
+// attacks use the strike direction, stances use where the hands are held, knockbacks the travel.
+const horiz = v => { v.y = 0; return v.lengthSq() > 1e-10 ? v.normalize() : new THREE.Vector3(1, 0, 0); };
+const dirCache = new Map();
+const cached = (key, f) => { if (!dirCache.has(key)) dirCache.set(key, f()); return dirCache.get(key).clone(); };
+const span = (a, b, n = 8) => Array.from({ length:n }, (_, i) => a + (b - a) * i / (n - 1));
+const hipsAt = (src, t) => src.at(t).wp('Hips');
+function handsDir(src, ts){
+  const acc = new THREE.Vector3();
+  for (const t of ts) { src.at(t); const m = src.wp('LeftHand').add(src.wp('RightHand')).multiplyScalar(0.5).sub(src.wp('Hips')); m.y = 0; if (m.lengthSq() > 1e-10) acc.add(m.normalize()); }
+  return horiz(acc);
+}
+function strikeDir(src, t, limb, blade){
+  src.at(t);
+  const tip = limb === 'Weapon' && blade ? W.bladeCapsule(src, blade)?.b : null;   // a weapon: where the blade's tip is
+  return horiz((tip ?? src.wp(limb in src.b ? limb : 'RightHand')).sub(src.wp('Hips')));
+}
+// where a shot is aimed: along the gun arm, shoulder to hand (the hand is held out to the side of
+// the hips, so hips-to-hand would turn the arm off the opponent)
+function aimDir(src, t, limb){
+  src.at(t);
+  const hand = limb in src.b ? limb : 'RightHand', arm = hand.replace('Hand', 'Arm');
+  return horiz(src.wp(hand).sub(src.wp(arm in src.b ? arm : 'Hips')));
+}
+const travel = (src, a, b) => { const d = hipsAt(src, b).sub(hipsAt(src, a)); d.y = 0; return d; };
+function reactionDir(src, from, to){
+  return cached(`r|${src.clip.uuid}|${from}|${to}`, () => {
+    const face = handsDir(src, [from]), d = travel(src, from, to);
+    // knocked back: the body travels away from the attacker, against where it faces. (A fall
+    // forward also travels a lot, but toward the attacker: that one keeps the facing.)
+    if (d.length() > 0.3 * src.H && d.clone().normalize().dot(face) < -0.3) return horiz(d.negate());
+    return face;
+  });
+}
+// chest normal from spine and hip axis: horizontal while standing, upside down or cartwheeling
+const chestDir = (hips, neck, l, r) => horiz(new THREE.Vector3().crossVectors(neck.sub(hips), r.sub(l)));
+const srcChest = (src, t) => { src.at(t); return chestDir(src.wp('Hips'), src.wp('Neck'), src.wp('LeftUpLeg'), src.wp('RightUpLeg')); };
+// which way a dodge or movement faces the opponent ("face" in the data): "travel" for rolls toward
+// it, "back" for jumps, dives and cartwheels away from it, "clip" for the way the actor faced in the
+// recording (a backflip on the spot), else where the hands are at the start
+function faceDir(src, face, from, to){
+  return face === 'travel' ? horiz(travel(src, from, to)) : face === 'back' ? horiz(travel(src, from, to).negate())
+    : face === 'clip' ? CLIP_FWD.clone() : handsDir(src, [from]);
+}
+// yaw that turns the clip direction `fwd` toward world direction (s, 0, 0)
+const yawFor = (fwd, s) => R.ang(new THREE.Vector3(s, 0, 0)) - R.ang(fwd);
+// mirrored clips turn the other way: reflect the direction too
+const mirrorDir = (src, d) => { const n = R.lateralAxis(src); return d.clone().addScaledVector(n, -2 * d.dot(n)); };
+// Every exporter we read (Mixamo, Unreal once stood upright, KinemIQ) faces the character along
+// +Z of the clip: the way it was facing in the recording, whatever stance it starts in.
+const CLIP_FWD = new THREE.Vector3(0, 0, 1);
+// Throws recorded by two actors together but exported as two clips, each around its own origin
+// (Mixamo's and Unreal's paired animations): the clips fit each other once the victim's origin
+// stands where it stood in the recording, `distance` body heights in front of the attacker's
+// origin and `lateral` to its right, facing it (turned `yaw` degrees more, 180 = from behind).
+// Both then play rigidly together, so the two bodies never drift apart.
+function pairedPlace(atkPlace, atkSrc, rig, p){
+  const k = rig.leg / atkSrc.leg, q = new THREE.Quaternion().setFromAxisAngle(R.UP, atkPlace.yaw || 0);
+  const at = new THREE.Vector3(-(atkPlace.ox ?? atkSrc.origin.x) * k, 0, -(atkPlace.oz ?? atkSrc.origin.z) * k).applyQuaternion(q);
+  at.x += atkPlace.x || 0; at.z += atkPlace.z || 0;   // the attacker clip's origin in the world
+  const fwd = CLIP_FWD.clone().applyQuaternion(q), right = new THREE.Vector3().crossVectors(fwd, R.UP);
+  at.addScaledVector(fwd, p.distance * rig.H).addScaledVector(right, (p.lateral ?? 0) * rig.H);
+  return { yaw: (atkPlace.yaw || 0) + Math.PI + THREE.MathUtils.degToRad(p.yaw ?? 0), x: at.x, z: at.z, ox: 0, oz: 0, lockZ: false };
+}
+
+// ======================= animation =======================
+// A piece of a clip being played, and where in the world it is played.
+class Segment {
+  constructor(o){
+    Object.assign(this, { mode:'once', holdEnd:0, rate:1, sync:null }, o);
+    this.t = this.from; this.held = 0; this.done = false; this.wraps = 0;
+  }
+  get holding(){ return this.mode === 'once' && this.t >= this.to; }
+  // height: the ground offset plus a "lift" (move data, in body heights) eased in and out over
+  // its window, e.g. a jump that should come down lower so the legs land around a neck
+  // (`dy`: what a throw's hold has added, see solveThrow)
+  height(H){ return this.yOff + (this.dy || 0) + liftAt(this.lift, this.t) * H; }
+  // playback speed here: the segment's rate, or a "pace" span's (a slowed dash)
+  rateNow(){ return this.pace ? rateAt({ rate: this.rate, pace: this.pace }, this.t) : this.rate; }
+  advance(dt){
+    // synced (throws): follow the attacker's clip time, shifted when the two clips were recorded apart
+    if (this.sync && !this.sync.done) { const t = this.sync.t + (this.syncOffset || 0); this.t = Math.min(this.to, Math.max(this.from, t)); if (t < this.to) return; }
+    const len = this.to - this.from;
+    if (this.mode === 'loop') {
+      const u = this.t - this.from + dt * this.rate;
+      this.wraps += Math.floor(u / len);
+      this.t = this.from + ((u % len) + len) % len;
+      return;
+    }
+    if (this.fall) return;   // a recovery holds its first frame while the body falls to the floor
+    if (this.t < this.to) this.t = Math.min(this.to, this.t + dt * this.rateNow());
+    else this.held += dt;
+    if (this.t >= this.to && this.held >= this.holdEnd) this.done = true;
+  }
+}
+
+// Plays segments on a rig and cross-fades from the previous pose whenever a new one starts.
+class Animator {
+  constructor(rig){ this.rig = rig; this.seg = null; this.snap = null; this.cur = null; this.out = null; this.last = null; this.blendT = 0; this.blendDur = 0; this.hips = new THREE.Vector3(); }
+  // fade from the pose shown last frame (not from the rig, which other code may have posed since)
+  play(seg, blend){
+    if (this.last && blend > 0) {
+      this.snap ??= { q: this.last.q.map(q => q.clone()), hips: this.last.hips.clone() };
+      this.last.q.forEach((q, i) => this.snap.q[i].copy(q)); this.snap.hips.copy(this.last.hips);
+      this.blendT = 0; this.blendDur = blend;
+    } else this.blendDur = 0;
+    this.seg = seg;
+  }
+  update(dt){
+    const s = this.seg; if (!s) return;
+    s.advance(dt);
+    if (s.wraps) {
+      // a walk cycle came round: carry on from where this cycle ended, and fade across the seam
+      // (the last frame of a mocap cycle never matches the first exactly)
+      if (s.cycleDX) s.place.x += s.cycleDX * s.wraps;
+      s.wraps = 0;
+      if (this.last && s.loopBlend) this.play(s, s.loopBlend);
+    }
+    R.poseRaw(this.rig, s.src, s.t, movedPlace(s.place, s.src, s.root, s.t), s.height(this.rig.H));
+    if (this.blendDur > 0 && this.blendT < this.blendDur) {
+      this.blendT += dt;
+      const w = smooth(Math.min(1, this.blendT / this.blendDur));
+      this.cur = R.capturePose(this.rig, this.cur);
+      this.out = R.blendPose(this.snap, this.cur, w, this.out);
+      R.applyPose(this.rig, this.out);
+    }
+    this.last = R.capturePose(this.rig, this.last);
+    this.rig.hipsBone.getWorldPosition(this.hips);
+  }
+  // world facing of the hip axis right now (for chaining a lying pose into a get-up)
+  hipFacing(){
+    const l = this.rig.b.LeftUpLeg.getWorldPosition(new THREE.Vector3()), r = this.rig.b.RightUpLeg.getWorldPosition(new THREE.Vector3());
+    return horiz(new THREE.Vector3().crossVectors(R.UP, r.sub(l)));
+  }
+  // where the chest faces right now; unlike hipFacing it stays right upside down (a cartwheel)
+  chestFacing(){ const p = n => this.rig.b[n].getWorldPosition(new THREE.Vector3()); return chestDir(p('Hips'), p('Neck'), p('LeftUpLeg'), p('RightUpLeg')); }
+}
+
+// ======================= fighter =======================
+// A small state machine: idle, walk, attack, guard, blockstun, move (a roll, flip or jump), react.
+// (The game version will be the C++ FighterState classes.)
+class Fighter {
+  constructor(name, rig, lib, s){
+    this.name = name; this.rig = rig; this.lib = lib; this.s = s;
+    this.anim = new Animator(rig);
+    this.x = 0; this.hp = 100; this.energy = 0;
+    this.state = 'idle'; this.walkDir = 0; this.idleIdx = -1;
+    this.opp = null; this.events = []; this.slide = null;
+    this.autoGuard = null; this.pendingGuard = null; this.wakeUp = false; this.wakeQueued = null;
+    this.setStyle(null, false);
+  }
+  // ----- energy (EnergyMeter): earned by landing blows and stopping them, spent on supers -----
+  gainEnergy(amount){ this.energy = Math.max(0, Math.min(this.lib.energy.max, this.energy + amount)); }
+  hitLanded(hit, move){ if (!move.cost) this.gainEnergy((hit.damage ?? 0) * this.lib.energy.perDamage); }
+  // a guard or dodge that ends without stopping anything costs a little
+  guardOver(){ if (this.guardId && !this.guardStopped) this.gainEnergy(-this.lib.energy.whiffedGuard); this.guardId = null; }
+  // FightingStyle: how this fighter stands and walks, and its button table
+  setStyle(id, replay = true){
+    this.style = this.lib.styles.get(id) ?? [...this.lib.styles.values()][0] ?? null;
+    this.loco = this.style?.locomotion ?? this.lib.loco;
+    this.idles = [].concat(this.loco.idle);
+    this.idleIdx = -1;
+    if (replay && (this.state === 'idle' || this.state === 'walk')) this.idle(0.3);
+  }
+  // a button pressed with the stick held in `dir`: the style's move, guard or movement for it.
+  // A super (a move with a "cost") needs that much energy; `free` skips paying (tester).
+  press(button, dir, free = false){
+    this.refused = null;
+    if (button === 'super' && this.isLying) return this.queueWakeUp(this.wakeUpMove(), free);   // knocked down: the wake-up
+    if (this.state === 'attack') return this.queueChain(button, free);   // mid-move: a follow-up, if it has one
+    const id = controlAction(this.style, button, dir);
+    if (!id || !['idle', 'walk'].includes(this.state)) return null;
+    if (this.lib.guards.has(id)) return this.guard(id) ? id : null;
+    if (this.lib.movements.has(id)) return this.travel(id) ? id : null;
+    const m = this.lib.move(id);
+    if (!m || !ready.has(id) || (m.startPose && m.startPose !== 'stand')) return null;
+    if (m.cost && !free && this.energy + 1e-9 < m.cost) { this.refused = `能量不夠：${m.name}要 ${m.cost}，現在 ${Math.floor(this.energy)}`; return null; }
+    if (!this.attack(m)) return null;
+    if (m.cost && !free) this.gainEnergy(-m.cost);
+    return id;
+  }
+  get H(){ return this.rig.H; }
+  // the weapons in hand: the style's own, and the one the current move strikes with
+  weaponIds(){
+    const ids = [...(this.style?.weapons ?? [])];
+    if (this.state === 'attack' && this.move?.weapon) ids.push(this.move.weapon);
+    return ids;
+  }
+  src(id){ return this.lib.src.get(id); }
+  seg(id, from, to, o){
+    const src = this.src(id);
+    return new Segment({ src, from, to, yOff: R.groundOffset(this.rig, src, from, to), ...o });
+  }
+  // root-motion placement: the clip's hips at `from` land on this.x, turned so `fwd` points along s
+  rootPlace(src, from, fwd, s = this.s, mirror = false){
+    const h = hipsAt(src, from), f = mirror ? mirrorDir(src, fwd) : fwd.clone();
+    // (`fwd`: the clip's own "toward the opponent", for rootMotion's shift)
+    return { yaw: yawFor(f, s), x: this.x, z: 0, ox: h.x, oz: h.z, lockZ: true, mirror, fwd: f };
+  }
+  // continue from the pose the body is in now (a lying pose into a get-up or a floor attack)
+  chainPlace(src, from, mirror = false){
+    const h = hipsAt(src, from);
+    let f = src.facingAt(from); if (mirror) f = mirrorDir(src, f);
+    return { yaw: R.ang(this.anim.hipFacing()) - R.ang(f), x: this.anim.hips.x, z: 0, ox: h.x, oz: h.z, lockZ: true, mirror };
+  }
+  // a stance or guard played on the spot, turned toward the opponent: by where the hands are held,
+  // or (`face`: "clip") the way the actor faced in the recording, for stances whose hands are
+  // spread (a shield held out front and a sword drawn back)
+  inPlace(src, from, to, face){
+    const fwd = face === 'clip' ? CLIP_FWD.clone() : cached(`h|${src.clip.uuid}|${from}|${to}`, () => handsDir(src, span(from, to)));
+    return { yaw: yawFor(fwd, this.s), x: this.x, z: 0, inPlace: true };
+  }
+  shift(dx){ this.x += dx; const p = this.anim.seg?.place; if (p && !p.inPlace) p.x += dx; }
+  // slide the whole body `dist` along the ground, eased out (fastest at the start). The feet don't
+  // step while it slides, so it never starts faster than `vmax` body heights a second: a longer
+  // push takes longer instead of skating away in a few frames.
+  slideBy(dist, dur, vmax = SLIDE_VMAX){
+    dur = Math.max(dur, 2 * Math.abs(dist) / (vmax * this.H));
+    this.slide = { dist, dur, left: dur };
+  }
+  // move the body right now (this frame's pose too), e.g. out of the other body; `dy` (up) only
+  // for the rest of this clip segment, e.g. a jump that must land its legs round a neck
+  nudge(dx, dz, dy = 0){
+    const s = this.anim.seg, p = s?.place; if (!p || p.inPlace) return;
+    p.x += dx; p.z = (p.z || 0) + dz; s.dy = (s.dy || 0) + dy;
+    const hb = this.rig.hipsBone, w = hb.getWorldPosition(new THREE.Vector3()); w.x += dx; w.y += dy; w.z += dz;
+    hb.position.copy(hb.parent.worldToLocal(w)); this.rig.root.updateMatrixWorld(true);
+    this.anim.last = R.capturePose(this.rig, this.anim.last); hb.getWorldPosition(this.anim.hips);
+    this.x = this.anim.hips.x;
+  }
+
+  // ----- states -----
+  idle(blend = 0.25){
+    const L = this.loco, w = this.walkDir;
+    this.move = null; this.reaction = null; this.wakeQueued = null;
+    if (w) {
+      const c = w > 0 ? L.forward : L.backward, src = this.src(c.clip);
+      const fwd = cached(`w|${c.clip}|${c.from}|${c.to}`, () => horiz(travel(src, c.from, c.to)));
+      if (w < 0) fwd.negate();   // walking backwards: the clip travels away from where it faces
+      this.state = 'walk';
+      const place = this.rootPlace(src, c.from, fwd);
+      // one cycle's displacement in the world, added each time the loop wraps
+      const d = travel(src, c.from, c.to).multiplyScalar(this.rig.leg / src.leg).applyAxisAngle(R.UP, place.yaw);
+      this.anim.play(this.seg(c.clip, c.from, c.to, { mode:'loop', rate: c.rate ?? 1, place, cycleDX: d.x, loopBlend: c.loopBlend ?? 0.12 }), blend);
+      return;
+    }
+    // idle: a random variation, then another one
+    const I = this.idles;
+    let i = Math.floor(Math.random() * I.length);
+    if (I.length > 1 && i === this.idleIdx) i = (i + 1) % I.length;
+    this.idleIdx = i;
+    const c = I[i], src = this.src(c.clip);
+    this.state = 'idle';
+    this.anim.play(this.seg(c.clip, c.from, c.to, { place: this.inPlace(src, c.from, c.to, c.face) }), blend);
+  }
+  setWalk(dir){
+    if (dir === this.walkDir) return;
+    this.walkDir = dir;
+    if (this.state === 'idle' || this.state === 'walk') this.idle(0.2);
+  }
+  // `follow`: a follow-up (chain): its first blow steps in after the opponent like a combo's next
+  // blow (see update), instead of only landing where it stands
+  attack(move, follow = false){
+    const src = this.src(move.clip);
+    if (!src) return false;
+    const h0 = move.hits[0];
+    this.state = 'attack'; this.move = move; this.hitIdx = 0; this.startX = this.x; this.pendingGuard = null; this.comboGap = undefined; this.wakeQueued = null; this.chainNext = null;
+    if (follow && this.opp) this.comboGap = this.s * (this.opp.x - this.x);
+    this.recovering = false; this.holdOff = null;
+    const place = move.startPose && move.startPose !== 'stand'
+      ? this.chainPlace(src, move.from)   // from the floor: continue the lying pose
+      : this.standingPlace(move);
+    this.anim.play(this.seg(move.clip, move.from, move.to, { place, rate: move.rate ?? 1, lift: move.lift, pace: move.pace, root: move.rootMotion }), move.blendIn ?? 0.1);
+    // combo tracking: each later hit of a multi-hit strike turns the body (up to 40°) so that hit
+    // also points at the opponent; the turn is eased in between hits
+    this.baseYaw = place.yaw;
+    this.hitYawOffsets = this.comboOffsets(move, src, place);
+    this.pushIntoRange(move);
+    this.opp?.onOpponentAttack(move);
+    return true;
+  }
+  // Spacing (Spacing::pushOut): an opponent standing closer than where this move connects is
+  // shoved back to that spot during the wind-up, so a strike thrown at close range still lands
+  // instead of passing behind the body. Farther away is a real miss and stays one.
+  pushIntoRange(move){
+    const o = this.opp, r = reach.get(move.id), h0 = move.hits[0];
+    if (!o || !r || h0.hitsDowned || isShot(h0) || (move.startPose && move.startPose !== 'stand') || !o.pushable) return;   // a shot works at any distance
+    const want = r.hits[0].gap * this.H, now = this.s * (o.x - this.x);
+    if (now >= want - 0.03 * this.H) return;
+    const windUp = secondsBetween(move, move.from, byRange(h0) ? h0.time : activeFrom(h0));
+    const dur = Math.max(0.08, Math.min(0.3, 0.8 * windUp));
+    o.slideBy(this.s * (want - now), dur, PUSH_VMAX);
+  }
+  // combo tracking: how far (radians, up to 40°) the body turns for each hit of a multi-hit strike
+  // so that hit points at the opponent; null for single hits, throws and floor attacks
+  comboOffsets(move, src, place){
+    if (move.pairing || move.face === 'clip' || move.mirror || move.hits.length < 2 || (move.startPose && move.startPose !== 'stand')) return null;
+    return move.hits.map(h => Math.max(-0.7, Math.min(0.7, R.wrap(yawFor(strikeDir(src, h.time, h.limb, h.blade), this.s) - place.yaw))));
+  }
+  // yaw offset for combo tracking at clip time t
+  comboYaw(t){
+    const o = this.hitYawOffsets, hits = this.move.hits;
+    if (!o) return 0;
+    if (t <= hits[0].time) return o[0];
+    for (let i = 1; i < hits.length; i++) {
+      if (t <= hits[i].time) { const u = (t - hits[i - 1].time) / (hits[i].time - hits[i - 1].time); return o[i - 1] + (o[i] - o[i - 1]) * smooth(Math.max(0, Math.min(1, u))); }
+    }
+    return o.at(-1);
+  }
+  // the strike whose hitbox is live right now (throws grab at their contact time instead)
+  liveHit(){
+    if (this.state !== 'attack') return null;
+    const h = this.move.hits[this.hitIdx], t = this.anim.seg.t;
+    return h && !byRange(h) && t >= activeFrom(h) && t <= activeTo(h) ? h : null;
+  }
+  // the move's "recover" clip: carries the body from where the move left it back onto its feet
+  // (a light cut's own recovery, a landing); same chest facing, same hips. A body left in the air
+  // (a rising cut) falls to the floor first, holding the clip's first frame, then lands with it.
+  recover(){
+    const r = this.move.recover, src = this.src(r.clip);
+    if (!src) return false;
+    this.recovering = true;
+    const h = hipsAt(src, r.from), yaw = R.ang(this.anim.chestFacing()) - R.ang(srcChest(src, r.from));
+    const place = { yaw, x: this.anim.hips.x, z: this.anim.hips.z, ox: h.x, oz: h.z, lockZ: false };
+    const seg = this.seg(r.clip, r.from, r.to, { place, rate: r.rate ?? 1 });
+    const k = this.rig.leg / src.leg, y0 = h.y * k + this.rig.sole - src.ankle * k + seg.yOff;   // its hips' height at the start
+    const up = this.anim.hips.y - y0;
+    if (up > 0.03 * this.H) { seg.dy = up; seg.fall = { v: 0 }; }
+    this.anim.play(seg, r.blendIn ?? 0.2);
+    return true;
+  }
+  // a standing attack is turned so it strikes along the fighting line
+  standingPlace(move){
+    const src = this.src(move.clip), h0 = move.hits[0], mirror = !!move.mirror;
+    // which way is "toward the opponent" for this clip: where the victim stands (throws recorded
+    // together), the way the clip travels ("face": "travel", for moves that step in), or the strike.
+    // A mirrored move ("mirror": a left-handed recording thrown with the right hand) is measured on
+    // the clip as recorded, with the limb it used there; rootPlace mirrors the direction.
+    const fwd = cached(`a|${move.id}`, () => move.pairing?.mode === 'shared'
+      ? horiz(hipsAt(this.src(this.lib.reactions.get(h0.onHit).steps[0].clip), h0.time).sub(hipsAt(src, h0.time)))
+      : move.pairing?.mode === 'offset' || move.face === 'clip' ? CLIP_FWD.clone()   // the way the actor faced in the recording
+      : move.face === 'travel' ? horiz(travel(src, move.from, move.to))
+      : move.face === 'start' ? handsDir(src, span(move.from, move.from + 0.15, 3))   // the stance it starts from
+      : isShot(h0) ? aimDir(src, h0.time, mirror ? R.mirrorName(h0.limb) : h0.limb)   // a shot: the gun arm points at the opponent
+      : strikeDir(src, h0.time, mirror ? R.mirrorName(h0.limb) : h0.limb, h0.blade));
+    const place = this.rootPlace(src, move.from, fwd, this.s, mirror);
+    if (move.pairing) place.lockZ = false;   // keep the two bodies' depth apart as recorded
+    return place;
+  }
+  // ----- guard: a short timed action (a block, or a dodge on the spot) -----
+  guard(id){
+    if (!['idle', 'walk'].includes(this.state)) return false;
+    const g = this.lib.guards.get(id), src = this.src(g.clip);
+    if (!src) return false;
+    this.state = 'guard'; this.guardId = id; this.guardStopped = false; this.walkDir = 0;
+    // a dodge keeps its own small movement (ducking, dropping low); a block stays put
+    const place = g.type === 'dodge'
+      ? this.rootPlace(src, g.from, cached(`g|${g.id}`, () => faceDir(src, g.face, g.from, g.to)))
+      : this.inPlace(src, g.active[0], g.active[1], g.face);
+    this.anim.play(this.seg(g.clip, g.from, g.to, { place, rate: g.rate ?? 1 }), 0.08);
+    return true;
+  }
+  // ----- movement (button 動): a roll, flip or jump that carries the body somewhere. No
+  // protection: a blow that reaches the body lands and cuts it short. It passes through the
+  // opponent's body (see separate), and the two turn round if it ends on the far side.
+  travel(id){
+    if (!['idle', 'walk'].includes(this.state)) return false;
+    const mv = this.lib.movements.get(id), src = mv && this.src(mv.clip);
+    if (!src) return false;
+    this.state = 'move'; this.moveId = id; this.walkDir = 0; this.move = null;
+    const place = this.rootPlace(src, mv.from, cached(`m|${id}`, () => faceDir(src, mv.face, mv.from, mv.to)));
+    this.anim.play(this.seg(mv.clip, mv.from, mv.to, { place, rate: mv.rate ?? 1, root: mv.rootMotion }), 0.08);
+    return true;
+  }
+  activeGuard(){
+    if (this.state !== 'guard' && this.state !== 'blockstun') return null;
+    const g = this.lib.guards.get(this.guardId), t = this.anim.seg.t;
+    return this.state === 'blockstun' || (t >= g.active[0] && t <= g.active[1]) ? g : null;
+  }
+  // the AI side of the tester: raise the guard so its active window covers the hit (plus a timing error)
+  onOpponentAttack(move){
+    if (!this.autoGuard || move.hits[0].level === 'throw') return;
+    const g = this.lib.guards.get(this.autoGuard);
+    const hitIn = secondsBetween(move, move.from, move.hits[0].time);   // seconds until the first hit
+    const mid = ((g.active[0] + g.active[1]) / 2 - g.from) / (g.rate ?? 1);  // seconds until the guard's window is half over
+    this.pendingGuard = { id: this.autoGuard, t: Math.max(0, hitIn - mid + timing) };
+  }
+  blockstun(res, attacker){
+    this.state = 'blockstun'; this.stun = res.blockstun; this.guardStopped = true;
+    // the guard's "impact" clip (a shield rocking back under the blow), stretched over the stun;
+    // without one the guard pose is held still
+    const g = this.lib.guards.get(this.guardId), im = g?.impact, src = im && this.src(im.clip);
+    this.impacted = !!src;
+    if (src) this.anim.play(this.seg(im.clip, im.from, im.to, { place: this.inPlace(src, im.from, im.to, g.face), rate: Math.min(3, (im.to - im.from) / Math.max(0.3, res.blockstun)) }), 0.06);
+    else this.anim.seg.rate = 0;
+    this.slideBy(res.pushback * this.H * attacker.s, 0.12);
+  }
+  react(reaction, attacker, hit){
+    if (this.state === 'guard') this.guardOver();   // hit through the guard: it stopped nothing
+    this.state = 'react'; this.reaction = reaction; this.step = 0; this.attacker = attacker; this.pendingGuard = null; this.hitTime = hit.time;
+    this.mirrorReaction = !!hit.mirror;
+    this.playStep(true);
+    const kb = hit.knockback ?? 0.1;
+    if (!reaction.steps[0].sync && kb > 0) this.slideBy(kb * this.H * attacker.s, 0.25);
+  }
+  playStep(first){
+    const st = this.reaction.steps[this.step], src = this.src(st.clip), mir = this.mirrorReaction;
+    let place;
+    if (st.sync) {
+      const a = this.attacker, mv = a.move;
+      if (mv.pairing.mode === 'shared') place = { ...a.anim.seg.place };            // same space as the attacker's clip
+      else place = pairedPlace(a.anim.seg.place, a.anim.seg.src, this.rig, mv.pairing);   // where it stood in the recording
+    } else if (first) place = this.rootPlace(src, st.from, reactionDir(src, st.from, st.to), -this.attacker.s, mir);
+    else place = this.chainPlace(src, st.from, mir);
+    const seg = this.seg(st.clip, st.from, st.to, { place, holdEnd: st.holdEnd ?? 0, rate: (st.rate ?? 1) * (st.sync ? this.attacker.move?.tempo ?? 1 : 1), sync: st.sync ? this.attacker.anim.seg : null,
+      syncOffset: st.sync ? st.from - this.hitTime : 0 });
+    // a throw's two clips were recorded on one floor: the victim stands on the attacker's (its own
+    // lowest point, lying at the end, may be below it: raising the whole clip for that would leave
+    // a gap between the hands and the body held up). It is only pushed up out of the floor.
+    if (st.sync) { seg.yOff = this.attacker.anim.seg.yOff; seg.floorCheck = true; }
+    // "ground": a recording that lifts the victim off the floor (a choke from a distance that
+    // levitates it) is held down on the floor instead
+    if (st.ground) seg.floorLock = true;
+    // a long fade lets a thrown victim visibly turn into the throw instead of snapping round
+    this.anim.play(seg, st.blendIn ?? (st.sync ? 0.25 : first ? 0.05 : 0.2));
+  }
+  // stand up from a lying pose with the library's get-up for it (MoveLibrary::getup)
+  getUp(pose){
+    const g = this.lib.json.getups?.[pose];
+    if (!g || !this.src(g.clip)) return this.idle(0.3);
+    this.state = 'react'; this.step = 0; this.mirrorReaction = false; this.attacker = this.opp;
+    this.reaction = { id: 'getup', name: '起身', steps: [{ ...g, start: pose, end: 'stand' }] };
+    this.playStep(false);
+  }
+  // ----- follow-ups (連按接招, ChainLink): the button pressed again inside a move's "chains" window
+  // goes on into the next move when the window closes, skipping the rest of this one
+  queueChain(button, free = false){
+    const t = this.anim.seg?.t, link = !this.recovering && this.move?.chains?.find(c => c.button === button && t >= c.window[0] && t <= c.window[1]);
+    if (!link || this.chainNext) return null;
+    const m = this.lib.move(link.into);
+    if (!m || !ready.has(m.id)) return null;
+    if (m.cost && !free && this.energy + 1e-9 < m.cost) { this.refused = `能量不夠：${m.name}要 ${m.cost}，現在 ${Math.floor(this.energy)}`; return null; }
+    this.chainNext = { link, move: m, free };
+    return m.id;
+  }
+  // ----- wake-up (起身技): the style's "wakeUp" super, thrown on the way up from the floor (the
+  // street fighter's kneeling shot). Pressed any time while down; it waits until the get-up has lifted
+  // the body as high as the move's first frame (a crouch, for a move that starts on one knee) and
+  // takes over from there.
+  wakeUpMove(){ const m = this.style?.wakeUp && this.lib.move(this.style.wakeUp); return m && ready.has(m.id) ? m : null; }
+  queueWakeUp(m, free = false){
+    if (!m || !this.isLying || this.wakeQueued) return null;
+    if (m.cost && !free && this.energy + 1e-9 < m.cost) { this.refused = `能量不夠：${m.name}要 ${m.cost}，現在 ${Math.floor(this.energy)}`; return null; }
+    const src = this.src(m.clip), k = this.rig.leg / src.leg;
+    // the move's hips height at its first frame, as it will be played (see recover)
+    const hipsY = hipsAt(src, m.from).y * k + this.rig.sole - src.ankle * k + R.groundOffset(this.rig, src, m.from, m.to);
+    this.wakeQueued = { move: m, hipsY, free };
+    return m.id;
+  }
+  wakeUpNow(){
+    const q = this.wakeQueued, st = this.reaction.steps[this.step];
+    if (!lying(st.start ?? 'stand') || st.end !== 'stand') return false;   // still falling, or lying: not on the way up yet
+    if (this.anim.hips.y < q.hipsY - 0.015 * this.H) return false;
+    this.wakeQueued = null; this.reaction = null;
+    if (!this.attack(q.move)) return false;
+    if (q.move.cost && !q.free) this.gainEnergy(-q.move.cost);
+    return true;
+  }
+  // on the floor and allowed to act (the tester's AI): the style's wake-up, or a floor attack
+  // instead of getting up
+  tryWakeUp(){
+    if (!this.wakeUp || this.state !== 'react') return false;
+    if (this.wakeUpMove()) { this.queueWakeUp(this.wakeUpMove(), true); return false; }   // comes on the way up
+    const st = this.reaction.steps[this.step];
+    // a floor attack only fits if, from the way this body is lying, it strikes toward the opponent
+    // (e.g. a kick over the head is useless when the opponent stands at the feet)
+    const m = this.lib.moves.find(m => m.startPose === st.end && this.src(m.clip) && this.strikesForward(m));
+    if (!m) return false;
+    this.reaction = null;
+    if (!this.attack(m)) return false;
+    if (distMode === 'auto' && ['idle', 'walk'].includes(this.opp.state)) placeTargetFor(this, m);
+    return true;
+  }
+
+  strikesForward(move){
+    const src = this.src(move.clip), h = move.hits[0];
+    const hips = R.poseRaw(probe, src, h.time, this.chainPlace(src, move.from), 0);
+    const tip = h.limb === 'Weapon' ? W.bladeCapsule(probe, h.blade).b : (probe.b[h.limb] || probe.b.RightFoot).getWorldPosition(new THREE.Vector3());
+    return (tip.x - hips.x) * this.s > 0.1 * probe.H;
+  }
+
+  update(dt){
+    const prevT = this.anim.seg?.t;
+    if (this.pendingGuard) { this.pendingGuard.t -= dt; if (this.pendingGuard.t <= 0) { const id = this.pendingGuard.id; this.pendingGuard = null; this.guard(id); } }
+    if (this.slide && this.slide.left > 0) {   // ease-out slide (knockback, block pushback)
+      const a = 1 - this.slide.left / this.slide.dur, b = 1 - Math.max(0, this.slide.left - dt) / this.slide.dur;
+      const e = x => 1 - (1 - x) * (1 - x);
+      this.shift(this.slide.dist * (e(b) - e(a)));
+      this.slide.left -= dt;
+    }
+    if (this.anim.seg?.place.inPlace) this.anim.seg.place.x = this.x;
+    const fall = this.anim.seg?.fall;   // falling to the floor before a landing (see recover)
+    if (fall) { fall.v += GRAVITY * this.H * dt; this.anim.seg.dy = Math.max(0, this.anim.seg.dy - fall.v * dt); if (!this.anim.seg.dy) this.anim.seg.fall = null; }
+    this.anim.update(dt);
+    const seg = this.anim.seg;
+    if (seg?.floorLock) { const low = R.lowestPoint(this.rig, 600); if (Math.abs(low) > 1e-4) this.nudge(0, 0, -low); }
+    else if (seg?.floorCheck) { const low = R.lowestPoint(this.rig, 600); if (low < 0) this.nudge(0, 0, -low); }
+    if (seg && !seg.place.inPlace) this.x = this.anim.hips.x;
+    switch (this.state) {
+      case 'idle': if (seg.done) this.idle(0.4); break;
+      case 'attack': {
+        if (this.chainNext && seg.t >= this.chainNext.link.window[1]) {   // a follow-up was pressed: go on into it
+          const c = this.chainNext;
+          if (this.attack(c.move, true) && c.move.cost && !c.free) this.gainEnergy(-c.move.cost);
+          break;
+        }
+        if (this.hitYawOffsets) seg.place.yaw = this.baseYaw + this.comboYaw(seg.t);
+        // combos: once a hit of this move has landed, keep the opponent where the next blow lands
+        // (its reach, minus the opponent's recoil), measured from where this body will be by then
+        // (the clip may still step in): step in after a knocked-back opponent, or, when the clip
+        // steps in faster than the blows knock the opponent back, shove a flinching opponent back
+        // to that spot before the blow (Spacing::pushOut, as for the first hit)
+        if (this.comboGap !== undefined && this.hitIdx < this.move.hits.length && this.opp) {
+          const next = this.move.hits[this.hitIdx];
+          const want = (reach.get(this.move.id)?.hits[this.hitIdx]?.reach ?? this.comboGap / this.H) - (next.level === 'high' ? 0.09 : 0.05);
+          // a head shot follows the head (which may still be snapped back from the last blow)
+          const target = next.level === 'high'
+            ? this.opp.rig.b.Head.getWorldPosition(_tv).x + this.s * idleHeadLead * this.H
+            : this.opp.x;
+          const ahead = seg.t < next.time && !seg.place.mirror
+            ? travel(seg.src, seg.t, next.time).multiplyScalar(this.rig.leg / seg.src.leg).applyAxisAngle(R.UP, seg.place.yaw).x : 0;
+          const over = this.s * (target - this.anim.hips.x - ahead) - want * this.H;
+          if (over > 0) this.shift(this.s * Math.min(over, 2.5 * this.H * dt));
+          else if (over < -0.04 * this.H && this.opp.pushable && seg.t < activeFrom(next)) {
+            // a knockback still sliding the opponent back may not carry it far enough before the next
+            // blow (a quick follow-up): then the push takes over (an ease-out slide has dist·(left/dur)²
+            // still to go)
+            const sl = this.opp.slide, still = sl?.left > 0 ? Math.abs(sl.dist) * (sl.left / sl.dur) ** 2 : 0;
+            if (still < -over - 0.02 * this.H) {
+              const dur = Math.max(0.08, Math.min(0.3, secondsBetween(this.move, seg.t, activeFrom(next))));
+              this.opp.slideBy(-this.s * over, dur, PUSH_VMAX);
+            }
+          }
+        }
+        // strikes connect in checkContact() when the capsules touch; here: throws grab at their
+        // time, and a strike whose hitbox window passed without touching anything missed
+        const hits = this.move.hits;
+        while (this.hitIdx < hits.length) {
+          const h = hits[this.hitIdx];
+          if (byRange(h) ? seg.t >= h.time : seg.t > activeTo(h)) {
+            this.events.push({ type: byRange(h) ? 'hit' : 'whiff', hit: h, move: this.move }); this.hitIdx++;
+          } else break;
+        }
+        if (seg.done) {
+          if (this.move.recover && !this.recovering && this.recover()) break;
+          if (lying(this.move.endPose)) this.getUp(this.move.endPose);   // e.g. a kick from the floor
+          else this.idle(this.recovering ? 0.3 : this.move.blendOut ?? 0.15);
+        }
+        break;
+      }
+      case 'guard': if (seg.done) { this.guardOver(); this.idle(0.25); } break;
+      case 'move': if (seg.done) this.idle(0.25); break;
+      case 'blockstun':
+        this.stun -= dt;
+        if (this.impacted) { if (seg.done) { this.guardOver(); this.idle(0.2); } }   // the impact clip plays out, then stand
+        else if (this.stun <= 0) { this.state = 'guard'; seg.rate = 1; }
+        break;
+      case 'react': {
+        if (this.wakeQueued && this.wakeUpNow()) break;
+        const st = this.reaction.steps[this.step];
+        if (seg.holding && lying(st.end) && this.tryWakeUp()) break;
+        if (seg.done) {
+          if (++this.step < this.reaction.steps.length) this.playStep(false);
+          else this.idle(0.3);
+        }
+        break;
+      }
+    }
+  }
+  get isLying(){ return this.state === 'react' && this.reaction && (lying(this.reaction.steps[this.step].end) || lying(this.reaction.steps[this.step].start ?? 'stand')); }
+  get inThrow(){ return (this.state === 'attack' && !!this.move?.pairing) || (this.state === 'react' && this.reaction?.steps[this.step].sync); }
+  // down on the floor already (getting up); a fighter still falling from a blow isn't
+  get onFloor(){ return this.state === 'react' && !!this.reaction && lying(this.reaction.steps[this.step].start ?? 'stand'); }
+  get pushable(){ return ['idle', 'walk', 'guard', 'blockstun'].includes(this.state) || (this.state === 'react' && !this.onFloor && !this.inThrow); }
+}
+
+// ======================= scene =======================
+const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias:true, alpha:true, preserveDrawingBuffer:true });
+gl.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xfff1e0, 0x2a2430, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 6, 5); scene.add(sun);
+const grid = new THREE.GridHelper(1, 24, 0x5a5268, 0x332e3c); scene.add(grid);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color:0x140f14 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -0.001; floor.visible = false; scene.add(floor);
+const cam = new THREE.PerspectiveCamera(24, 1, 0.01, 1000);
+const MAT = { a: R.shadedMaterial(0xd8b89a), b: R.shadedMaterial(0x9ab4d8), sil: R.silhouetteMaterial() };
+// hitbox / hurtbox debug view
+const boxView = { hurtA: new HB.CapsuleView(scene, 0x4aa8ff), hurtB: new HB.CapsuleView(scene, 0x4aa8ff), hitA: new HB.CapsuleView(scene, 0xff3b30), hitB: new HB.CapsuleView(scene, 0xff3b30) };
+const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthTest: false }));
+flash.renderOrder = 10; flash.visible = false; scene.add(flash);
+// a gunshot: a flash at the muzzle and a streak to where it lands (or out to its range)
+const tracer = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.9, depthTest: false }));
+tracer.renderOrder = 10; tracer.visible = false; scene.add(tracer);
+const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0.95, depthTest: false }));
+muzzleFlash.renderOrder = 10; muzzleFlash.visible = false; scene.add(muzzleFlash);
+let shotFx = null;
+function fireShot(atk, def, move, hit){
+  const w = lib.weapons.get(move.weapon), mz = w && W.muzzle(atk.rig, w); if (!mz) return;
+  // it lands where its level says: the head, the chest, or the legs
+  const at = { high: 'Head', mid: 'Spine2', low: 'LeftLeg' }[move.hits.find(isShot)?.level] ?? 'Spine2';
+  const to = hit ? def.rig.b[at].getWorldPosition(new THREE.Vector3())
+                 : mz.at.clone().addScaledVector(new THREE.Vector3(atk.s, 0, 0), 4 * atk.H);
+  shotFx = { from: mz.at.clone(), to, life: 0.12 };
+  if (hit) lastContact = { point: to.clone(), life: 0.3 };
+}
+
+// ======================= app =======================
+let camYaw = 0, camLift = 0, camZoom = 1;   // debugging: look higher / closer   // 0 = side view (the game's), -90 = from behind the attacker
+let lib, A, B, probe, curMove = null, distMode = 'auto', paused = false, hitStop = 0, result = '', resultT = 0, repeatT = 0, timing = 0, charPath = CHARACTERS[0][0];
+const reach = new Map();   // move id -> { hits:[{ reach, gap, side }], pairX } measured on this character
+
+// ---------- contact measurement ----------
+// The defender's hurtboxes in each idle variation (it may be in any of them when the blow comes),
+// with its hips at x = 0, facing back toward an attacker on side -facing.
+const idleHurt = new Map();
+// how far an idle defender's head sits ahead of its hips, toward the attacker (body heights)
+let idleHeadLead = 0;
+const _tv = new THREE.Vector3();
+function measureHeadLead(rig){
+  const f = new Fighter('probe', rig, lib, -1); f.x = 0;
+  const c = lib.idles[0], src = lib.src.get(c.clip);
+  const hips = R.poseRaw(rig, src, c.from, f.inPlace(src, c.from, c.to), 0);
+  idleHeadLead = (hips.x - rig.b.Head.getWorldPosition(new THREE.Vector3()).x) / rig.H;
+}
+function hurtIdles(rig, facing){
+  const key = rig.root.uuid + facing;
+  if (!idleHurt.has(key)) {
+    const f = new Fighter('probe', rig, lib, facing); f.x = 0;
+    idleHurt.set(key, lib.idles.filter(c => lib.src.get(c.clip)).flatMap(c => {
+      const src = lib.src.get(c.clip);
+      // several moments of each: feet shift during an idle, which matters for sweeps
+      return [0, 0.25, 0.5, 0.75].map(u => { R.poseRaw(rig, src, c.from + (c.to - c.from) * u, f.inPlace(src, c.from, c.to), 0); return HB.hurtCapsules(rig); });
+    }));
+  }
+  return idleHurt.get(key);
+}
+const shifted = (caps, X) => caps.map(u => ({ a: u.a.clone().setX(u.a.x + X), b: u.b.clone().setX(u.b.x + X), r: u.r, name: u.name }));
+// Where to stand the defender's hips (going out from `fromX` along `dir`) so the strike capsules
+// touch it in every idle variation: the closest of the farthest touching distances, a bit closer.
+function contactX(rig, strike, fromX, dir, margin = 0.04){
+  let best = Infinity;
+  for (const hurt of hurtIdles(rig, -dir)) {
+    const touches = d => !!HB.touch(strike, shifted(hurt, fromX + dir * d));
+    let d = 2.4 * rig.H;
+    while (d > 0 && !touches(d)) d -= 0.02 * rig.H;          // coarse
+    if (d <= 0) continue;
+    let e = d + 0.02 * rig.H; while (e > d && !touches(e)) e -= 0.002 * rig.H;   // refine
+    best = Math.min(best, e);
+  }
+  if (!isFinite(best)) best = 0.5 * rig.H;
+  return fromX + dir * (best - margin * rig.H);
+}
+// Auto distance for a move that has already started (a floor attack): stand its target where the
+// first hit lands, using the move's actual placement.
+function placeTargetFor(atk, move){
+  const h = move.hits[0], src = lib.src.get(move.clip);
+  const hips = R.poseRaw(probe, src, h.time, atk.anim.seg.place, 0);
+  atk.opp.x = contactX(probe, HB.capsules(probe, HB.strikeCapsules(h.limb, h.blade)), hips.x, atk.s);
+}
+// Put a probe attacker at x = 0 facing +X, pose each move at its hits and find how far away an
+// idle defender can stand and still be touched by the strike's capsules.
+function measureMove(rig, m){
+  const f = new Fighter('probe', rig, lib, 1);
+  {
+    const src = lib.src.get(m.clip); if (!src) return;
+    f.x = 0;
+    const base = f.standingPlace(m), out = { hits: [] };
+    // each later hit of a combo is thrown turned toward the opponent (see attack()): measure it so too
+    const offs = f.comboOffsets(m, src, base);
+    for (const [i, h] of m.hits.entries()) {
+      const place = offs ? { ...base, yaw: base.yaw + offs[i] } : base;
+      // (raised or lowered by the move's "lift", and carried by its "rootMotion", as it is played)
+      const poseAt = t => R.poseRaw(rig, src, t, movedPlace(place, src, m.rootMotion, t), liftAt(m.lift, t) * rig.H);
+      const strikeAt = t => { poseAt(t); return HB.capsules(rig, HB.strikeCapsules(h.limb, h.blade)); };
+      const atkHips = poseAt(h.time).x;
+      const strike = strikeAt(h.time);
+      // defender hips x (attacker started at 0); sweeps go a little deeper: feet move more than heads
+      // a range strike (a foot hooking an ankle) lands by distance: stand the defender so its
+      // front foot is just past the limb tip along the fighting line, bodies apart
+      // a shot lands anywhere within its range: the defender is put at its "reach" to try it
+      const gap = isShot(h) ? atkHips + h.reach * rig.H
+        : h.contact === 'range'
+        ? strike.at(-1).b.x + 0.03 * rig.H - Math.min(...hurtIdles(rig, -1).map(c => Math.min(...c.map(u => Math.min(u.a.x, u.b.x) - u.r))))
+        : contactX(rig, strike, 0, 1, h.level === 'low' ? 0.09 : 0.04);
+      // which way the limb sweeps sideways as it comes in (+ = toward the camera); measured over
+      // the last 0.05 s before contact, since right after it the limb is already pulling back
+      const tip = strike.at(-1).b, tip0 = strikeAt(h.time - 0.05).at(-1).b;
+      const side = (tip.z - tip0.z) / rig.H / 0.05;
+      const push = Math.abs(side) > 0.8 ? Math.sign(side) : 0;
+      out.hits.push({ gap: gap / rig.H, reach: (gap - atkHips) / rig.H, side, y: tip.y / rig.H, mirrorHint: mirrorHint(rig, h, push) });
+    }
+    if (m.pairing) {
+      const h0 = m.hits[0], atkHips = R.poseRaw(rig, src, h0.time, base, 0).x;
+      let px;
+      const st = lib.reactions.get(h0.onHit).steps[0];
+      px = R.poseRaw(rig, lib.src.get(st.clip), st.from, m.pairing.mode === 'shared' ? base : pairedPlace(base, src, rig, m.pairing), 0).x;
+      out.pairX = px / rig.H; out.hits[0].reach = (px - atkHips) / rig.H; out.hits[0].gap = out.pairX;
+    }
+    reach.set(m.id, out);
+  }
+}
+const printReach = () => console.table([...reach].map(([id, r]) => ({ id, reach: r.hits.map(h => h.reach.toFixed(2)).join(' / '), startGap: r.hits.map(h => h.gap.toFixed(2)).join(' / '), sideSpeed: r.hits.map(h => h.side.toFixed(1)).join(' / '), mirror: r.hits.map(h => h.mirrorHint).join(' / '), pairDist: r.pairDist?.toFixed(2) })));
+// Should this hit's reaction be mirrored? The defender's head should be knocked the way the limb
+// sweeps (`push`: +1 toward the camera, -1 away, 0 straight on). Compares that with the reaction's
+// head motion as the defender would play it.
+function mirrorHint(rig, hit, push){
+  const re = lib.reactions.get(hit.onHit), st = re?.steps[0];
+  if (!st || st.sync || !push) return null;   // straight strikes: either way is fine
+  const src = lib.src.get(st.clip); if (!src) return null;
+  const f = new Fighter('probe', rig, lib, -1); f.x = 0;
+  const place = f.rootPlace(src, st.from, reactionDir(src, st.from, st.to), -1);
+  const head = t => { R.poseRaw(rig, src, t, place, 0); return rig.b.Head.getWorldPosition(new THREE.Vector3()).z; };
+  const dz = (head(Math.min(st.to, st.from + 0.25)) - head(st.from)) / rig.H;
+  if (Math.abs(dz) < 0.02) return null;
+  return Math.sign(dz) !== push;
+}
+// floor height for every clip window, computed once up front (it poses the rig many times)
+function calibrate(rig, windows){
+  for (const [id, a, b] of windows) { const s = lib.src.get(id); if (s) R.groundOffset(rig, s, a, b); }
+}
+// clip windows a fighter needs before it can stand around, walk and guard
+function basicWindows(){
+  const w = [];
+  for (const L of lib.locomotions()) for (const c of [...[].concat(L.idle), L.forward, L.backward]) w.push([c.clip, c.from, c.to]);
+  for (const g of lib.guards.values()) { w.push([g.clip, g.from, g.to]); if (g.impact) w.push([g.impact.clip, g.impact.from, g.impact.to]); }
+  for (const m of lib.movements.values()) w.push([m.clip, m.from, m.to]);
+  for (const g of Object.values(lib.json.getups ?? {})) w.push([g.clip, g.from, g.to]);
+  return w;
+}
+// ...and the ones a move needs: its own clip and every reaction it can cause
+function moveWindows(m){
+  const w = [[m.clip, m.from, m.to]];
+  if (m.recover) w.push([m.recover.clip, m.recover.from, m.recover.to]);
+  for (const h of m.hits) for (const s of lib.reactions.get(h.onHit)?.steps ?? []) w.push([s.clip, s.from, s.to]);
+  return w;
+}
+const ready = new Set();   // move ids whose clips are loaded and measured
+const failed = new Set();  // move ids whose clips could not be loaded
+
+async function buildFighters(){
+  const tpl = await R.loadAsset(charPath);
+  const sil = $('sil').checked;
+  for (const f of [A, B]) if (f) scene.remove(f.rig.root);
+  const ra = R.makeRig(tpl, sil ? MAT.sil : MAT.a), rb = R.makeRig(tpl, sil ? MAT.sil : MAT.b);
+  probe = R.makeRig(tpl, MAT.a);
+  rb.ground = ra.ground; probe.ground = ra.ground;   // same character: share the floor calibration
+  const keep = B ? { autoGuard: B.autoGuard, wakeUp: B.wakeUp } : {};
+  A = new Fighter('攻擊方', ra, lib, 1); B = new Fighter('防守方', rb, lib, -1);
+  A.gear = new W.Gear(ra, [...lib.weapons.values()], sil ? MAT.sil : MAT.a);
+  B.gear = new W.Gear(rb, [...lib.weapons.values()], sil ? MAT.sil : MAT.b);
+  Object.assign(B, keep);
+  A.setStyle(styleIds.styleA, false); B.setStyle(styleIds.styleB, false);   // keep the chosen styles across a character change
+  A.opp = B; B.opp = A;
+  scene.add(ra.root, rb.root);
+  idleHurt.clear(); reach.clear();
+  calibrate(probe, basicWindows());
+  measureHeadLead(probe);
+  for (const m of lib.moves) if (ready.has(m.id)) { calibrate(probe, moveWindows(m)); measureMove(probe, m); }
+  resetPositions();
+  B.idle(0); A.idle(0);
+}
+function resetPositions(gap = 0.8){ A.s = 1; B.s = -1; A.x = -gap / 2 * A.H; B.x = gap / 2 * B.H; A.walkDir = 0; }
+
+function perform(move){
+  if (!ready.has(move.id)) return;
+  const stomp = move.hits.some(h => h.hitsDowned);
+  if (!A || A.state === 'attack' || A.state === 'move' || B.state === 'attack' || pendingAttack) return;
+  if (B.state === 'react' && !(stomp && B.isLying)) return;
+  if (stomp && B.isLying) {   // stand next to the body so the foot comes down on it
+    curMove = move; drawInfo(); drawMoves(); result = ''; resultT = 0;
+    if (distMode === 'auto') {
+      const h = move.hits[0], src = lib.src.get(move.clip), f = new Fighter('probe', probe, lib, A.s); f.x = 0;
+      R.poseRaw(probe, src, h.time, f.standingPlace(move), 0);
+      const foot = probe.b[h.limb].getWorldPosition(new THREE.Vector3()).x;
+      A.x = B.rig.b.Spine.getWorldPosition(new THREE.Vector3()).x - foot; A.idle(0.1);
+    }
+    A.attack(move); return;
+  }
+  if (isWakeUpMove(move)) {   // a wake-up: knock the attacker down, and it comes up with this
+    curMove = move; drawInfo(); drawMoves(); result = '起身技：倒地後按大招，起身途中使出'; resultT = 3;
+    A.walkDir = 0; A.react(lib.reactions.get('knockout'), B, { time: 0, knockback: 0.15 }); A.queueWakeUp(move, true);
+    return;
+  }
+  if (move.startPose && move.startPose !== 'stand') { result = '倒地技：勾「防守方倒地時用倒地技反擊」後，把防守方打倒就會看到'; resultT = 3; curMove = move; drawInfo(); drawMoves(); return; }
+  if (stomp) { result = '踩踏只能踩倒地的人：先把防守方打倒，趁他躺著時按'; resultT = 3; curMove = move; drawInfo(); drawMoves(); return; }
+  curMove = move; drawInfo(); drawMoves();
+  if (B.hp <= 0) B.hp = 100;   // tester: refill instead of ending the round
+  if (distMode === 'auto') {
+    // stand the defender exactly where this move connects
+    const r = reach.get(move.id);
+    A.walkDir = 0;
+    if (['idle', 'walk', 'guard'].includes(B.state)) B.x = A.x + A.s * r.hits[0].gap * A.H;
+  }
+  result = ''; resultT = 0;
+  // An auto guard that reads the attack: against a move faster than the guard itself, it has to be
+  // raised before the attack starts (like a player anticipating), so the attacker waits that long.
+  if (B.autoGuard && move.hits[0].level !== 'throw') {
+    const g = lib.guards.get(B.autoGuard);
+    const lead = ((g.active[0] + g.active[1]) / 2 - g.from) / (g.rate ?? 1) - secondsBetween(move, move.from, move.hits[0].time) - timing;
+    if (lead > 0 && B.guard(B.autoGuard)) { pendingAttack = { move, t: lead }; return; }
+  }
+  A.attack(move);
+}
+let pendingAttack = null;
+let roster = null;   // RosterBoard (角色配招)
+const styleIds = {};   // select id -> style id
+
+// A strike lands on the first frame its hitbox capsules touch the defender's hurtboxes.
+// A blade or a kick can move half a body height in one frame: then it would pass through the
+// body between two frames without touching it in either. So the strike is also tested where it
+// was on the way, between last frame's capsules and this frame's.
+const lerpCap = (p, c, u) => ({ a: p.a.clone().lerp(c.a, u), b: p.b.clone().lerp(c.b, u), r: c.r, name: c.name });
+function checkContact(atk, def){
+  const next = atk.state === 'attack' ? atk.move.hits[atk.hitIdx] : null;
+  if (!next || byRange(next)) { atk.prevStrike = null; return; }
+  const caps = HB.capsules(atk.rig, HB.strikeCapsules(next.limb, next.blade));
+  const prev = atk.prevStrike?.hit === next && atk.prevStrike.caps.length === caps.length ? atk.prevStrike.caps : null;
+  atk.prevStrike = { hit: next, caps };
+  const h = atk.liveHit(); if (h !== next) return;
+  if ((def.isLying && !h.hitsDowned) || def.inThrow) return;   // HitResolver::canHit: only stomps hit a fighter on the floor
+  const hurt = HB.hurtCapsules(def.rig);
+  let t = HB.touch(caps, hurt);
+  for (const u of [0.75, 0.5, 0.25]) { if (t || !prev) break; t = HB.touch(caps.map((c, i) => lerpCap(prev[i], c, u)), hurt); }
+  if (!t) return;
+  atk.events.push({ type:'hit', hit: h, move: atk.move, point: t.point, part: t.part });
+  atk.hitIdx++;
+  lastContact = { point: t.point, life: 0.3 };
+}
+let lastContact = null;
+const PART = { Head:'頭', HeadTop_End:'頭', Neck:'脖子', Spine2:'胸口', Spine:'肚子', Hips:'腰' };
+const partName = p => PART[p] || (/Arm|Hand/.test(p) ? '手臂' : /UpLeg/.test(p) ? '大腿' : /Leg|Foot|Toe/.test(p) ? '腳' : p);
+
+function handleEvents(){
+  for (const [atk, def] of [[A, B], [B, A]]) for (const ev of atk.events.splice(0)) {
+    const h = ev.hit, m = ev.move, r = reach.get(m.id);
+    const who = atk === A ? '' : '（防守方反擊）';
+    if (ev.type === 'whiff') {
+      // a blow that passed over a ducking body was dodged: that counts as stopping it
+      const dg = def.activeGuard();
+      if (dg?.type === 'dodge' && dg.blocks.includes(h.level)) { def.guardStopped = true; def.gainEnergy(lib.energy.block); result = `${dg.name}閃過了（${LEVEL[h.level]}）${who}`; }
+      else result = '打空（沒碰到）' + who;
+      resultT = 1.5; continue;
+    }
+    if (byRange(h)) {   // HitResolver::inRange: throws grab a defender standing where the grab is; range strikes reach it
+      const d = atk.s * (def.x - atk.anim.hips.x) / atk.H, want = r.hits[m.hits.indexOf(h)].reach;
+      const ok = d >= 0 && !def.isLying && (h.level === 'throw' ? Math.abs(d - want) <= GRAB_TOL : isShot(h) ? d <= h.range : d <= want + 0.1);
+      if (isShot(h)) fireShot(atk, def, m, ok);
+      if (!ok) { result = (h.level === 'throw' ? '抓空' : isShot(h) ? '沒打中（射程外）' : '打空（距離不夠）') + who; resultT = 1.5; continue; }
+    }
+    // a stomp on a fighter already on the floor: damage, and it stays down a little longer
+    if (def.isLying && h.hitsDowned) {
+      def.hp = Math.max(0, def.hp - (h.damage ?? 0));
+      atk.hitLanded(h, m);
+      if (def.anim.seg) def.anim.seg.holdEnd += 0.4;
+      result = `踩中倒地的對手（−${h.damage}）${who}`; resultT = 2; hitStop = HIT_STOP; continue;
+    }
+    // a defender already falling or being thrown can't be hit again; a flinching one can (combos)
+    if (def.state === 'react' && (def.reaction.steps.length > 1 || def.reaction.steps[0].sync)) continue;
+    if (def.state === 'attack' && def.move.startPose && def.move.startPose !== 'stand') continue;
+    const g = def.activeGuard();
+    const res = lib.resolve(h, g);
+    // stopping a blow earns energy (EnergyMeter::blocked)
+    if (res.evaded) { def.guardStopped = true; def.gainEnergy(lib.energy.block); result = `${g.name}閃過了（${LEVEL[h.level]}）${who}`; resultT = 2; continue; }
+    if (res.blocked) {
+      def.gainEnergy(lib.energy.block);
+      def.blockstun(res, atk);
+      result = `被${g.name}擋住（${LEVEL[h.level]}）${who}`;
+    } else {
+      let why = '';
+      if (def.state === 'guard') {
+        const gd = lib.guards.get(def.guardId), t = def.anim.seg.t;
+        why = h.level === 'throw' ? '（投技擋不住）' : !gd.blocks.includes(h.level) ? `（${gd.name}擋不到${LEVEL[h.level]}）` : t < gd.active[0] ? '（擋太晚）' : '（擋太早）';
+      }
+      def.hp = Math.max(0, def.hp - res.damage);
+      atk.hitLanded(h, m);   // landing a blow earns energy (not a super's own)
+      if (def.state === 'attack') def.state = 'idle';
+      def.react(res.reaction, atk, h);
+      if (atk.comboGap === undefined && m.hits.length > 1) atk.comboGap = atk.s * (def.x - atk.anim.hips.x);
+      result = `命中${ev.part ? partName(ev.part) : ''} ${LEVEL[h.level]}：${res.reaction.name}（−${res.damage}）${why}${who}`;
+      hitStop = HIT_STOP;
+    }
+    resultT = 2;
+  }
+}
+// Throws whose clips don't fit each other by themselves (pairing "offset" places the two
+// recordings rigidly, so those do fit):
+// - "hold" (move data): from `from` to `to` the victim's bone stays at the attacker's gripping
+//   bones, so the two don't drift apart before the release.
+//   `offset`: that far (body heights) in front of the attacker's chest, else wherever it was when
+//   the hold began. `vertical`: in height too. `mover: "attacker"`: the attacker is moved instead
+//   of the victim; it is in the air then, so nothing slides (legs closing round a neck). It is
+//   also pushed back out of the victim's trunk, so it ends up as close as the two bodies allow.
+//   `squeeze` ("legs" or "arms"): those limbs close round the victim's part from both sides.
+// - Before the grab, two trunks inside each other push the victim out.
+const _hv = new THREE.Vector3();
+const centroid = (rig, bones) => bones.reduce((s, b) => s.add(rig.b[b].getWorldPosition(_hv)), new THREE.Vector3()).divideScalar(bones.length);
+function solveThrow(atk, def, dt){
+  if (atk.state !== 'attack' || !atk.move?.pairing || atk.move.pairing.mode !== 'offset' || atk.recovering) return;
+  const seg = atk.anim.seg, t = seg.t, H = atk.H, hold = atk.move.hold;
+  const held = def.state === 'react' && !!def.reaction?.steps[def.step]?.sync;
+  const before = t < atk.move.hits[0].time && ['idle', 'walk', 'guard'].includes(def.state);
+  if (hold && t >= hold.from && t <= hold.to && (held || (before && hold.mover === 'attacker'))) {
+    const grip = centroid(atk.rig, hold.attacker);
+    if (hold.offset !== undefined) grip.addScaledVector(atk.anim.chestFacing(), hold.offset * H);
+    const d = def.rig.b[hold.victim].getWorldPosition(new THREE.Vector3()).sub(grip);   // how far the victim's bone is off
+    if (!hold.vertical) d.y = 0;
+    if (hold.offset === undefined) { if (!atk.holdOff) atk.holdOff = d.clone(); d.sub(atk.holdOff); }
+    const max = 3 * H * dt;   // follow quickly, but never jump
+    if (d.length() > max) d.setLength(max);
+    if (hold.mover === 'attacker') {
+      atk.nudge(d.x, d.z, d.y);
+      // ...but never into the victim: the pelvis sits against the head and shoulders, not inside
+      // them (a hard limit, where the hold is only a pull: so it is pushed all the way out).
+      // It gives way along its own spine, sitting up higher, so the legs keep straddling the neck.
+      for (let i = 0; i < 3; i++) {
+        const o = HB.overlap(def.rig, atk.rig, HB.TRUNK_PARTS, HB.HIP_PARTS); if (!o) break;
+        const up = atk.rig.b.Spine.getWorldPosition(new THREE.Vector3()).sub(atk.rig.b.Hips.getWorldPosition(_hv)).normalize();
+        const c = o.dir.dot(up), dir = c > 0.25 ? up : o.dir, s = (o.depth + 0.002 * H) / (c > 0.25 ? c : 1);
+        atk.nudge(dir.x * s, dir.z * s, dir.y * s);
+      }
+      // and never into the floor (following a victim who is thrown down)
+      const low = R.lowestPoint(atk.rig, 800);
+      if (low < 0) atk.nudge(0, 0, -low);
+    } else def.nudge(-d.x, -d.z);
+    // `squeeze`: the gripping legs (or arms) close round the victim's part, eased in and out
+    const part = hold.squeeze && HB.solidPart(def.rig, hold.victim);
+    if (part) {
+      const w = smooth(Math.min(1, (t - hold.from) / 0.15, (hold.to - t) / 0.15));
+      HB.squeeze(atk.rig, part, [hold.squeeze], w);
+      atk.anim.last = R.capturePose(atk.rig, atk.anim.last);
+    }
+  } else if (seg.dy) {
+    // the hold let go: ease the height it added back out
+    atk.nudge(0, 0, -Math.sign(seg.dy) * Math.min(Math.abs(seg.dy), 1.5 * H * dt));
+  }
+  // before the grab: two trunks inside each other push the victim out
+  if (before) {
+    const o = HB.trunkOverlap(atk.rig, def.rig);
+    if (o?.dir) { const s = Math.min(o.depth, 2 * H * dt); def.nudge(o.dir.x * s, o.dir.z * s); }
+  }
+}
+// Bodies can't pass through each other: where they press together, the one being pushed into
+// slides away along the fighting line (the whole body: nothing bends, so nothing twitches).
+// The pushbox is the trunk, head and legs, measured on the skin (the solid capsules): a fighter
+// falling from a blow is pushed along by the one charging in. Arms are left out (a guard, a punch
+// landing), and so are the legs of an attack still to land: a kick must reach the hurtboxes,
+// which sit inside the skin, and a punch thrown close steps in between the other's feet.
+// A roll, flip or jump (state "move") passes through: it rolls under or vaults over the other
+// body, and if it ends on the far side the two turn round (faceEachOther).
+const TRUNK = ['Head', 'Neck', 'Spine2', 'Spine', 'Hips'], LEGS = ['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg'];
+const BODY = new Set([...TRUNK, ...LEGS]), TRUNK_ONLY = new Set(TRUNK);
+function pushbox(f){
+  const striking = f.state === 'attack' && f.hitIdx < f.move.hits.length;
+  return HB.solidCapsules(f.rig).filter(u => (striking ? TRUNK_ONLY : BODY).has(u.name));
+}
+function separate(){
+  if (A.inThrow || B.inThrow || A.onFloor || B.onFloor || A.state === 'move' || B.state === 'move') return;
+  // close-range moves (a hooking sweep, a kick up from the floor) work body to body, like throws
+  const close = f => f.state === 'attack' && (f.move.close || (f.move.startPose && f.move.startPose !== 'stand'));
+  if (close(A) || close(B)) return;
+  // never let the hips cross over (the capsules alone could slip past each other)
+  let c = 0.05 * A.H - A.s * (B.x - A.x);
+  const pa = pushbox(A), pb = pushbox(B);
+  for (const u of pa) for (const w of pb) c = Math.max(c, u.r + w.r - HB.segmentDistance(u.a, u.b, w.a, w.b).dist);
+  if (c <= 0) return;
+  c = Math.min(c, 0.08 * A.H);   // ease apart over a few frames
+  // two fighters free to move (one rolling into the other) both give way. An attacker stepping into
+  // the defender's body pushes it back only as fast as it could stagger (BODY_VMAX); the rest of the
+  // overlap stops the attacker at the body instead, so the defender doesn't skate away.
+  const give = BODY_VMAX * A.H / 60;
+  if (A.pushable && B.pushable) { A.shift(-A.s * c / 2); B.shift(A.s * c / 2); }
+  else if (B.pushable) { const b = Math.min(c, give); B.shift(A.s * b); if (c > b) A.shift(-A.s * (c - b)); }
+  else if (A.pushable || A.state === 'attack') A.shift(-A.s * c);
+}
+// After a roll or a leap over the other one, the two stand on swapped sides: once both are free
+// again (standing or walking), each turns round to face the other.
+function faceEachOther(){
+  const free = f => f.state === 'idle' || f.state === 'walk';
+  if (!free(A) || !free(B) || A.s * (B.x - A.x) >= 0) return;
+  for (const f of [A, B]) { f.s = -f.s; f.walkDir = 0; f.idle(0.3); }
+  held.clear();
+}
+
+// ======================= UI =======================
+function drawMoves(){
+  const box = $('moves'); box.innerHTML = '';
+  const groups = new Map();
+  for (const m of lib.moves) { const k = KIND[m.kind] || m.kind; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+  for (const [k, list] of groups) {
+    const g = document.createElement('div'); g.className = 'group';
+    g.innerHTML = `<b>${k}</b>`;
+    const row = document.createElement('div'); row.className = 'btns';
+    for (const m of list) {
+      const b = document.createElement('button'); b.className = 'btn' + (curMove === m ? ' on' : '');
+      const lv = [...new Set(m.hits.map(h => h.level))];
+      b.innerHTML = lv.map(l => `<span class="lv ${l}"></span>`).join('') + m.name + (m.cost ? `<span class="hint"> ⚡${m.cost}</span>` : '');
+      b.disabled = !ready.has(m.id);
+      b.title = b.disabled ? (failed.has(m.id) ? '動作檔讀不到' : '載入中…') : LEVEL[m.hits[0].level] + (m.cost ? `　大招：${m.cost} 能量` : '');
+      b.onclick = () => perform(m);
+      row.appendChild(b);
+    }
+    g.appendChild(row); box.appendChild(g);
+  }
+  // movements (button 動): rolled, flipped or jumped by the attacker, toward or away from the defender
+  const g = document.createElement('div'); g.className = 'group';
+  g.innerHTML = '<b>位移（動）</b>';
+  const row = document.createElement('div'); row.className = 'btns';
+  for (const mv of lib.movements.values()) {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = mv.name;
+    b.disabled = !lib.src.get(mv.clip);
+    b.onclick = () => { if (A.travel(mv.id)) { result = ''; resultT = 0; } };
+    row.appendChild(b);
+  }
+  g.appendChild(row); box.appendChild(g);
+}
+function btnRow(el, items, get, set){
+  el.innerHTML = '';
+  for (const [k, label] of items) {
+    const b = document.createElement('button'); b.className = 'btn' + (get() === k ? ' on' : '');
+    b.textContent = label; b.onclick = () => { set(k); btnRow(el, items, get, set); };
+    el.appendChild(b);
+  }
+}
+const frames = s => Math.round(s * 60);
+// one line about a move for 角色配招: what it is, how fast, how hard, what it costs
+function describeMove(m){
+  const h0 = m.hits[0], lv = [...new Set(m.hits.map(h => LEVEL[h.level]))].join('／');
+  const dmg = m.hits.reduce((a, h) => a + (h.damage ?? 0), 0);
+  const chain = m.chains?.length ? ` · 再按${BUTTONS.find(b => b[0] === m.chains[0].button)?.[1] ?? ''}接：${m.chains.map(c => lib.move(c.into)?.name ?? c.into).join('、')}` : '';
+  return `${KIND[m.kind] || m.kind} · ${m.hits.length > 1 ? m.hits.length + ' 下 ' : ''}${lv} · 傷害 ${dmg} · 出招 ${frames(secondsBetween(m, m.from, h0.time))} 格`
+    + (m.cost ? ` · 現在是大招 ⚡${m.cost}` : ' · 現在不耗能量') + chain + (m.weapon ? ` · 武器：${lib.weapons.get(m.weapon)?.name ?? m.weapon}` : '');
+}
+function drawInfo(){
+  const m = curMove; if (!m) return;
+  const h0 = m.hits[0], hl = m.hits.at(-1), win = h => h.window ?? 0.06;
+  const startup = secondsBetween(m, m.from, h0.time - win(h0) / 2), recovery = secondsBetween(m, hl.time + win(hl) / 2, m.to);
+  const r = reach.get(m.id);
+  const rows = [
+    ['招式', `${m.name}　<span class="hint">${m.id}</span>`],
+    ...(m.chains?.length ? [['接招', m.chains.map(c => `${m.name}途中再按${BUTTONS.find(b => b[0] === c.button)?.[1] ?? c.button} → ${lib.move(c.into)?.name ?? c.into}`).join('、')]] : []),
+    ...(m.cost ? [['大招', isWakeUpMove(m) ? `起身技：倒地時按大招，要 ${m.cost} 能量` : `拳＋腳一起按，要 ${m.cost} 能量`]] : []),
+    ['打擊', m.hits.map((h, i) => `<span class="lv ${h.level}"></span>${LEVEL[h.level]} ${h.damage} 傷害 → ${lib.reactions.get(h.onHit)?.name ?? h.onHit}${h.mirror ? '（鏡像）' : ''}${r ? `<span class="hint">　距離 ${r.hits[i].reach.toFixed(2)}</span>` : ''}`).join('<br>')],
+    ['影格', `前搖 ${frames(startup)} · 判定 ${m.hits.map(h => frames(win(h))).join('+')} · 收招 ${frames(recovery)}　<span class="hint">（60 fps）</span>`],
+    ['擋得住', (m.hits.some(h => h.level === 'throw') ? '擋不住（投技）' :
+      [...lib.guards.values()].filter(g => m.hits.every(h => g.blocks.includes(h.level))).map(g => g.name).join('、') || '要換擋法')],
+    ['動作檔', `<span class="hint">${lib.clipFiles[m.clip]}　${m.from}–${m.to} 秒</span>`],
+  ];
+  if (m.startPose && m.startPose !== 'stand') rows.splice(1, 0, ['使用時機', '倒地時（取代起身）']);
+  $('info').innerHTML = `<table>${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+}
+function drawTimeline(){
+  const cv = $('tl'), dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const m = curMove;
+  c.fillStyle = '#9a948a'; c.font = '11px "Microsoft JhengHei", sans-serif';
+  if (!m) { c.fillText('選一招後這裡會顯示出招的時間軸', 0, 14); return; }
+  const len = m.to - m.from, x = t => (t - m.from) / len * (w - 1);
+  const col = { high:'#e8645a', mid:'#e0b04a', low:'#5ab0e8', throw:'#b07ae8' }, win = hh => hh.window ?? 0.06;
+  c.fillStyle = '#5a5568'; c.fillRect(0, 4, x(m.hits[0].time - win(m.hits[0]) / 2), 16);
+  const le = m.hits.at(-1).time + win(m.hits.at(-1)) / 2; c.fillStyle = '#3d4a5e'; c.fillRect(x(le), 4, w - x(le), 16);
+  for (let i = 0; i < m.hits.length - 1; i++) { const a = m.hits[i].time + win(m.hits[i]) / 2, b = m.hits[i + 1].time - win(m.hits[i + 1]) / 2; c.fillStyle = '#5a5568'; c.fillRect(x(a), 4, x(b) - x(a), 16); }
+  for (const hh of m.hits) { const a = hh.time - win(hh) / 2; c.fillStyle = col[hh.level]; c.fillRect(x(a), 2, Math.max(3, x(a + win(hh)) - x(a)), 20); }
+  const re = lib.reactions.get(m.hits[0].onHit);
+  if (re) {
+    let t = m.hits[0].time;
+    for (const st of re.steps) { const d = st.to - st.from + (st.holdEnd ?? 0); c.fillStyle = '#6a3b3b'; c.fillRect(x(t), 28, Math.max(2, x(t + d) - x(t) - 2), 10); t += d; }
+    c.fillStyle = '#9a948a'; c.fillText(re.name + (re.steps.length > 1 ? `（${re.steps.length} 段）` : ''), 0, 52);
+  }
+  // the defender's guard window, when it guards during this move
+  if (B?.state === 'guard' || B?.state === 'blockstun') {
+    const g = lib.guards.get(B.guardId);
+    if (A.state === 'attack' && A.move === m && !A.recovering) {
+      const now = A.anim.seg.t, gt = B.anim.seg.t;
+      c.fillStyle = '#3f7a55'; c.fillRect(x(now + g.active[0] - gt), 40, Math.max(2, x(now + g.active[1] - gt) - x(now + g.active[0] - gt)), 6);
+    }
+  }
+  if (A?.state === 'attack' && A.move === m && !A.recovering) { const px = x(A.anim.seg.t); c.fillStyle = '#fff'; c.fillRect(px - 1, 0, 2, 24); }
+  c.fillStyle = '#9a948a'; c.textAlign = 'right'; c.fillText(`${len.toFixed(2)} 秒`, w, 52); c.textAlign = 'left';
+}
+
+// ======================= loop =======================
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!A) return;
+  dt *= +$('speed').value;
+  if (paused) dt = 0;
+  simulate(dt);
+  render();
+}
+function simulate(dt){
+  if (hitStop > 0) { hitStop -= dt; dt = 0; }
+  if (pendingAttack && (pendingAttack.t -= dt) <= 0) { const m = pendingAttack.move; pendingAttack = null; A.attack(m); }
+  A.update(dt); B.update(dt);
+  solveThrow(A, B, dt); solveThrow(B, A, dt);
+  checkContact(A, B); checkContact(B, A);
+  handleEvents();
+  if (lastContact) lastContact.life -= dt;
+  if (shotFx) shotFx.life -= dt;
+  faceEachOther();
+  separate();
+  if (resultT > 0) resultT -= dt;
+  if ($('repeat').checked && curMove && A.state !== 'attack' && B.state !== 'react' && B.state !== 'attack' && !['guard', 'blockstun'].includes(B.state) && !pendingAttack && !paused) {
+    repeatT += dt; if (repeatT > 0.6) { repeatT = 0; perform(curMove); }
+  } else repeatT = 0;
+}
+function render(){
+  const cv = $('view'), dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+  if (w < 2 || h < 2) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { gl.setPixelRatio(dpr); gl.setSize(w, h, false); }
+  const H = A.H, mid = (A.anim.hips.x + B.anim.hips.x) / 2, sep = Math.abs(A.anim.hips.x - B.anim.hips.x);
+  const halfW = Math.max(1.0 * H, sep / 2 + 0.75 * H), halfH = Math.max(0.75 * H, halfW * h / w);
+  const dist = halfH / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  cam.aspect = w / h; cam.near = dist * 0.05; cam.far = dist * 10;
+  const yaw = THREE.MathUtils.degToRad(camYaw);
+  if (camYaw === 'top') { cam.position.set(mid, dist, 0.001); cam.lookAt(mid, 0, 0); }   // debugging: from above, camera side at the bottom
+  else { cam.position.set(mid + Math.sin(yaw) * dist * camZoom, H * (0.55 + camLift), Math.cos(yaw) * dist * camZoom); cam.lookAt(mid, H * (0.45 + camLift), 0); }
+  cam.updateProjectionMatrix();
+  grid.scale.setScalar(H * 6); grid.position.set(Math.round(mid / (H / 4)) * (H / 4), 0, 0);
+  floor.scale.setScalar(H * 400); floor.position.x = mid;
+  const sil = $('sil').checked; grid.visible = !sil; floor.visible = sil;
+  for (const f of [A, B]) f.gear?.update(f.weaponIds());
+  if ($('boxes').checked) {
+    boxView.hurtA.show(HB.hurtCapsules(A.rig)); boxView.hurtB.show(HB.hurtCapsules(B.rig));
+    const ha = A.liveHit(), hb = B.liveHit();
+    boxView.hitA.show(ha ? HB.capsules(A.rig, HB.strikeCapsules(ha.limb, ha.blade)) : []);
+    boxView.hitB.show(hb ? HB.capsules(B.rig, HB.strikeCapsules(hb.limb, hb.blade)) : []);
+  } else Object.values(boxView).forEach(v => v.hide());
+  tracer.visible = muzzleFlash.visible = !!shotFx && shotFx.life > 0;
+  if (tracer.visible) {
+    const d = shotFx.to.clone().sub(shotFx.from), L = d.length();
+    tracer.position.copy(shotFx.from).addScaledVector(d, 0.5);
+    tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    tracer.scale.set(H * 0.004, L, H * 0.004);
+    muzzleFlash.position.copy(shotFx.from); muzzleFlash.scale.setScalar(H * 0.03 * shotFx.life / 0.12);
+  }
+  flash.visible = !!lastContact && lastContact.life > 0;
+  if (flash.visible) { flash.position.copy(lastContact.point); flash.scale.setScalar(H * (0.015 + 0.04 * lastContact.life / 0.3)); }
+  gl.render(scene, cam);
+  const atk = A.state === 'attack' ? A : B.state === 'attack' ? B : null;
+  $('hudMove').textContent = atk ? atk.move.name + (atk === B ? '（防守方）' : '') : A.state === 'move' ? lib.movements.get(A.moveId).name : (curMove ? '' : '選一招開始');
+  let phase = '';
+  if (atk) {
+    const m = atk.move, t = atk.anim.seg.t, hh = m.hits.find(x => Math.abs(t - x.time) <= (x.window ?? 0.06) / 2);
+    phase = hh ? '● 打擊判定' : t < m.hits[0].time ? '出招前搖' : t > m.hits.at(-1).time ? '收招' : '連段中';
+  }
+  const bs = B.state === 'react' ? `防守方：${B.reaction.name}` : B.state === 'blockstun' ? '防守方：防禦硬直' : B.state === 'guard' ? `防守方：${lib.guards.get(B.guardId).name}${B.activeGuard() ? '（有效）' : ''}` : '';
+  $('hudPhase').textContent = [phase, bs].filter(Boolean).join('　');
+  $('hudRes').textContent = resultT > 0 ? result : '';
+  $('hpA').textContent = A.hp; $('hpB').textContent = B.hp; $('barB').style.width = B.hp + '%'; $('barA').style.width = A.hp + '%';
+  for (const [f, k] of [[A, 'A'], [B, 'B']]) {
+    $('en' + k).style.width = (100 * f.energy / lib.energy.max) + '%';
+    $('enBar' + k).classList.toggle('full', f.energy >= lib.energy.max - 1e-9);
+  }
+  drawTimeline();
+}
+
+// ======================= controls =======================
+$('speed').oninput = () => $('speedv').textContent = (+$('speed').value).toFixed(2) + '×';
+$('sil').onchange = () => { if (!A) return; const sil = $('sil').checked; $('stage').classList.toggle('sil', sil);
+  A.rig.root.traverse(o => { if (o.isMesh) o.material = sil ? MAT.sil : MAT.a; }); B.rig.root.traverse(o => { if (o.isMesh) o.material = sil ? MAT.sil : MAT.b; }); };
+$('wake').onchange = () => { if (B) B.wakeUp = $('wake').checked; };
+const GUARDS = () => [[null, '不擋'], ...[...lib.guards.values()].filter(g => lib.src.get(g.clip)).map(g => [g.id, `自動${g.name}（${g.type === 'dodge' ? '閃' : '擋'}${g.blocks.map(l => LEVEL[l]).join('、')}）`])];
+const TIMINGS = [[0, '時機剛好'], [-0.35, '太早'], [0.25, '太晚']];
+const DISTS = [['auto', '自動（剛好打得到）'], ['manual', '手動（←→ 移動攻擊方）']];
+function drawDist(){
+  btnRow($('dist'), DISTS, () => distMode, k => { distMode = k; drawDist(); if (k === 'manual') { resetPositions(1.0); A.idle(0.1); B.idle(0.1); } });
+  $('distHint').textContent = distMode === 'manual' ? '太遠會打空；每一招都有自己的攻擊距離。' : '每次出招前，防守方會站到這招剛好打得到的位置。';
+}
+// Attacker: W A S D = direction (8 ways), J 拳 K 腳 I 防 L 動, J and K together (or U) 大招;
+// holding only left/right walks. Defender: ← → walk, Z X C … its guards and dodges in data order.
+const held = new Set();
+function stickDir(f){
+  const fwdKey = f.s > 0 ? 'KeyD' : 'KeyA', backKey = f.s > 0 ? 'KeyA' : 'KeyD';
+  const h = held.has(fwdKey) && !held.has(backKey) ? 'forward' : held.has(backKey) && !held.has(fwdKey) ? 'back' : '';
+  const v = held.has('KeyW') && !held.has('KeyS') ? 'up' : held.has('KeyS') && !held.has('KeyW') ? 'down' : '';
+  return v && h ? `${v}_${h}` : v || h || 'neutral';
+}
+function stickWalk(){ const d = stickDir(A); A.setWalk(d === 'forward' ? 1 : d === 'back' ? -1 : 0); }
+let lastPress = null;
+function pressButton(button){
+  const dir = stickDir(A), id = A.press(button, dir, $('freeSuper').checked);
+  lastPress = { button, dir, id }; drawControls();
+  const m = id && lib.move(id); if (m) { curMove = m; drawInfo(); drawMoves(); result = ''; resultT = 0; }
+  if (A.refused) { result = A.refused; resultT = 2; }
+}
+// 拳 and 腳 pressed within CHORD of each other are the super (大招); alone, each fires after that wait
+const CHORD = 0.07;
+let chord = null;
+const KEY_BUTTON = { KeyJ: 'punch', KeyK: 'kick', KeyI: 'guard', KeyL: 'move', KeyU: 'super' };
+window.addEventListener('keydown', e => {
+  if (!A || e.target.tagName === 'SELECT') return;
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { held.add(e.code); stickWalk(); return; }
+  if (e.repeat) return;
+  if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+  if (e.key === 'Enter' && curMove) perform(curMove);
+  const button = KEY_BUTTON[e.code];
+  if (button === 'punch' || button === 'kick') {
+    if (chord && chord.button !== button) { clearTimeout(chord.timer); chord = null; pressButton('super'); return; }
+    if (chord) { clearTimeout(chord.timer); pressButton(chord.button); }
+    chord = { button, timer: setTimeout(() => { const b = chord.button; chord = null; pressButton(b); }, CHORD * 1000) };
+    return;
+  }
+  if (button) { pressButton(button); return; }
+  // the defender's guards and dodges on Z X C V B N M , . / ; (in data order)
+  const gi = 'zxcvbnm,./;'.indexOf(e.key.toLowerCase());
+  const gid = gi >= 0 ? [...lib.guards.keys()][gi] : null;
+  if (gid) B.guard(gid);
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { B.setWalk((e.key === 'ArrowLeft' ? 1 : -1) * -B.s); e.preventDefault(); }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const avail = lib.moves.filter(m => ready.has(m.id));
+    const i = avail.indexOf(curMove), n = avail.length;
+    curMove = avail[((i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)) + n) % n]; drawInfo(); drawMoves(); e.preventDefault();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (!A) return;
+  if (held.delete(e.code)) stickWalk();
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') B.setWalk(0);
+});
+window.addEventListener('blur', () => { held.clear(); if (A) A.setWalk(0); });
+// the attacker's style as a 3x3 pad per button; the last press is highlighted
+function drawControls(){
+  const st = A?.style; if (!st) { $('controls').innerHTML = '<span class="hint">資料裡沒有 styles</span>'; return; }
+  const name = id => lib.move(id)?.name ?? lib.guards.get(id)?.name ?? lib.movements.get(id)?.name ?? '';
+  let h = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">';
+  for (const [b, label, key] of BUTTONS) {
+    h += `<div><div class="hint">${label} <kbd>${key}</kbd></div><table style="width:100%;table-layout:fixed;border-collapse:collapse">`;
+    for (let r = 0; r < 3; r++) {
+      h += '<tr>';
+      for (let c = 0; c < 3; c++) {
+        const d = DIRECTIONS[r * 3 + c], own = st.controls?.[b]?.[d], id = controlAction(st, b, d);
+        const on = lastPress && lastPress.button === b && lastPress.dir === d;
+        h += `<td title="${DIR_NAME[d]}" style="border:1px solid var(--line);padding:2px 3px;font-size:11px;text-align:center;${on ? 'background:#2a1d14;border-color:var(--acc);' : ''}${own ? '' : 'color:var(--muted);'}">${name(id) || '—'}</td>`;
+      }
+      h += '</tr>';
+    }
+    h += '</table></div>';
+  }
+  const wake = st.wakeUp && lib.move(st.wakeUp);
+  const who = lib.charactersOf(st.id).map(c => `<div class="hint" style="margin-bottom:4px"><b>${c.name}「${c.title}」</b>：${c.bio}</div>`).join('');
+  $('controls').innerHTML = who + h + '</div>' + (wake ? `<div class="hint" style="margin-top:4px">起身技（倒地時按大招）：${wake.name}</div>` : '')
+    + '<div class="hint" style="margin-top:4px">灰字：那個方向沒有自己的招，用相近方向的</div>';
+}
+
+(async () => {
+  try {
+    lib = await Library.load();
+    await R.initMannequin();
+    // 1) what the fighters need to stand, walk and guard; the page is usable after this
+    $('loading').textContent = '載入待機、移動與格擋動作…';
+    const missing = await lib.loadClips(lib.basicClips(), (n, all) => $('loading').textContent = `載入基本動作 ${n} / ${all}`);
+    $('char').innerHTML = CHARACTERS.map(([p, n]) => `<option value="${p}">${n}</option>`).join('');
+    $('char').onchange = async () => { charPath = $('char').value; $('loading').style.display = ''; $('loading').textContent = '換角色…'; await buildFighters(); $('loading').style.display = 'none'; drawMoves(); };
+    await buildFighters();
+    for (const [sel, f] of [['styleA', () => A], ['styleB', () => B]]) {
+      // each style is listed under the character who fights with it ("characters" in the data)
+      $(sel).innerHTML = [...lib.styles.values()].map(st => { const who = lib.charactersOf(st.id).map(c => `${c.name}「${c.title}」`).join('／'); return `<option value="${st.id}">${who ? `${who}・${st.name}` : st.name}</option>`; }).join('');
+      $(sel).onchange = () => { f().setStyle($(sel).value); styleIds[sel] = $(sel).value; drawControls(); $(sel).blur(); };
+    }
+    drawControls();
+    btnRow($('guards'), GUARDS(), () => B.autoGuard, k => { B.autoGuard = k; });
+    btnRow($('timing'), TIMINGS, () => timing, k => { timing = k; });
+    drawDist(); drawMoves();
+    // 角色配招: picking each character's moves (roster.js)
+    // browsing: a click cuts whatever is playing and shows the new move from the start
+    const previewMove = m => { pendingAttack = null; if (!['idle', 'walk'].includes(A.state)) A.idle(0.1); if (!['idle', 'walk', 'guard'].includes(B.state)) B.idle(0.1); perform(m); };
+    roster = new RosterBoard($('roster'), { lib, preview: previewMove, isReady: id => ready.has(id), kindName: k => KIND[k] || k, describe: describeMove });
+    const showRoster = on => { document.body.classList.toggle('rostering', on); try { localStorage.setItem('sd.roster.open', on ? '1' : ''); } catch {} };
+    $('rosterOpen').onclick = () => showRoster(true);
+    roster.onClose(() => showRoster(false));
+    try { if (localStorage.getItem('sd.roster.open')) showRoster(true); } catch {}
+    btnRow($('views'), [[0, '側面（遊戲視角）'], [-35, '斜後方'], [-90, '攻擊方背後'], [90, '防守方背後']], () => camYaw, k => { camYaw = k; });
+    $('loading').style.display = 'none';
+    requestAnimationFrame(frame);
+    // 2) the moves, in the background, a few at a time; each button turns on when its move is ready
+    let done = 0;
+    const loadMove = async m => {
+      const bad = await lib.loadClips(lib.moveClips(m));
+      if (bad.length || !lib.src.get(m.clip)) { failed.add(m.id); missing.push(...bad); }
+      else { calibrate(probe, moveWindows(m)); measureMove(probe, m); ready.add(m.id); }
+      $('loadMoves').textContent = ++done < lib.moves.length ? `載入招式 ${done} / ${lib.moves.length}…` : '';
+      drawMoves();
+      if (done % 10 === 0 || done === lib.moves.length) roster?.drawPalette();   // loaded moves become playable
+    };
+    const queue = [...lib.moves];
+    await Promise.all([0, 1, 2].map(async () => { while (queue.length) await loadMove(queue.shift()); }));
+    printReach();
+    if (missing.length) $('info').innerHTML = `<span class="err">讀不到：${[...new Set(missing)].map(id => lib.clipFiles[id]).join('、')}</span>`;
+  } catch (e) {
+    console.error(e);
+    $('loading').style.display = '';
+    $('loading').innerHTML = `<span class="err">載入失敗：${e.message}</span>`;
+  }
+})();
+// Tool for adding moves: where in a clip does each hand, foot or knee reach farthest out from the
+// hips? Prints the candidate contact frames (time, limb, reach, height, and the reach an idle
+// defender would be touched at). Usage in the console: __mt.findHits('motions/mixamo/Hook.fbx')
+async function findHits(path, from = 0, to = Infinity){
+  const src = await R.loadSource(path); to = Math.min(to, src.duration);
+  const limbs = { LeftHand: 0.36, RightHand: 0.36, LeftFoot: 0.42, RightFoot: 0.42, LeftLeg: 0.28, RightLeg: 0.28 };
+  const out = [];
+  for (const [L, min] of Object.entries(limbs)) {
+    const e = [];
+    for (let t = from; t <= to; t += 1 / 60) { src.at(t); const d = src.wp(L).sub(src.wp('Hips')); e.push({ t, e: Math.hypot(d.x, d.z) / src.H, y: src.wp(L).y / src.H }); }
+    for (let i = 3; i < e.length - 3; i++) {
+      const w = e.slice(i - 3, i + 4).map(x => x.e);
+      if (e[i].e >= min && e[i].e === Math.max(...w) && !out.some(o => o.limb === L && Math.abs(o.time - e[i].t) < 0.25)) out.push({ limb: L, time: +e[i].t.toFixed(2), ext: +e[i].e.toFixed(2), height: +e[i].y.toFixed(2) });
+    }
+  }
+  // contact distance with an idle defender for each candidate
+  const f = new Fighter('probe', probe, lib, 1); f.x = 0;
+  for (const c of out) {
+    const fake = { id: 'probe|' + path + c.time + c.limb, clip: '__probe', from, hits: [{ time: c.time, limb: c.limb }] };
+    lib.src.set('__probe', src);
+    const place = f.standingPlace(fake);
+    const hips = R.poseRaw(probe, src, c.time, place, 0);
+    c.reach = +((contactX(probe, HB.capsules(probe, HB.strikeCapsules(c.limb)), 0, 1) - hips.x) / probe.H).toFixed(2);
+  }
+  lib.src.delete('__probe');
+  return out.sort((a, b) => a.time - b.time);
+}
+// Tool: for a clip window, the start-to-defender distance at which each limb would just touch an idle
+// defender, frame by frame. The best contact frame is where that distance peaks.
+// For a weapon move: limbs ['Weapon'] and the weapon's id, e.g. scanReach('gs_power', 0, 2, ['Weapon'], 0.05, 'great_sword')
+async function scanReach(clipId, from, to, limbs = ['LeftFoot', 'RightFoot'], step = 0.05, weapon = null){
+  await lib.loadClips([clipId]);
+  const out = [];
+  for (const limb of limbs) for (let t = from; t <= to + 1e-9; t += step) {
+    const fake = { id: `scan|${clipId}|${limb}|${t.toFixed(3)}`, clip: clipId, from, to, hits: [{ time: t, limb, blade: lib.weapons.get(weapon) }] };
+    measureMove(probe, fake);
+    const r = reach.get(fake.id); reach.delete(fake.id);
+    out.push({ limb, t: +t.toFixed(2), gap: +r.hits[0].gap.toFixed(2), reach: +r.hits[0].reach.toFixed(2) });
+  }
+  return out.sort((a, b) => b.gap - a.gap);
+}
+window.__mt = { get A(){ return A; }, get B(){ return B; }, get lib(){ return lib; }, reach, perform, R, THREE, findHits, scanReach,
+  // a move defined at runtime (as written in the data): add it, load its clips, measure it
+  async prepare(m){
+    if (!lib.moves.includes(m)) { lib.moves.push(m); lib.applyTempo(m); }
+    for (const h of m.hits) if (h.limb === 'Weapon') h.blade = lib.weapons.get(m.weapon);
+    await lib.loadClips(lib.moveClips(m));
+    dirCache.delete(`a|${m.id}`); calibrate(probe, moveWindows(m)); measureMove(probe, m); ready.add(m.id);
+    return reach.get(m.id);
+  },
+  // after editing a move in memory: forget its cached facing and measure it again
+  remeasure(m){ dirCache.delete(`a|${m.id}`); calibrate(probe, moveWindows(m)); measureMove(probe, m); },
+  get paused(){ return paused; }, set paused(v){ paused = v; }, get result(){ return result; },
+  set timing(v){ timing = v; }, set camYaw(v){ camYaw = v; }, set camLift(v){ camLift = v; }, set camZoom(v){ camZoom = v; },
+  // debugging: advance the simulation by hand (works while the tab is hidden)
+  tick(seconds, step = 1 / 60){ for (let t = 0; t < seconds - 1e-9; t += step) simulate(step); render(); } };
+</script>
+</body>
+</html>
