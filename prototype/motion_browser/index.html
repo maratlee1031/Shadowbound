@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Browser</title>
+<style>
+  :root { --bg:#0e0d12; --panel:#17161d; --line:#2a2833; --text:#e8e4dc; --muted:#9a948a; --acc:#e0894a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Microsoft JhengHei", system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#0e0d12ee; backdrop-filter:blur(6px); border-bottom:1px solid var(--line); padding:12px 16px; display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  h1 { font-size:16px; margin:0; }
+  .count { color:var(--muted); font-size:12px; }
+  input[type=search] { background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:7px; padding:6px 10px; font:inherit; width:200px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:999px; padding:3px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  .chip.on { border-color:var(--acc); background:#2a1d14; }
+  .chip small { color:var(--muted); }
+  main { padding:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; cursor:pointer; }
+  .card:hover { border-color:#4a4656; }
+  .card canvas { width:100%; aspect-ratio:1/1; display:block; background:radial-gradient(circle at 50% 35%, #2c2833, #141218 70%); }
+  .card .meta { padding:7px 9px; }
+  .card .name { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .sub { color:var(--muted); font-size:11px; display:flex; gap:6px; flex-wrap:wrap; }
+  .tag { border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+  .card .err { color:#ff9a6a; font-size:11px; padding:6px 9px 0; }
+  .viewer { position:fixed; inset:0; z-index:10; background:#08070bf2; display:none; grid-template-columns:1fr 280px; }
+  .viewer.open { display:grid; }
+  .viewer .stage { position:relative; min-width:0; }
+  .viewer canvas { width:100%; height:100%; display:block; }
+  .viewer .stage.sil canvas { background:linear-gradient(#2b2236, #a65a3c 45%, #f0b06a 75%); }
+  .viewer .stage.mann canvas { background:radial-gradient(circle at 50% 35%, #2c2833, #0f0e13 75%); }
+  .viewer aside { background:var(--panel); border-left:1px solid var(--line); padding:14px; display:flex; flex-direction:column; gap:10px; overflow:auto; }
+  .viewer h2 { font-size:15px; margin:28px 0 0; word-break:break-all; }
+  .viewer .info { color:var(--muted); font-size:12px; word-break:break-all; }
+  .viewer .row { display:flex; align-items:center; gap:8px; font-size:13px; }
+  .viewer input[type=range] { width:100%; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  .btn { background:transparent; border:1px solid var(--line); color:var(--text); border-radius:7px; padding:4px 9px; font:inherit; font-size:12px; cursor:pointer; }
+  .btn.on { border-color:var(--acc); background:#2a1d14; }
+  .close { position:absolute; right:12px; top:10px; }
+  .hint { color:var(--muted); font-size:11px; }
+  .stage .hud { position:absolute; left:14px; top:12px; font-size:12px; color:#f3e9dc; text-shadow:0 1px 2px #000; pointer-events:none; }
+  .empty { color:var(--muted); padding:40px; text-align:center; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <div><h1>動作總覽</h1><div class="count" id="count">掃描 raw_assets/motions/ …</div></div>
+  <input type="search" id="q" placeholder="搜尋檔名（例如 kick）">
+  <div class="chips" id="folders"></div>
+  <div class="chips" id="cats"></div>
+</header>
+<main><div class="grid" id="grid"></div></main>
+
+<div class="viewer" id="viewer">
+  <div class="stage mann" id="stage"><canvas id="big"></canvas><div class="hud" id="hud"></div></div>
+  <aside>
+    <button class="btn close" id="close">✕ 關閉（Esc）</button>
+    <h2 id="vName"></h2>
+    <div class="info" id="vInfo"></div>
+    <div class="row">速度 <input id="speed" type="range" min="0.1" max="2" step="0.05" value="1"><span id="speedv">1.00×</span></div>
+    <div class="row">時間 <input id="scrub" type="range" min="0" max="1" step="0.001" value="0"></div>
+    <label class="row"><input id="pause" type="checkbox"> 暫停（空白鍵）</label>
+    <label class="row"><input id="inplace" type="checkbox"> 原地播放</label>
+    <div><div class="hint">視角</div><div class="btns" id="views"></div></div>
+    <div><div class="hint">角色（raw_assets/characters/ 裡的模型）</div><div class="btns" id="looks"></div></div>
+    <label class="row"><input id="sil" type="checkbox"> 遊戲剪影樣式</label>
+    <div class="hint">← → 切換上一個／下一個動作</div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const RAW = '../../raw_assets/';
+const MOTIONS = 'motions/';
+const MANNEQUIN = 'characters/KinemIQ_Mannequin.fbx';
+const LICENSE = {
+  rokoko:   'Rokoko 免費動捕包：可用在專案裡，原始檔不可散布',
+  kinemiq:  'KinemIQ：CC0（部分 CC BY，需標註作者）',
+  mixamo:   'Adobe Mixamo：可用在專案裡，原始檔不可散布',
+  incoming: '尚未分類，授權請自行確認',
+};
+// rough categories from file names, to help filtering
+const CATS = [
+  // includes capoeira terms (armada, chapa, bênção, martelo, queixada, meia lua, esquiva, aú, rolê, ginga)
+  ['攻擊', /punch|kick|jab|hook|uppercut|(?<!after the )knee|elbow|strike|blow|slash|combo|swing|attack|smash(?!ed)|takedown.*attacker|aggressor|throw(?!n)|sweep|kata|boxing|fight(?!ing (stance|advance|retreat))|choking(?!.*getting)|armada|chapa|ben[cç][aã]o|martelo|quei?[xs]h?ada|meia.?lua|ponte?i?ra|rasteira/i],
+  ['受擊', /hit|getting(?! ?up)|receiv|knock|death|dying|smashed|thrown|victim|livershot|shot|choked|wounded/i],
+  ['防禦閃避', /block|evade|dodge|roll(?!ing)|duck|parry|esquiva|negativa|rol[eê]\b/i],
+  ['起身', /get.?up|getting.?up|kip.?up|stand(?!ing death)|crouch to stand|recovery/i],
+  ['移動跳躍', /walk|run|step|jump|flip|sprint|climb|landing|advance|retreat|ginga|capoeira|macaco|troca|twirl|\bau\b|flying(?! kick| knee)/i],
+  ['待機', /idle|stance|taunt|wait/i],
+];
+const catsOf = name => CATS.filter(([, re]) => re.test(name)).map(([c]) => c);
+
+const $ = id => document.getElementById(id);
+const UP = new THREE.Vector3(0,1,0);
+const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+// Textures are never shown (every model gets our own material), so image requests get a 1-pixel stand-in
+// instead of 404s on the author's original texture paths.
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+const manager = new THREE.LoadingManager();
+manager.setURLModifier(u => /\.(png|jpe?g|tga|bmp|psd|tiff?|dds|exr|webp|gif)(\?.*)?$/i.test(u) ? PIXEL : u);
+let loader = new FBXLoader(manager);
+const gltfLoader = new GLTFLoader(manager);
+// FBXLoader gives up on the whole file when one animation track is empty (e.g. skeletonLord.fbx);
+// this copy skips the broken animation and still returns the model.
+async function tolerantFBXLoader(){
+  const BASE = 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/';
+  try {
+    let src = await (await fetch(BASE + 'loaders/FBXLoader.js')).text();
+    const hook = 'const animations = new AnimationParser().parse();';
+    if (!src.includes(hook)) return loader;
+    src = src.replace(hook, "let animations; try { animations = new AnimationParser().parse(); } catch (e) { console.warn('FBXLoader: skipped a broken animation:', e.message); animations = []; }")
+             .replace(/from '\.\.\/([^']+)'/g, (m, p) => `from '${BASE}${p}'`);
+    const mod = await import(URL.createObjectURL(new Blob([src], { type:'text/javascript' })));
+    return new mod.FBXLoader(manager);
+  } catch (e) { console.warn('tolerant FBXLoader unavailable', e); return loader; }
+}
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+// FBX or glTF/GLB; both come back as a group with .animations
+function loadFBX(path){
+  const fail = () => new Error('無法讀取（可能只有臉部動畫，或格式不支援）');
+  if (/\.(glb|gltf)$/i.test(path))
+    return new Promise((res, rej) => gltfLoader.load(RAW + encPath(path), g => { g.scene.animations = g.animations; res(g.scene); }, undefined, () => rej(fail())));
+  return new Promise((res, rej) => loader.load(RAW + encPath(path), res, undefined, () => rej(fail())));
+}
+
+// ---------- bone names: Mixamo / HumanIK, UE-style (KinemIQ), Rokoko Studio ----------
+const UE = { pelvis:'Hips', spine_01:'Spine', spine_02:'Spine1', spine_03:'Spine2', neck_01:'Neck', Head:'Head', head_leaf:'HeadTop_End' };
+const UE_LIMB = { clavicle:'Shoulder', upperarm:'Arm', lowerarm:'ForeArm', hand:'Hand', thigh:'UpLeg', calf:'Leg', foot:'Foot', ball:'ToeBase', ball_leaf:'Toe_End' };
+const RK = { LeftThigh:'LeftUpLeg', RightThigh:'RightUpLeg', LeftShin:'LeftLeg', RightShin:'RightLeg', LeftToe:'LeftToeBase', RightToe:'RightToeBase',
+  Spine1:'Spine', Spine2:'Spine1', Spine3:'Spine1b', Spine4:'Spine2' };
+const FINGER = ['', 'Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
+function dialectOf(names){
+  if (names.has('pelvis')) return 'ue';
+  if (names.has('LeftThigh')) return 'rokoko';
+  const list = [...names];
+  if (list.some(n => /Bip0*1_?Pelvis$/.test(n))) return 'biped';                       // 3ds Max Biped
+  if (list.some(n => /[LR]Thigh$/.test(n)) && list.some(n => /[LR]Upperarm$/.test(n))) return 'cat';   // 3ds Max CAT
+  return 'mixamo';
+}
+const SIDE = s => s === 'L' ? 'Left' : 'Right';
+const BIPED = { Pelvis:'Hips', Spine:'Spine', Spine1:'Spine1', Spine2:'Spine2', Neck:'Neck', Head:'Head', HeadNub:'HeadTop_End' };
+const BIPED_LIMB = { Clavicle:'Shoulder', UpperArm:'Arm', Forearm:'ForeArm', Hand:'Hand', Thigh:'UpLeg', Calf:'Leg', Foot:'Foot', Toe0:'ToeBase' };
+const CAT = { Pelvis:'Hips', Spine1:'Spine', Spine2:'Spine1', Ribcage:'Spine2', Neck1:'Neck', Head:'Head' };
+const CAT_LIMB = { Collarbone:'Shoulder', Upperarm:'Arm', Forearm1:'ForeArm', Palm:'Hand', Thigh:'UpLeg', Calf:'Leg', Foot:'Foot' };
+function canon(n, dialect){
+  n = n.replace(/^.*mixamorig:?/, '').replace(/^.*Character\d*_/, '');
+  if (dialect === 'ue') {
+    if (UE[n]) return UE[n];
+    let m = n.match(/^(clavicle|upperarm|lowerarm|hand|thigh|calf|foot|ball_leaf|ball)_([lr])$/);
+    if (m) return (m[2]==='l'?'Left':'Right') + UE_LIMB[m[1]];
+    m = n.match(/^(thumb|index|middle|ring|pinky)_0(\d)(?:_leaf)?_([lr])$/);
+    if (m) return (m[3]==='l'?'Left':'Right') + 'Hand' + m[1][0].toUpperCase() + m[1].slice(1) + m[2];
+  }
+  if (dialect === 'rokoko') {
+    if (RK[n]) return RK[n];
+    const m = n.match(/^(Left|Right)Finger(\d)(Metacarpal|Proximal|Medial|Distal)$/);
+    if (m) {
+      const f = +m[2], seg = f === 1 ? { Metacarpal:1, Proximal:2, Distal:3 }[m[3]] : { Proximal:1, Medial:2, Distal:3 }[m[3]];
+      return seg ? m[1] + 'Hand' + FINGER[f] + seg : n + '_meta';
+    }
+  }
+  if (dialect === 'biped') {          // Bip01_L_Thigh, Bip001_R_Finger01 ...
+    const r = (n.match(/Bip0*1_?(.*)$/) || [])[1];
+    if (r !== undefined) {
+      if (BIPED[r]) return BIPED[r];
+      let k = r.match(/^([LR])_(Clavicle|UpperArm|Forearm|Hand|Thigh|Calf|Foot|Toe0)$/);
+      if (k) return SIDE(k[1]) + BIPED_LIMB[k[2]];
+      k = r.match(/^([LR])_Finger([0-4])([12]?)$/);
+      if (k) return SIDE(k[1]) + 'Hand' + FINGER[+k[2] + 1] + (k[3] ? +k[3] + 1 : 1);
+      return '_' + n;
+    }
+  }
+  if (dialect === 'cat') {            // Base_HumanLThigh, Base_HumanRPalm, Base_HumanLDigit21 ...
+    let k = n.match(/(Pelvis|Spine1|Spine2|Ribcage|Neck1|Head)$/);
+    if (k) return CAT[k[1]];
+    k = n.match(/([LR])(Collarbone|Upperarm|Forearm1|Palm|Thigh|Calf|Foot)$/);
+    if (k) return SIDE(k[1]) + CAT_LIMB[k[2]];
+    k = n.match(/([LR])Digit([1-5])([1-3])$/);
+    if (k) return SIDE(k[1]) + 'Hand' + FINGER[+k[2]] + k[3];   // toes share these names; canonMap drops them
+    return '_' + n;
+  }
+  // any prefix + a Mixamo-style name, e.g. "Cyber_warrior_for_substanceLeftForeArm"
+  const s = n.match(/(Hips|Spine[12]?|Neck|HeadTop_End|Head|(?:Left|Right)(?:Shoulder|ForeArm|Arm|UpLeg|Leg|Foot|ToeBase|Toe_End|Hand(?:Thumb|Index|Middle|Ring|Pinky)[1-4]|Hand))$/);
+  return s ? s[1] : n;
+}
+const KEY_BONES = ['Hips','LeftUpLeg','RightUpLeg','LeftLeg','LeftFoot','LeftArm','LeftForeArm','LeftHand','RightHand'];
+// canonical name for every bone of a model; rigs with their own naming fall back to the skeleton's structure
+function canonMap(root){
+  const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
+  const dialect = dialectOf(new Set(bones.map(b => b.name)));
+  const map = new Map(bones.map(b => [b, canon(b.name, dialect)]));
+  // a "finger" must sit under that side's hand (CAT names toes and fingers alike)
+  for (const [b, c] of map) {
+    const f = c.match(/^(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)\d$/);
+    if (!f) continue;
+    let p = b.parent; while (p && map.get(p) !== f[1] + 'Hand') p = p.parent;
+    if (!p) map.set(b, '_' + b.name);
+  }
+  const have = new Set(map.values());
+  if (KEY_BONES.every(c => have.has(c))) return { map: followTwists(map), dialect };
+  return { map: followTwists(structuralMap(bones)), dialect: 'custom' };
+}
+// Twist bones (Biped "LUpArmTwist", UE "lowerarm_twist_01_l", ...) carry part of the arm/leg skin.
+// In some rigs they are siblings of the limb, not children, so they must copy the limb's rotation
+// ("@LeftArm" = posed like LeftArm) or the sleeve stays behind and stretches.
+function followTwists(map){
+  for (const [b, c] of map) {
+    if (!c.startsWith('_') || !/twist/i.test(b.name)) continue;
+    const n = b.name.replace(/^.*Bip0*1_?/, '').toLowerCase();
+    const side = /(^|[_\s.])l([_\s.]|$)|^l(?=[a-z])|left|_l$/.test(n) ? 'Left' : /(^|[_\s.])r([_\s.]|$)|^r(?=[a-z])|right|_r$/.test(n) ? 'Right' : null;
+    const limb = /up.?arm|upperarm/.test(n) ? 'Arm' : /fore|lowerarm/.test(n) ? 'ForeArm' : /thigh/.test(n) ? 'UpLeg' : /calf/.test(n) ? 'Leg' : null;
+    if (side && limb) map.set(b, '@' + side + limb);
+  }
+  return map;
+}
+// Find wrists and ankles by name, then walk up the hierarchy: wrist -> forearm -> upper arm -> collarbone,
+// ankle -> knee -> hip joint; the hip joints' parent is the pelvis, and the bones between pelvis and
+// collarbone are the spine. Handles names like "L_wrist", "wrist_l", "CyberdemonRigJNT_shourder_r".
+function structuralMap(bones){
+  const m = new Map(), low = b => b.name.toLowerCase().replace(/^.*[:|]/, '').replace(/^.*jnt_/, '');
+  const sideOf = b => { const n = low(b);
+    if (/(^|[_\s.-])(l|left)([_\s.-]|$)|^left/.test(n)) return 'Left';
+    if (/(^|[_\s.-])(r|right)([_\s.-]|$)|^right/.test(n)) return 'Right';
+    return null; };
+  const find = (re, S) => bones.find(b => re.test(low(b)) && sideOf(b) === S);
+  const isB = o => o && o.isBone;
+  for (const S of ['Left','Right']) {
+    const hand = find(/wrist|hand$|^hand|_hand_/, S);
+    if (hand) {
+      m.set(hand, S+'Hand');
+      const fa = hand.parent; if (isB(fa)) { m.set(fa, S+'ForeArm'); const a = fa.parent;
+        if (isB(a)) { m.set(a, S+'Arm'); const sh = a.parent; if (isB(sh) && sideOf(sh) === S) m.set(sh, S+'Shoulder'); } }
+      hand.traverse(o => {
+        if (!o.isBone || o === hand) return;
+        const n = low(o), d = n.match(/(\d)(?!.*\d)/);
+        const f = /thumb/.test(n) ? 'Thumb' : /index|point/.test(n) ? 'Index' : /mid/.test(n) ? 'Middle' : /ring/.test(n) ? 'Ring' : /pink|little|rittre|small/.test(n) ? 'Pinky' : null;
+        if (f && d) m.set(o, S+'Hand'+f+d[1]);
+      });
+    }
+    const foot = find(/ankle|ankre/, S) || find(/foot/, S);
+    if (foot) {
+      m.set(foot, S+'Foot');
+      const lg = foot.parent; if (isB(lg)) { m.set(lg, S+'Leg'); if (isB(lg.parent)) m.set(lg.parent, S+'UpLeg'); }
+      const toe = foot.children.find(isB); if (toe) m.set(toe, S+'ToeBase');
+    }
+  }
+  const byC = c => [...m].find(([, v]) => v === c)?.[0];
+  const hips = byC('LeftUpLeg')?.parent; if (isB(hips)) m.set(hips, 'Hips');
+  const top = byC('LeftShoulder') || byC('LeftArm'), chain = [];
+  for (let p = top?.parent; isB(p) && p !== hips; p = p.parent) chain.unshift(p);
+  if (chain.length) { m.set(chain.at(-1), 'Spine2'); if (chain.length >= 2) m.set(chain[0], 'Spine'); if (chain.length >= 3) m.set(chain[1], 'Spine1'); }
+  const head = bones.find(b => /(^|_)head$/.test(low(b)));
+  if (head) {
+    m.set(head, 'Head');
+    if (isB(head.parent) && !m.has(head.parent)) m.set(head.parent, 'Neck');
+    const tip = head.children.find(c => isB(c) && /head.?top|top.?head|end$/.test(low(c))); if (tip) m.set(tip, 'HeadTop_End');
+  }
+  for (const b of bones) if (!m.has(b)) m.set(b, '_' + b.name);   // keep everything else, but never clash
+  return m;
+}
+// (Head has no entry: its end bone points differently on every skeleton, so it can't be aligned)
+const CHILD = { Spine:'Spine1', Spine1:'Spine2', Spine2:'Neck', Neck:'Head' };
+for (const S of ['Left','Right']) {
+  Object.assign(CHILD, { [S+'Shoulder']:S+'Arm', [S+'Arm']:S+'ForeArm', [S+'ForeArm']:S+'Hand', [S+'Hand']:S+'HandMiddle1',
+    [S+'UpLeg']:S+'Leg', [S+'Leg']:S+'Foot', [S+'Foot']:S+'ToeBase' });
+  for (const f of FINGER.slice(1)) for (let i=1;i<=3;i++) CHILD[S+'Hand'+f+i] = S+'Hand'+f+(i+1);
+}
+const ang = v => Math.atan2(-v.z, v.x);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const yawQ = phi => new THREE.Quaternion().setFromAxisAngle(UP, phi);
+function facingOf(P){ const r = P.RightUpLeg.clone().sub(P.LeftUpLeg); r.y = 0; return new THREE.Vector3().crossVectors(UP, r).normalize(); }
+
+// skinned meshes, body first: small attachments (eyes, eyebrows) can carry a different bind pose
+function skinnedMeshes(g){
+  const list = []; g.traverse(o => { if (o.isSkinnedMesh) list.push(o); });
+  return list.sort((a, b) => b.skeleton.bones.length - a.skeleton.bones.length);
+}
+// bind pose from the main skinned mesh, by canonical bone name
+function bindRest(g, cmap){
+  g.updateMatrixWorld(true);
+  const q = {}, p = {};
+  skinnedMeshes(g).forEach(o => {
+    o.skeleton.bones.forEach((b, i) => {
+      const c = cmap.get(b) ?? b.name; if (q[c]) return;
+      const M = o.matrixWorld.clone().multiply(o.skeleton.boneInverses[i].clone().invert());
+      const pp = new THREE.Vector3(), qq = new THREE.Quaternion(); M.decompose(pp, qq, new THREE.Vector3());
+      q[c] = qq; p[c] = pp;
+    });
+  });
+  return { q, p };
+}
+
+let kqRest = null;   // KinemIQ clips have no skin: their bind pose comes from the mannequin
+
+class Source {
+  constructor(group){
+    this.group = group;
+    const cm = canonMap(group);
+    this.dialect = cm.dialect;
+    this.clip = group.animations.slice().sort((a,b)=>b.duration-a.duration)[0];
+    if (!this.clip || this.clip.duration < 0.05) throw new Error('檔案裡沒有動畫');
+    this.duration = this.clip.duration;
+    this.mixer = new THREE.AnimationMixer(group);
+    this.mixer.clipAction(this.clip).play();
+    group.updateMatrixWorld(true);
+    this.b = {}; this.restQ = {}; this.restP = {};
+    group.traverse(o => {
+      if (!o.isBone) return;
+      const c = cm.map.get(o); if (c in this.b) return;
+      this.b[c] = o;
+      this.restQ[c] = o.getWorldQuaternion(new THREE.Quaternion());
+      this.restP[c] = o.getWorldPosition(new THREE.Vector3());
+    });
+    let rest = bindRest(group, cm.map);
+    if (!Object.keys(rest.q).length && this.dialect === 'ue' && kqRest) rest = kqRest;
+    for (const c in this.b) if (rest.q[c]) { this.restQ[c] = rest.q[c]; this.restP[c] = rest.p[c]; }
+    for (const need of ['Hips','LeftUpLeg','RightUpLeg','LeftLeg','LeftFoot','LeftHand','RightHand'])
+      if (!this.b[need]) throw new Error('認不出骨架（缺 ' + need + '）');
+    const P = this.restP;
+    this.leg = P.LeftUpLeg.distanceTo(P.LeftLeg) + P.LeftLeg.distanceTo(P.LeftFoot);
+    this.H = this.leg / 0.49;
+    this.ankle = (P.LeftFoot.y + (P.RightFoot || P.LeftFoot).y) / 2;   // ankle height above the source's floor
+    this.t = -1;
+    // many takes open with a T-pose calibration frame: start once the arms come down
+    this.tStart = 0;
+    if (this.at(0).wp('LeftHand').distanceTo(this.wp('RightHand')) > 0.75*this.H) {
+      for (let t=0; t<Math.min(4, this.duration*0.5); t+=1/30) {
+        if (this.at(t).wp('LeftHand').distanceTo(this.wp('RightHand')) < 0.75*this.H) { this.tStart = t + 0.1; break; }
+      }
+    }
+    this.at(this.tStart);
+    this.origin = this.wp('Hips'); this.origin.y = 0;
+    this.facing = facingOf({ LeftUpLeg:this.wp('LeftUpLeg'), RightUpLeg:this.wp('RightUpLeg') });
+  }
+  at(t){
+    t = clamp(t, 0, this.duration - 1e-4);
+    if (t !== this.t) { this.mixer.setTime(t); this.group.updateMatrixWorld(true); this.t = t; }
+    return this;
+  }
+  wq(c, out=new THREE.Quaternion()){ return this.b[c].getWorldQuaternion(out); }
+  wp(c, out=new THREE.Vector3()){ return this.b[c].getWorldPosition(out); }
+}
+
+// ---------- characters ----------
+function shadedMaterial(){ return new THREE.MeshStandardMaterial({ color:0xd8b89a, roughness:0.65, metalness:0.05 }); }
+function silhouetteMaterial(){
+  const m = new THREE.MeshStandardMaterial({ color:0x000000, roughness:1, metalness:0 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `
+      float edge = pow(1.0 - abs(normal.z), 3.0);
+      float sun = smoothstep(-0.05, 0.75, dot(normalize(normal.xy + 1e-5), normalize(vec2(0.6, 0.5))));
+      gl_FragColor = vec4(mix(vec3(0.024,0.02,0.03), vec3(1.0,0.72,0.45), clamp(edge*sun, 0.0, 1.0)), 1.0);
+      #include <dithering_fragment>`);
+  };
+  return m;
+}
+const MAT_SHADED = shadedMaterial(), MAT_SIL = silhouetteMaterial();
+// weapons and loose static meshes (e.g. a second, unskinned low-poly copy) are hidden
+const WEAPON = /sword|blade|scabbard|katana|weapon|gun|pistol|rifle|knife|dagger|axe|spear|shield/i;
+function hasBoneAncestor(o){ for (let p = o.parent; p; p = p.parent) if (p.isBone) return true; return false; }
+const triCount = o => (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+// A prop held in the hand (or strapped to the forearm, like a shield) is driven entirely by one
+// bone at or below a hand/forearm. Mesh names can't be trusted: Mixamo's Paladin calls its body "Sword".
+function heldProp(o, map){
+  let bone = null;
+  if (o.isSkinnedMesh) {
+    const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight, step = Math.max(1, (si.count / 300) | 0);
+    let only = -1;
+    for (let i = 0; i < si.count; i += step) {
+      let best = 0, bi = 0;
+      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > best) { best = w; bi = si.getComponent(i, k); } }
+      if (only < 0) only = bi; else if (bi !== only) return false;
+    }
+    bone = o.skeleton.bones[only];
+  } else {
+    for (let p = o.parent; p; p = p.parent) if (p.isBone) { bone = p; break; }
+  }
+  for (let p = bone; p && p.isBone; p = p.parent) if (/^@?(Left|Right)(Hand|ForeArm)/.test(map.get(p) || '')) return true;
+  return false;
+}
+function makeRig(tpl, mat){
+  const root = SkeletonUtils.clone(tpl);
+  const cm = canonMap(root);
+  const meshes = []; root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  const body = meshes.reduce((a, b) => triCount(b) > triCount(a) ? b : a, meshes[0]);
+  for (const o of meshes) {
+    o.material = mat; o.frustumCulled = false;
+    if (o === body) continue;   // the largest mesh is the character itself, whatever it is called
+    if (WEAPON.test(o.name) || (!o.isSkinnedMesh && !hasBoneAncestor(o)) || heldProp(o, cm.map)) o.visible = false;
+  }
+  const [main, ...attached] = skinnedMeshes(root);
+  if (main) main.skeleton.pose();   // bind pose of the body, not of an attachment
+  root.updateMatrixWorld(true);
+  // attachments (helmets, hair...) can be bound in a different pose; re-bind them to the body's,
+  // otherwise e.g. skeletonLord's helmet ends up on the floor
+  for (const m of attached) m.bind(m.skeleton, m.matrixWorld.clone());
+  const b = {}, order = [], restQ = new Map(), restP = {}, cn = new Map();
+  root.traverse(o => {
+    if (!o.isBone) return;
+    const c = cm.map.get(o); cn.set(o, c);
+    order.push(o); restQ.set(o, o.getWorldQuaternion(new THREE.Quaternion()));
+    if (!(c in b)) { b[c] = o; restP[c] = o.getWorldPosition(new THREE.Vector3()); }
+  });
+  const leg = restP.LeftUpLeg.distanceTo(restP.LeftLeg) + restP.LeftLeg.distanceTo(restP.LeftFoot);
+  // how far the sole sits below the ankle bone in the bind pose (thick boots = large)
+  let low = Infinity; const v = new THREE.Vector3();
+  for (const o of meshes) {
+    if (!o.visible || !o.isSkinnedMesh) continue;
+    const pos = o.geometry.attributes.position, step = Math.max(1, (pos.count / 6000) | 0);
+    for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); if (v.y < low) low = v.y; }
+  }
+  const ankle = (restP.LeftFoot.y + restP.RightFoot.y) / 2;
+  const sole = isFinite(low) ? ankle - low : 0;
+  return { root, b, order, restQ, restP, cn, leg, H: leg/0.49, sole, align: new Map() };
+}
+function restAlign(rig, src){
+  if (rig.align.has(src)) return rig.align.get(src);
+  const F = yawQ(wrap(ang(facingOf(src.restP)) - ang(facingOf(rig.restP))));
+  const M = {};
+  for (const c in rig.b) {
+    const ch = CHILD[c], D = new THREE.Quaternion();
+    if (ch && rig.restP[ch] && src.restP[c] && src.restP[ch]) {
+      const dt = rig.restP[ch].clone().sub(rig.restP[c]).applyQuaternion(F);
+      const ds = src.restP[ch].clone().sub(src.restP[c]);
+      if (dt.lengthSq() > 1e-10 && ds.lengthSq() > 1e-10) D.setFromUnitVectors(dt.normalize(), ds.normalize());
+    }
+    M[c] = D.multiply(F);
+  }
+  rig.align.set(src, M);
+  return M;
+}
+const _pq = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _inv = new THREE.Quaternion();
+// world-space retarget of `src` at time t onto `rig`; returns the hips position
+// lowest point of the visible skinned meshes (CPU-skinned on a sample of vertices)
+const _lv = new THREE.Vector3();
+function lowestPoint(rig, maxVerts = 1500){
+  let low = Infinity;
+  rig.root.traverse(o => {
+    if (!o.isSkinnedMesh || !o.visible) return;
+    const pos = o.geometry.attributes.position, step = Math.max(1, (pos.count / maxVerts) | 0);
+    for (let i = 0; i < pos.count; i += step) { _lv.fromBufferAttribute(pos, i); o.applyBoneTransform(i, _lv); _lv.applyMatrix4(o.matrixWorld); if (_lv.y < low) low = _lv.y; }
+  });
+  return low;
+}
+// Per character x clip: sample the clip and put the lowest point it ever reaches on y = 0
+// (airborne frames of a jump are higher, so they don't matter).
+function groundOffset(rig, src){
+  rig.ground ??= new Map();
+  if (rig.ground.has(src)) return rig.ground.get(src);
+  rig.ground.set(src, 0);
+  const lows = [];
+  const n = Math.min(40, Math.max(16, Math.ceil((src.duration - src.tStart) * 8)));
+  for (let i = 0; i <= n; i++) { poseRaw(rig, src, src.tStart + (src.duration - src.tStart) * i / n, false, 0); lows.push(lowestPoint(rig, 4000)); }
+  const low = Math.min(...lows);
+  const off = isFinite(low) ? -low : 0;
+  rig.ground.set(src, off);
+  return off;
+}
+function poseRig(rig, src, t, inplace){ return poseRaw(rig, src, t, inplace, groundOffset(rig, src)); }
+function poseRaw(rig, src, t, inplace, yOff){
+  src.at(t);
+  const M = restAlign(rig, src), k = rig.leg / src.leg;
+  const h = src.wp('Hips');
+  // the source stands on y = 0 with its ankles at src.ankle; put this character's soles there instead
+  const hips = new THREE.Vector3((h.x - src.origin.x)*k, h.y*k + rig.sole - src.ankle*k + yOff, (h.z - src.origin.z)*k);
+  if (inplace) { hips.x = 0; hips.z = 0; }
+  for (const bone of rig.order) {
+    let c = rig.cn.get(bone);
+    const follower = c && c[0] === '@';           // twist bone: posed like the limb it belongs to
+    if (follower) c = c.slice(1);
+    if ((follower || rig.b[c] === bone) && src.b[c] && src.restQ[c] && M[c]) {
+      src.wq(c, _q).multiply(_inv.copy(src.restQ[c]).invert()).multiply(M[c]).multiply(rig.restQ.get(bone));
+      bone.parent.matrixWorld.decompose(_v, _pq, _s);
+      bone.quaternion.copy(_pq.invert().multiply(_q));
+      if (c === 'Hips') bone.position.copy(bone.parent.worldToLocal(hips.clone()));
+    }
+    bone.updateMatrix(); bone.matrixWorld.multiplyMatrices(bone.parent.matrixWorld, bone.matrix);
+  }
+  rig.root.updateMatrixWorld(true);
+  return hips;
+}
+
+// ---------- shared scene ----------
+function makeScene(){
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfff1e0, 0x2a2430, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(3, 6, 4); scene.add(sun);
+  const grid = new THREE.GridHelper(1, 12, 0x5a5268, 0x332e3c); scene.add(grid);
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.35, depthWrite:false }));
+  blob.rotation.x = -Math.PI/2; scene.add(blob);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color:0x140f14 }));
+  ground.rotation.x = -Math.PI/2; ground.position.y = -0.001; ground.visible = false; scene.add(ground);
+  return { scene, grid, blob, ground };
+}
+function placeHelpers(env, H, hips){
+  const cell = H/4;
+  env.grid.scale.setScalar(H*3); env.grid.position.set(Math.round(hips.x/cell)*cell, 0, Math.round(hips.z/cell)*cell);
+  env.blob.scale.setScalar(H*0.18); env.blob.position.set(hips.x, H*0.002, hips.z);
+  env.ground.scale.setScalar(H*400); env.ground.position.x = hips.x; env.ground.position.z = hips.z;
+}
+// camera around the character: view angle relative to the clip's starting facing
+function aimCamera(cam, src, hips, H, viewDeg, aspect, half=1.25){
+  const dir = src.facing.clone().applyAxisAngle(UP, THREE.MathUtils.degToRad(viewDeg));
+  const target = new THREE.Vector3(hips.x, H*0.5, hips.z);
+  const dist = (H*half) / Math.tan(THREE.MathUtils.degToRad(cam.fov/2)) / Math.min(1, aspect);
+  cam.position.copy(target).addScaledVector(dir, dist).add(new THREE.Vector3(0, H*0.12, 0));
+  cam.near = dist*0.05; cam.far = dist*10; cam.aspect = aspect;
+  cam.lookAt(target); cam.updateProjectionMatrix();
+}
+
+// ---------- file list (python http.server directory listings) ----------
+async function crawl(dir){
+  const html = await (await fetch(RAW + encPath(dir))).text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const out = [];
+  for (const a of doc.querySelectorAll('a[href]')) {
+    const name = decodeURIComponent(a.getAttribute('href'));
+    if (name.startsWith('.') || name.startsWith('._') || name.startsWith('__MACOSX') || name.startsWith('?') || name.startsWith('/')) continue;
+    if (name.endsWith('/')) out.push(...await crawl(dir + name));
+    else if (/\.(fbx|glb|gltf)$/i.test(name)) out.push(dir + name);
+  }
+  return out;
+}
+
+// ---------- grid of animated thumbnails ----------
+const thumbGL = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+thumbGL.setClearColor(0x000000, 0);
+const thumbEnv = makeScene();
+const thumbCam = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
+let mannequinTpl = null;
+const cards = [];
+const visible = new Set();
+const queue = []; let active = 0;
+const io = new IntersectionObserver(es => {
+  for (const e of es) {
+    const c = e.target.__card;
+    if (e.isIntersecting) { visible.add(c); if (c.state === 'idle') { c.state = 'queued'; queue.push(c); pump(); } }
+    else visible.delete(c);
+  }
+}, { rootMargin:'200px' });
+function pump(){
+  while (active < 3 && queue.length) {
+    const c = queue.shift(); active++;
+    loadCard(c).finally(() => { active--; pump(); });
+  }
+}
+async function loadCard(c){
+  c.state = 'loading';
+  try {
+    const g = await loadFBX(c.path);
+    c.src = new Source(g);
+    c.rig = makeRig(mannequinTpl, MAT_SHADED);
+    c.t = c.src.tStart;
+    c.dur.textContent = c.src.duration.toFixed(1) + ' s';
+    c.state = 'ready';
+  } catch (e) {
+    c.state = 'error';
+    const d = document.createElement('div'); d.className = 'err'; d.textContent = '⚠ ' + e.message;
+    c.el.insertBefore(d, c.el.querySelector('.meta'));
+  }
+}
+function buildCards(paths){
+  for (const p of paths) {
+    const parts = p.split('/'), folder = parts[1], ext = parts.at(-1).match(/\.(\w+)$/)[1].toLowerCase();
+    const name = parts.at(-1).replace(/\.\w+$/, '').replace(/_-_/g, ' - ').replace(/_/g, ' ') + (ext === 'fbx' ? '' : ` (${ext})`);
+    const sub = parts.slice(2, -1).join('/');
+    const el = document.createElement('div'); el.className = 'card';
+    const cats = catsOf(name);
+    el.innerHTML = `<canvas width="2" height="2"></canvas><div class="meta"><div class="name" title="${p}">${name}</div>
+      <div class="sub"><span class="tag">${folder}</span>${cats.map(x=>`<span class="tag">${x}</span>`).join('')}<span class="dur">…</span>${sub ? `<span>${sub}</span>` : ''}</div></div>`;
+    const c = { path:p, folder, name, cats, el, canvas: el.querySelector('canvas'), dur: el.querySelector('.dur'), state:'idle', t:0 };
+    c.ctx = c.canvas.getContext('2d');
+    el.__card = c; el.onclick = () => openViewer(c);
+    cards.push(c);
+  }
+}
+let fFolder = 'all', fCat = 'all';
+function applyFilter(){
+  const q = $('q').value.trim().toLowerCase();
+  const grid = $('grid'); grid.innerHTML = '';
+  let n = 0;
+  for (const c of cards) {
+    const ok = (fFolder === 'all' || c.folder === fFolder) && (fCat === 'all' || c.cats.includes(fCat)) && (!q || c.path.toLowerCase().includes(q));
+    c.shown = ok;
+    if (ok) { grid.appendChild(c.el); io.observe(c.el); n++; } else { io.unobserve(c.el); visible.delete(c); }
+  }
+  if (!n) grid.innerHTML = '<div class="empty">沒有符合的動作</div>';
+  $('count').textContent = `${n} / ${cards.length} 個動作 · 點一下放大看`;
+}
+function chipRow(el, items, get, set){
+  el.innerHTML = '';
+  for (const [key, label] of items) {
+    const b = document.createElement('button'); b.className = 'chip' + (get() === key ? ' on' : '');
+    b.innerHTML = label; b.onclick = () => { set(key); chipRow(el, items, get, set); applyFilter(); };
+    el.appendChild(b);
+  }
+}
+
+// ---------- detail viewer ----------
+const bigGL = new THREE.WebGLRenderer({ canvas: $('big'), antialias:true, alpha:true });
+bigGL.setClearColor(0x000000, 0);
+const bigEnv = makeScene();
+const bigCam = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
+let cur = null, vt = 0, view = 35, look = MANNEQUIN, bigRig = null, bigRigKey = '';
+const VIEWS = [[35,'斜前方'],[90,'側面（遊戲視角）'],[0,'正面'],[180,'背面'],[-90,'另一側']];
+let CHARS = [[MANNEQUIN, 'KinemIQ 人偶']];
+const charTpls = new Map(), charErr = new Map();
+function charLabel(p){
+  if (p === MANNEQUIN) return 'KinemIQ 人偶';
+  if (/Ch15/i.test(p)) return 'Ch15（士兵）';
+  const parts = p.split('/');   // characters/<folder>/source/x.fbx -> <folder>
+  return parts.length > 2 ? parts[1] : parts[1].replace(/\.\w+$/, '');
+}
+function btnRow(el, items, get, set){
+  el.innerHTML = '';
+  for (const [k, label] of items) {
+    const b = document.createElement('button'); b.className = 'btn' + (get() === k ? ' on' : '');
+    b.textContent = label; b.onclick = () => { set(k); btnRow(el, items, get, set); };
+    el.appendChild(b);
+  }
+}
+async function setLook(p){
+  look = p;
+  if (p !== MANNEQUIN && !charTpls.has(p)) {
+    $('hud').textContent = '載入角色 ' + charLabel(p) + '…';
+    try { charTpls.set(p, await loadFBX(p)); }
+    catch (e) { charErr.set(p, e.message); }
+  }
+  bigRigKey = '';
+}
+function silStyle(){ return $('sil').checked; }
+function openViewer(c){
+  if (c.state !== 'ready') { if (c.state === 'idle') { c.state = 'queued'; queue.push(c); pump(); } return; }
+  cur = c; vt = c.src.tStart;
+  $('viewer').classList.add('open');
+  $('vName').textContent = c.name;
+  const s = c.src;
+  $('vInfo').innerHTML = `raw_assets/${c.path}<br>長度 ${s.duration.toFixed(2)} 秒${s.tStart ? `（開頭 ${s.tStart.toFixed(1)} 秒是 T-pose，已跳過）` : ''}<br>骨架：${{mixamo:'Mixamo / HumanIK', ue:'UE 風格（KinemIQ）', rokoko:'Rokoko Studio'}[s.dialect]}<br>${LICENSE[c.folder] || ''}`;
+  bigRigKey = '';
+}
+function closeViewer(){ $('viewer').classList.remove('open'); cur = null; }
+function step(d){
+  const list = cards.filter(c => c.shown && c.state === 'ready');
+  const i = list.indexOf(cur); if (i < 0 || !list.length) return;
+  openViewer(list[(i + d + list.length) % list.length]);
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last)/1000); last = now;
+  if (cur) { drawViewer(dt); return; }   // the grid sleeps while the viewer is open
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (const c of visible) {
+    if (c.state !== 'ready') continue;
+    const w = Math.round(c.canvas.clientWidth * dpr), h = Math.round(c.canvas.clientHeight * dpr);
+    if (w < 2 || h < 2) continue;
+    if (c.canvas.width !== w || c.canvas.height !== h) { c.canvas.width = w; c.canvas.height = h; }
+    if (thumbGL.domElement.width !== w || thumbGL.domElement.height !== h) thumbGL.setSize(w, h, false);
+    const s = c.src, span = s.duration - s.tStart;
+    c.t = s.tStart + ((c.t - s.tStart + dt) % span + span) % span;
+    const hips = poseRig(c.rig, s, c.t, false);
+    placeHelpers(thumbEnv, c.rig.H, hips);
+    aimCamera(thumbCam, s, hips, c.rig.H, 35, w/h, 0.85);
+    thumbEnv.scene.add(c.rig.root);
+    thumbGL.render(thumbEnv.scene, thumbCam);
+    thumbEnv.scene.remove(c.rig.root);
+    c.ctx.clearRect(0, 0, w, h);
+    c.ctx.drawImage(thumbGL.domElement, 0, 0);
+  }
+}
+function drawViewer(dt){
+  const c = cur, s = c.src;
+  const sil = silStyle();
+  const key = c.path + '|' + look + '|' + sil;
+  if (bigRigKey !== key) {
+    if (bigRig) bigEnv.scene.remove(bigRig.root);
+    const tpl = charTpls.get(look) || mannequinTpl;
+    try { bigRig = makeRig(tpl, sil ? MAT_SIL : MAT_SHADED); }
+    catch (e) { charErr.set(look, '骨架對不上：' + e.message); bigRig = makeRig(mannequinTpl, sil ? MAT_SIL : MAT_SHADED); }
+    bigEnv.scene.add(bigRig.root);
+    $('stage').className = 'stage ' + (sil ? 'sil' : 'mann');
+    bigRigKey = key;
+  }
+  const cv = $('big'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (w < 2 || h < 2) return;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) { bigGL.setPixelRatio(dpr); bigGL.setSize(w, h, false); }
+  const span = s.duration - s.tStart;
+  if (!$('pause').checked) vt = s.tStart + ((vt - s.tStart + dt * +$('speed').value) % span + span) % span;
+  $('scrub').value = (vt - s.tStart) / span;
+  const hips = poseRig(bigRig, s, vt, $('inplace').checked);
+  bigEnv.grid.visible = !sil; bigEnv.ground.visible = sil;
+  placeHelpers(bigEnv, bigRig.H, hips);
+  aimCamera(bigCam, s, hips, bigRig.H, view, w/h);
+  bigGL.render(bigEnv.scene, bigCam);
+  const err = charErr.get(look);
+  $('hud').textContent = `${c.name}　${(vt - s.tStart).toFixed(2)} / ${span.toFixed(2)} s　· ${charLabel(look)}` + (err ? `（${err}，先用人偶）` : '');
+}
+
+// ---------- UI ----------
+$('q').oninput = applyFilter;
+$('close').onclick = closeViewer;
+$('speed').oninput = () => $('speedv').textContent = (+$('speed').value).toFixed(2) + '×';
+$('scrub').oninput = () => { if (cur) { const s = cur.src; vt = s.tStart + +$('scrub').value * (s.duration - s.tStart); $('pause').checked = true; } };
+btnRow($('views'), VIEWS, () => view, k => { view = k; });
+const drawLooks = () => btnRow($('looks'), CHARS, () => look, k => setLook(k));
+drawLooks();
+window.addEventListener('keydown', e => {
+  if (!cur) return;
+  if (e.key === 'Escape') closeViewer();
+  if (e.code === 'Space') { $('pause').checked = !$('pause').checked; e.preventDefault(); }
+  if (e.key === 'ArrowRight') step(1);
+  if (e.key === 'ArrowLeft') step(-1);
+});
+requestAnimationFrame(frame);
+(async () => {
+  loader = await tolerantFBXLoader();
+  try {
+    const man = await loadFBX(MANNEQUIN);
+    kqRest = bindRest(man, canonMap(man).map);
+    mannequinTpl = man;
+  } catch (e) {
+    $('count').textContent = '找不到 raw_assets/' + MANNEQUIN + '（縮圖用的人偶），請看 prototype/mocap_demo/README.md';
+    return;
+  }
+  // every model in characters/ becomes a choice in the viewer
+  try {
+    const chars = (await crawl('characters/')).filter(p => p !== MANNEQUIN).sort((a, b) => a.localeCompare(b));
+    CHARS = [[MANNEQUIN, 'KinemIQ 人偶'], ...chars.map(p => [p, charLabel(p)])];
+    drawLooks();
+  } catch (e) { console.warn(e); }
+  const paths = await crawl(MOTIONS);
+  paths.sort((a, b) => a.localeCompare(b));
+  buildCards(paths);
+  const folders = ['all', ...new Set(cards.map(c => c.folder))];
+  chipRow($('folders'), folders.map(f => [f, f === 'all' ? `全部 <small>${cards.length}</small>` : `${f} <small>${cards.filter(c=>c.folder===f).length}</small>`]), () => fFolder, k => { fFolder = k; });
+  chipRow($('cats'), [['all','全部類型'], ...CATS.map(([c]) => [c, c])], () => fCat, k => { fCat = k; });
+  applyFilter();
+})();
+window.__mb = { cards, get cur(){ return cur; }, poseRig, makeRig, canonMap, setLook, charTpls, charErr, get CHARS(){ return CHARS; }, get mannequin(){ return mannequinTpl; }, MAT_SHADED };
+</script>
+</body>
+</html>

@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mocap Silhouette Demo</title>
+<style>
+  :root { --bg:#0e0d12; --panel:#17161d; --line:#2a2833; --text:#e8e4dc; --muted:#9a948a; --acc:#e0894a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Microsoft JhengHei", system-ui, sans-serif; }
+  .wrap { display:flex; gap:14px; padding:14px; height:100vh; }
+  .side { width:250px; flex:none; display:flex; flex-direction:column; gap:10px; overflow:auto; }
+  .stage { flex:1; position:relative; min-width:0; }
+  canvas { width:100%; height:100%; display:block; border-radius:10px; }
+  h1 { font-size:16px; margin:0; }
+  .sub { color:var(--muted); font-size:12px; }
+  .group { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; }
+  .group b { font-size:12px; color:var(--muted); font-weight:600; }
+  button.clip { text-align:left; background:transparent; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:6px 8px; cursor:pointer; font:inherit; }
+  button.clip:hover { border-color:#4a4656; }
+  button.clip.on { border-color:var(--acc); background:#2a1d14; }
+  button.clip small { color:var(--muted); }
+  label.row { display:flex; align-items:center; gap:8px; font-size:13px; }
+  input[type=range] { width:100%; }
+  .hud { position:absolute; left:14px; top:12px; font-size:12px; color:#f3e9dc; text-shadow:0 1px 2px #000; pointer-events:none; }
+  .load { position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:#fff; font-size:15px; background:#0007; border-radius:10px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="side">
+    <div>
+      <h1>Mocap → 2D 剪影</h1>
+      <div class="sub">Rokoko 真人動捕 × Mixamo 角色，即時 3D 側視剪影。素材放在 raw_assets/（不進 git）</div>
+    </div>
+    <div class="group" id="clips"><b>動作（數字鍵切換）</b></div>
+    <div class="group">
+      <b>播放</b>
+      <label class="row">速度 <input id="speed" type="range" min="0.1" max="2" step="0.05" value="1"><span id="speedv">1.00×</span></label>
+      <label class="row">時間 <input id="scrub" type="range" min="0" max="1" step="0.001" value="0"></label>
+      <label class="row"><input id="pause" type="checkbox"> 暫停（空白鍵）</label>
+    </div>
+    <div class="group">
+      <b>外觀</b>
+      <label class="row"><input type="radio" name="look" value="char" checked> 3D 角色剪影（Mixamo Ch15）</label>
+      <label class="row"><input type="radio" name="look" value="caps"> 程式畫的膠囊人</label>
+    </div>
+    <div class="group">
+      <b>顯示</b>
+      <label class="row"><input id="mirror" type="checkbox"> 從另一側看</label>
+      <label class="row"><input id="inplace" type="checkbox"> 原地播放（去掉位移）</label>
+      <label class="row"><input id="pure" type="checkbox"> 純黑剪影（遠側肢體不淡化）</label>
+      <label class="row"><input id="bones" type="checkbox"> 顯示原始骨架線</label>
+    </div>
+  </div>
+  <div class="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hud"></div>
+    <div class="load" id="load">載入中…</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+// Licensed source files are NOT in the repo. Each developer downloads them into
+// raw_assets/ (git-ignored) keeping the original names; see README.md next to this file.
+const RAW = '../../raw_assets/';
+const ROKOKO = 'motions/rokoko/';
+const LEGACY = 'motions/rokoko/';
+const CHAR_FILE = 'characters/Ch15_nonPBR.fbx';   // Mixamo character, FBX Binary, T-pose
+
+const CLIPS = [
+  { label:'拳擊連打', note:'Boxing', files:[ROKOKO+'Boxing_mixamo.fbx'] },
+  { label:'空拳練習', note:'ShadowBoxing', files:[ROKOKO+'ShadowBoxing_mixamo.fbx'] },
+  { label:'前踢', note:'BigFrontKick', files:[ROKOKO+'BigFrontKick_mixamo.fbx'] },
+  { label:'迴旋踢', note:'RoundHouseKick', files:[ROKOKO+'RoundHouseKick_mixamo.fbx'] },
+  { label:'格鬥待機', note:'FightingIdle', files:[ROKOKO+'FightingIdle_mixamo.fbx'] },
+  { label:'武術套路', note:'MartialArtsKata', files:[LEGACY+'MartialArtsKata_HUMANIK_769.fbx'] },
+  { label:'踏步出拳', note:'StepForwardandPunch', files:[LEGACY+'StepForwardandPunch_HUMANIK_TF1.fbx'] },
+  { label:'劍術', note:'SwordFight', files:[ROKOKO+'SwordFight_mixamo.fbx'], weapon:'sword' },
+  { label:'輕劍連斬', note:'LightSwordSlashes', files:[LEGACY+'Combat_LightSwordSlashes_HUMANIK_769.fbx'], weapon:'sword' },
+  { label:'重劍劈砍', note:'HeavySwordSlashes', files:[LEGACY+'Combat_HeavySwordSlashes_HUMANIK_769.fbx'], weapon:'great' },
+  { label:'匕首', note:'KnifeFight', files:[ROKOKO+'KnifeFight_mixamo.fbx'], weapon:'knife' },
+  { label:'雙人對打', note:'FightScene A + B', files:[LEGACY+'FightScene_PersonA_HUMANIK_WHS.fbx', LEGACY+'FightScene_PersonB_HUMANIK_WHS.fbx'] },
+  { label:'KO 一擊（雙人）', note:'KnockOut Winner + Loser', files:[ROKOKO+'KnockOut_Winner_mixamo.fbx', ROKOKO+'KnockOut_Loser_mixamo.fbx'] },
+  { label:'KO 重拳（雙人）', note:'KnockoutPunch + GettingKnockedOut', files:[LEGACY+'Boxing_KnockoutPunch_HUMANIK_WHS_segment.fbx', LEGACY+'Boxing_GettingKnockedOut_HUMANIK_WHS.fbx'] },
+];
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const loader = new FBXLoader();
+const cache = new Map();
+const UP = new THREE.Vector3(0,1,0);
+const NAMES = ['Hips','Spine','Spine1','Spine2','Neck','Head','HeadTop_End',
+  'LeftShoulder','LeftArm','LeftForeArm','LeftHand','LeftHandIndex1','LeftHandMiddle1','LeftHandPinky1',
+  'RightShoulder','RightArm','RightForeArm','RightHand','RightHandIndex1','RightHandMiddle1','RightHandPinky1',
+  'LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','LeftToe_End',
+  'RightUpLeg','RightLeg','RightFoot','RightToeBase','RightToe_End'];
+
+function baseName(n){ return n.replace(/^.*mixamorig/,'').replace(/^.*Character\d*_/,''); }
+
+class Actor {
+  constructor(group){
+    this.group = group;
+    const anims = group.animations.slice().sort((a,b)=>b.duration-a.duration);
+    this.clip = anims[0];
+    this.duration = this.clip.duration;
+    this.mixer = new THREE.AnimationMixer(group);
+    this.mixer.clipAction(this.clip).play();
+    this.bones = {};
+    this.all = {};      // every bone by base name, for retargeting onto a 3D character
+    this.restQ = new Map();
+    group.updateMatrixWorld(true);
+    group.traverse(o => {
+      if (!o.isBone && o.type !== 'Object3D') return;
+      const b = baseName(o.name);
+      if (NAMES.includes(b) && !(b in this.bones)) this.bones[b] = o;
+      if (o.isBone && !(b in this.all)) { this.all[b] = o; this.restQ.set(o, o.getWorldQuaternion(new THREE.Quaternion())); }
+    });
+    this.p = {}; for (const n of NAMES) this.p[n] = new THREE.Vector3();
+  }
+  sample(t){
+    this.mixer.setTime(t);
+    this.group.updateMatrixWorld(true);
+    for (const n of NAMES) { const b = this.bones[n]; if (b) b.getWorldPosition(this.p[n]); }
+    return this.p;
+  }
+  has(n){ return !!this.bones[n]; }
+}
+
+async function loadActor(file){
+  if (!cache.has(file)) cache.set(file, new Promise((res, rej) => loader.load(encodeURI(RAW + file), g => res(g), undefined,
+    () => rej(new Error('找不到 raw_assets/' + file + '，請依 prototype/mocap_demo/README.md 下載素材')))));
+  const g = await cache.get(file);
+  return new Actor(g);
+}
+
+// ---------- scene set-up per clip ----------
+let scene = null;   // { actors, frame:{origin,fwd,toward}, ground, H, duration, weapon }
+let t = 0;
+
+function horiz(v){ return new THREE.Vector3(v.x, 0, v.z); }
+
+async function selectClip(i){
+  document.querySelectorAll('button.clip').forEach((b,k)=>b.classList.toggle('on', k===i));
+  $('load').style.display = 'flex';
+  try {
+    const def = CLIPS[i];
+    const actors = await Promise.all(def.files.map(loadActor));
+    const duration = Math.max(...actors.map(a=>a.duration));
+    // body height from leg bone lengths (pose independent)
+    const Hs = actors.map(a => {
+      const p = a.sample(0);
+      const leg = p.LeftUpLeg.distanceTo(p.LeftLeg) + p.LeftLeg.distanceTo(p.LeftFoot);
+      return leg / 0.49;
+    });
+    const H = Hs.reduce((s,x)=>s+x,0) / Hs.length;
+    // ground = low percentile of foot/toe heights across the clip
+    const ys = [];
+    for (let k=0; k<=80; k++) {
+      for (const a of actors) {
+        const p = a.sample(duration * k/80);
+        for (const n of ['LeftToeBase','RightToeBase','LeftFoot','RightFoot']) if (a.has(n)) ys.push(p[n].y);
+      }
+    }
+    ys.sort((x,y)=>x-y);
+    const ground = ys[Math.floor(ys.length*0.03)] - 0.015*H;
+    // many takes open with a T-pose calibration frame: skip until the arms come down
+    let tStart = 0;
+    for (const a of actors) {
+      for (let tt=0; tt<Math.min(4, a.duration*0.5); tt+=1/30) {
+        const p = a.sample(tt);
+        if (p.LeftHand.distanceTo(p.RightHand) < 0.75*H) { tStart = Math.max(tStart, tt + 0.1); break; }
+      }
+    }
+    // projection frame
+    let origin, fwd, placements = actors.map(()=>null);
+    if (actors.length === 2) {
+      // average A→B direction over the clip; if they share a capture volume this is the fight line
+      const d = new THREE.Vector3(), mid = new THREE.Vector3(); let dist = 0;
+      for (let k=0; k<=40; k++) {
+        const tt = tStart + (duration-tStart)*k/40;
+        const a0 = actors[0].sample(Math.min(tt, actors[0].duration)).Hips.clone();
+        const b0 = actors[1].sample(Math.min(tt, actors[1].duration)).Hips.clone();
+        const v = horiz(b0.clone().sub(a0)); dist += v.length()/41;
+        d.add(v.clone().normalize()); mid.add(a0.add(b0).multiplyScalar(0.5/41));
+      }
+      if (dist > 0.25*H && dist < 6*H && d.length() > 20) { fwd = d.normalize(); origin = mid; }
+      else placements = actors.map((a,k) => ({ ...facingFrame(a, tStart), offset:(k===0?-0.55:0.55)*H, flip:k===1 }));
+    }
+    if (!fwd) { const f = facingFrame(actors[0], tStart); origin = f.origin; fwd = strikeAxis(actors[0], tStart, duration, H, f.fwd); }
+    scene = { def, actors, origin, fwd, placements, ground, H, duration, tStart, weapon:def.weapon };
+    t = tStart; camX = null;
+    syncRigs();
+  } catch (e) {
+    console.error(e); $('hud').textContent = '載入失敗：' + e.message;
+  }
+  $('load').style.display = 'none';
+}
+
+// Direction in which the clip's strikes land: the furthest horizontal reach of any
+// hand or foot from the hips, averaged over strong reaches. A 2D fighter attacks
+// along screen-x, so this becomes the side-view axis.
+function strikeAxis(a, tStart, duration, H, facing){
+  const acc = new THREE.Vector3(); let n = 0, best = 0;
+  const reaches = [];
+  for (let k=0; k<=240; k++) {
+    const p = a.sample(tStart + (duration-tStart)*k/240);
+    for (const e of ['LeftHand','RightHand','LeftFoot','RightFoot']) {
+      const d = horiz(p[e].clone().sub(p.Hips));
+      reaches.push(d); best = Math.max(best, d.length());
+    }
+  }
+  if (best < 0.33*H) return facing;
+  // weight sharply toward the biggest strikes so the signature move lies in the picture plane
+  const ref = reaches.reduce((m,d)=>d.length()>m.length()?d:m).clone().normalize();
+  for (const d of reaches) {
+    const w = Math.pow(d.length()/best, 10); if (w < 1e-3) continue;
+    const u = d.clone().normalize(); if (u.dot(ref) < 0) u.negate();      // fold front/back strikes together
+    acc.addScaledVector(u, w); n++;
+  }
+  if (n && acc.dot(facing) < 0) acc.negate();
+  return n ? acc.normalize() : facing;
+}
+
+function facingFrame(a, tStart=0){
+  const p = a.sample(tStart);
+  const r = horiz(p.RightUpLeg.clone().sub(p.LeftUpLeg));
+  const fwd = new THREE.Vector3().crossVectors(UP, r).normalize();
+  return { origin: p.Hips.clone(), fwd };
+}
+
+// ---------- drawing ----------
+let W=0, Hc=0, DPR=1, camX=null;
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio||1);
+  W = cv.clientWidth; Hc = cv.clientHeight;
+  cv.width = W*DPR; cv.height = Hc*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize', resize);
+
+// layered dusk backdrop (original art, drawn procedurally)
+function hills(seed, baseY, amp, color){
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, Hc);
+  for (let x=0; x<=W; x+=8) {
+    const u = (x + (camX||0)*seed*0.3)/W;
+    const y = baseY - amp*(0.55*Math.sin(u*6.1+seed*3) + 0.3*Math.sin(u*13.7+seed) + 0.15*Math.sin(u*29+seed*7));
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, Hc); ctx.closePath(); ctx.fill();
+}
+function backdrop(groundY){
+  const g = ctx.createLinearGradient(0,0,0,groundY);
+  g.addColorStop(0,'#2b2236'); g.addColorStop(0.55,'#a65a3c'); g.addColorStop(1,'#f0b06a');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,Hc);
+  const sun = ctx.createRadialGradient(W*0.62, groundY-Hc*0.16, 4, W*0.62, groundY-Hc*0.16, Hc*0.35);
+  sun.addColorStop(0,'#fff1c9'); sun.addColorStop(0.12,'#ffd49166'); sun.addColorStop(1,'#ffd49100');
+  ctx.fillStyle = sun; ctx.fillRect(0,0,W,Hc);
+  hills(1.0, groundY-Hc*0.17, Hc*0.06, '#8f4f3e');
+  hills(2.0, groundY-Hc*0.09, Hc*0.05, '#5d3433');
+  hills(3.0, groundY-Hc*0.03, Hc*0.035, '#3a2228');
+  ctx.fillStyle = '#140f14'; ctx.fillRect(0, groundY, W, Hc-groundY);
+  ctx.fillStyle = '#e8a46222'; ctx.fillRect(0, groundY, W, 2);
+}
+
+function limb(a, b, ra, rb, bulge=0){
+  const dx=b.x-a.x, dy=b.y-a.y, L=Math.hypot(dx,dy);
+  if (L < 0.01) { disc(a, Math.max(ra,rb)); return; }
+  const nx=-dy/L, ny=dx/L, N=8, L1=[], L2=[];
+  for (let i=0;i<=N;i++){
+    const u=i/N, r = ra+(rb-ra)*u + bulge*Math.sin(Math.PI*Math.min(1,u*1.25));
+    const x=a.x+dx*u, y=a.y+dy*u;
+    L1.push([x+nx*r, y+ny*r]); L2.push([x-nx*r, y-ny*r]);
+  }
+  ctx.beginPath(); ctx.moveTo(...L1[0]);
+  for (const q of L1) ctx.lineTo(...q);
+  for (let i=L2.length-1;i>=0;i--) ctx.lineTo(...L2[i]);
+  ctx.closePath(); ctx.fill();
+  disc(a, ra); disc(b, rb);
+}
+function disc(p, r){ ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5,r), 0, Math.PI*2); ctx.fill(); }
+function poly(pts){ ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (const q of pts.slice(1)) ctx.lineTo(q.x,q.y); ctx.closePath(); ctx.fill(); }
+
+// project a world point to screen
+function makeProj(fr, s, groundY, ground, offX){
+  return v => {
+    const d = v.clone().sub(fr.origin);
+    return { x: offX + d.dot(fr.fwd)*s, y: groundY - (v.y-ground)*s, z: d.dot(fr.toward) };
+  };
+}
+
+function drawActor(a, P, S, colors, weapon){
+  const p = a.p, has = n => a.has(n);
+  const q = {}; for (const n of NAMES) if (has(n)) q[n] = P(p[n]);
+  const ext = (from, to, k) => ({ x: q[to].x + (q[to].x-q[from].x)*k, y: q[to].y + (q[to].y-q[from].y)*k, z:q[to].z });
+  const head = has('HeadTop_End')
+    ? { x:(q.Head.x+q.HeadTop_End.x)/2, y:(q.Head.y+q.HeadTop_End.y)/2 }
+    : ext('Neck','Head', 0.7);
+  const parts = [];
+  const side = (L) => {
+    const S2 = L==='Left' ? 'Left' : 'Right';
+    const z = (q[S2+'UpLeg'].z + q[S2+'Foot'].z + q[S2+'Arm'].z + q[S2+'Hand'].z)/4;
+    const toe = has(S2+'Toe_End') ? q[S2+'Toe_End'] : ext(S2+'Foot', S2+'ToeBase', 0.6);
+    const fist = has(S2+'HandMiddle1') ? q[S2+'HandMiddle1'] : ext(S2+'ForeArm', S2+'Hand', 0.3);
+    parts.push({ z: (q[S2+'UpLeg'].z+q[S2+'Foot'].z)/2, draw: () => {
+      limb(q[S2+'UpLeg'], q[S2+'Leg'], .050*S, .034*S, .010*S);
+      limb(q[S2+'Leg'], q[S2+'Foot'], .033*S, .021*S, .008*S);
+      limb(q[S2+'Foot'], q[S2+'ToeBase'], .022*S, .016*S);
+      limb(q[S2+'ToeBase'], toe, .016*S, .010*S);
+    }});
+    parts.push({ z: (q[S2+'Arm'].z+q[S2+'Hand'].z)/2, arm:S2, draw: () => {
+      limb(q[S2+'Shoulder'] || q[S2+'Arm'], q[S2+'Arm'], .034*S, .031*S);
+      limb(q[S2+'Arm'], q[S2+'ForeArm'], .030*S, .023*S, .006*S);
+      limb(q[S2+'ForeArm'], q[S2+'Hand'], .024*S, .017*S, .004*S);
+      limb(q[S2+'Hand'], fist, .021*S, .023*S);
+      if (weapon && S2==='Right') drawWeapon(a, P, S, weapon);
+    }});
+  };
+  side('Left'); side('Right');
+  const torsoZ = q.Spine1 ? q.Spine1.z : q.Hips.z;
+  parts.push({ z: torsoZ, torso:true, draw: () => {
+    // body width appears when the torso turns toward the camera
+    poly([q.LeftArm, q.RightArm, q.RightUpLeg, q.LeftUpLeg]);
+    limb(q.LeftArm, q.RightArm, .036*S, .036*S);
+    limb(q.LeftUpLeg, q.RightUpLeg, .048*S, .048*S);
+    const sp = ['Hips','Spine','Spine1','Spine2','Neck'].filter(has);
+    const R = { Hips:.056, Spine:.050, Spine1:.054, Spine2:.060, Neck:.027 };
+    for (let i=0;i<sp.length-1;i++) limb(q[sp[i]], q[sp[i+1]], R[sp[i]]*S, R[sp[i+1]]*S);
+    limb(q.Neck, q.Head, .027*S, .030*S);
+    // head: slightly elongated toward the face
+    ctx.save(); ctx.translate(head.x, head.y);
+    const ang = Math.atan2(head.y-q.Neck.y, head.x-q.Neck.x);
+    ctx.rotate(ang); ctx.beginPath(); ctx.ellipse(0,0,.066*S,.057*S,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+  }});
+  parts.sort((A,B)=>A.z-B.z);
+  const zs = parts.map(x=>x.z), zmid = (Math.min(...zs)+Math.max(...zs))/2;
+  for (const part of parts) {
+    ctx.fillStyle = (part.torso || part.z >= zmid) ? colors.near : colors.far;
+    part.draw();
+  }
+}
+
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+function drawWeapon(a, P, S, kind){
+  const p = a.p;
+  const hand = p.RightHand;
+  let dir;
+  if (a.has('RightHandIndex1') && a.has('RightHandPinky1')) {
+    dir = tmpA.copy(p.RightHandIndex1).sub(p.RightHandPinky1).normalize();
+  } else {
+    dir = tmpA.copy(p.RightHand).sub(p.RightForeArm).normalize();
+  }
+  const grip = tmpB.copy(a.has('RightHandMiddle1') ? p.RightHandMiddle1 : hand);
+  const len = { sword:0.52, great:0.75, knife:0.16 }[kind] * scene.H;
+  const base = grip.clone().addScaledVector(dir, -0.06*scene.H);
+  const tip = grip.clone().addScaledVector(dir, len);
+  const guard = grip.clone().addScaledVector(dir, 0.03*scene.H);
+  const B = P(base), T = P(tip), G = P(guard);
+  const w = kind==='great' ? .016 : kind==='knife' ? .010 : .011;
+  limb(B, G, .008*S, .008*S);
+  limb(G, T, w*S, .002*S);
+  const dx=T.x-G.x, dy=T.y-G.y, L=Math.hypot(dx,dy)||1, nx=-dy/L, ny=dx/L, gw=(kind==='knife'?.018:.04)*S;
+  limb({x:G.x+nx*gw,y:G.y+ny*gw},{x:G.x-nx*gw,y:G.y-ny*gw}, .007*S, .007*S);
+}
+
+function drawBones(a, P){
+  const p = a.p, q = {}; for (const n of NAMES) if (a.has(n)) q[n] = P(p[n]);
+  const chains = [['Hips','Spine','Spine1','Spine2','Neck','Head','HeadTop_End'],
+    ['Spine2','LeftShoulder','LeftArm','LeftForeArm','LeftHand'],['Spine2','RightShoulder','RightArm','RightForeArm','RightHand'],
+    ['Hips','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase'],['Hips','RightUpLeg','RightLeg','RightFoot','RightToeBase']];
+  ctx.strokeStyle = '#4fd1ff'; ctx.lineWidth = 1.5; ctx.fillStyle = '#4fd1ff';
+  for (const c of chains) { const pts = c.filter(n=>q[n]).map(n=>q[n]); ctx.beginPath(); pts.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y)); ctx.stroke(); pts.forEach(v=>{ctx.beginPath();ctx.arc(v.x,v.y,2.2,0,7);ctx.fill();}); }
+}
+
+// ---------- 3D character silhouette ----------
+// The Mixamo character is skinned onto the mocap pose each frame and rendered with an
+// orthographic side camera into an offscreen WebGL canvas, then composited onto the 2D stage.
+const gl = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+gl.setClearColor(0x000000, 0);
+const glScene = new THREE.Scene();
+const cam = new THREE.OrthographicCamera(-1,1,1,-1,1,40000);
+let charTpl = null, charLoading = null, rigs = [];
+
+function silhouetteMaterial(base, rim){
+  const m = new THREE.MeshStandardMaterial({ color:0x000000, roughness:1, metalness:0 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uBase = { value:new THREE.Color(base) };
+    sh.uniforms.uRim = { value:new THREE.Color(rim) };
+    sh.fragmentShader = 'uniform vec3 uBase; uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `
+      // ortho camera looks down -z in view space: edge = normal nearly perpendicular to it
+      float edge = pow(1.0 - abs(normal.z), 3.0);
+      float sun = smoothstep(-0.05, 0.75, dot(normalize(normal.xy + 1e-5), normalize(vec2(0.6, 0.5))));
+      gl_FragColor = vec4(mix(uBase, uRim, clamp(edge*sun, 0.0, 1.0)), 1.0);
+      #include <dithering_fragment>`);
+  };
+  return m;
+}
+const MATS = [silhouetteMaterial(0x060508, 0xffb873), silhouetteMaterial(0x150709, 0xff9a6a)];
+
+function loadChar(){
+  if (!charLoading) charLoading = new Promise((res, rej) => loader.load(encodeURI(RAW + CHAR_FILE), g => { charTpl = g; res(g); }, undefined, rej));
+  return charLoading;
+}
+
+function makeRig(actor, k){
+  const root = SkeletonUtils.clone(charTpl);
+  root.traverse(o => { if (o.isMesh) { o.material = MATS[k]; o.frustumCulled = false; } });
+  root.updateMatrixWorld(true);
+  const bones = {};
+  root.traverse(o => { if (o.isBone) { const b = baseName(o.name); if (!(b in bones)) bones[b] = o; } });
+  // scale the character so its legs match the mocap performer's
+  const wp = n => bones[n].getWorldPosition(new THREE.Vector3());
+  const charLeg = wp('LeftUpLeg').distanceTo(wp('LeftLeg')) + wp('LeftLeg').distanceTo(wp('LeftFoot'));
+  const r = actor.sample(0);
+  const srcLeg = r.LeftUpLeg.distanceTo(r.LeftLeg) + r.LeftLeg.distanceTo(r.LeftFoot);
+  root.scale.multiplyScalar(srcLeg / charLeg);
+  root.updateMatrixWorld(true);
+  const restQ = new Map(), order = [];
+  root.traverse(o => { if (o.isBone) { restQ.set(o, o.getWorldQuaternion(new THREE.Quaternion())); order.push(o); } });
+  glScene.add(root);
+  return { root, bones, restQ, order, actor };
+}
+
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+// World-space retarget: each target bone gets the source bone's rotation away from its own
+// rest (T-)pose. Works across rigs whose local bone axes differ (Mixamo vs HumanIK).
+function poseRig(rig){
+  const a = rig.actor;
+  for (const b of rig.order) {
+    const src = a.all[baseName(b.name)];
+    if (src) {
+      src.getWorldQuaternion(_q);
+      _q.multiply(_q2.copy(a.restQ.get(src)).invert());        // source delta from rest
+      _q.multiply(rig.restQ.get(b));                           // applied to target rest
+      b.parent.matrixWorld.decompose(_v, _pq, _s);
+      b.quaternion.copy(_pq.invert().multiply(_q));
+      if (baseName(b.name) === 'Hips') {
+        b.position.copy(b.parent.worldToLocal(a.p.Hips.clone()));
+      }
+    }
+    b.updateMatrix(); b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix);
+  }
+  rig.root.updateMatrixWorld(true);
+}
+
+function syncRigs(){
+  for (const r of rigs) glScene.remove(r.root);
+  rigs = scene && charTpl ? scene.actors.map((a,k) => makeRig(a, k)) : [];
+}
+
+function render3D(fr, s, groundY, ground, offX){
+  const w = W, h = Hc;
+  if (w < 2 || h < 2) return;
+  if (gl.domElement.width !== Math.round(w*DPR) || gl.domElement.height !== Math.round(h*DPR)) { gl.setPixelRatio(DPR); gl.setSize(w, h, false); }
+  // camera sits on the side, looking back along -toward; screen-right = fwd
+  const o = fr.origin;
+  cam.position.set(o.x, 0, o.z).addScaledVector(fr.toward, 20000);
+  cam.up.set(0,1,0); cam.lookAt(o.x, 0, o.z);
+  cam.left = -offX/s; cam.right = (w-offX)/s;
+  cam.top = ground + groundY/s; cam.bottom = ground + (groundY-h)/s;
+  cam.updateProjectionMatrix();
+  gl.render(glScene, cam);
+  ctx.drawImage(gl.domElement, 0, 0, w, h);
+}
+
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);           // schedule first so one bad frame can't stop the loop
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  if (W !== cv.clientWidth || Hc !== cv.clientHeight) resize();
+  const groundY = Hc*0.82;
+  ctx.clearRect(0,0,W,Hc);
+  backdrop(groundY);
+  if (scene) {
+    const speed = +$('speed').value;
+    const span = scene.duration - scene.tStart;
+    if (!$('pause').checked) t = scene.tStart + ((t - scene.tStart + dt*speed) % span + span) % span;
+    $('scrub').value = (t - scene.tStart)/span;
+    const s = Hc*0.5 / scene.H;
+    const S = scene.H * s;   // body height in px, used for part radii
+    const mirror = $('mirror').checked ? -1 : 1;
+    const inplace = $('inplace').checked;
+    scene.actors.forEach(a => a.sample(Math.min(t, a.duration - 1e-3)));
+    // build frames
+    const frames = scene.actors.map((a, k) => {
+      const pl = scene.placements[k];
+      const fwd = (pl ? pl.fwd.clone().multiplyScalar(pl.flip?-1:1) : scene.fwd.clone()).multiplyScalar(mirror);
+      const origin = (pl ? pl.origin : scene.origin).clone();
+      if (inplace) { origin.x = a.p.Hips.x; origin.z = a.p.Hips.z; }
+      const toward = new THREE.Vector3().crossVectors(fwd, UP);
+      return { fwd, origin, toward, off: pl ? pl.offset*s*mirror : 0 };
+    });
+    // camera follows the average hip position
+    const hipsX = scene.actors.map((a,k)=> frames[k].off + a.p.Hips.clone().sub(frames[k].origin).dot(frames[k].fwd)*s);
+    const target = hipsX.reduce((x,y)=>x+y,0)/hipsX.length;
+    camX = camX===null ? target : camX + (target-camX)*Math.min(1, dt*3);
+    const cx = W/2 - camX;
+    // ground shadows
+    scene.actors.forEach((a,k) => {
+      const P = makeProj(frames[k], s, groundY, scene.ground, cx + frames[k].off);
+      const h = P(a.p.Hips), air = Math.max(0, (groundY - h.y)/S - 0.45);
+      ctx.fillStyle = `rgba(0,0,0,${0.45*Math.max(0.2,1-air*2)})`;
+      ctx.beginPath(); ctx.ellipse(h.x, groundY+2, S*0.2, S*0.022, 0, 0, 7); ctx.fill();
+    });
+    const pure = $('pure').checked;
+    if (look === 'char' && rigs.length && !scene.placements[0]) {
+      rigs.forEach(poseRig);
+      const offX = cx + frames[0].off;
+      render3D(frames[0], s, groundY, scene.ground, offX);
+      scene.actors.forEach((a,k) => {
+        const P = makeProj(frames[k], s, groundY, scene.ground, offX);
+        if (scene.weapon) { ctx.fillStyle = '#060508'; drawWeapon(a, P, S, scene.weapon); }
+        if ($('bones').checked) drawBones(a, P);
+      });
+    } else scene.actors.forEach((a,k) => {
+      const offX = cx + frames[k].off;
+      // rim light: same silhouette shifted toward the sun, drawn underneath
+      const Prim = makeProj(frames[k], s, groundY, scene.ground, offX + 1.6);
+      ctx.save(); ctx.translate(0,-1.2);
+      drawActor(a, Prim, S, { near:'#ffbe7ab0', far:'#ffbe7a60' }, scene.weapon);
+      ctx.restore();
+      const P = makeProj(frames[k], s, groundY, scene.ground, offX);
+      const col = k === 0 ? { near:'#07060a', far:'#25212b' } : { near:'#16080b', far:'#2e181d' };
+      drawActor(a, P, S, { near:col.near, far: pure ? col.near : col.far }, scene.weapon);
+      if ($('bones').checked) drawBones(a, P);
+    });
+    $('hud').textContent = `${scene.def.note}　${t.toFixed(2)} / ${scene.duration.toFixed(2)} s　· 真人動捕，未手調`;
+  }
+}
+
+// ---------- UI ----------
+CLIPS.forEach((c,i) => {
+  const b = document.createElement('button'); b.className = 'clip';
+  b.innerHTML = `${i<9?(i+1)+'. ':''}${c.label} <small>${c.note}</small>`;
+  b.onclick = () => selectClip(i); $('clips').appendChild(b);
+});
+$('speed').oninput = () => $('speedv').textContent = (+$('speed').value).toFixed(2)+'×';
+$('scrub').oninput = () => { if (scene) { t = scene.tStart + +$('scrub').value * (scene.duration - scene.tStart); $('pause').checked = true; } };
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { $('pause').checked = !$('pause').checked; e.preventDefault(); }
+  const n = parseInt(e.key); if (n>=1 && n<=9) selectClip(n-1);
+});
+let look = 'char';
+document.querySelectorAll('input[name=look]').forEach(r => r.onchange = () => { look = r.value; });
+window.__demo = { selectClip, get scene(){ return scene; }, setT(x){ t=x; }, get rigs(){ return rigs; } };
+resize();
+(async () => {
+  $('load').style.display = 'flex'; $('load').textContent = '載入 3D 角色（約 110 MB）…';
+  try { await loadChar(); }
+  catch (e) {
+    console.error(e); look = 'caps';
+    document.querySelector('input[name=look][value=caps]').checked = true;
+    const sub = document.querySelector('.sub');
+    sub.textContent = '找不到 raw_assets/' + CHAR_FILE + '（Mixamo 角色），先用膠囊人顯示。請看 README.md';
+    sub.style.color = '#ff9a6a';
+  }
+  $('load').textContent = '載入中…';
+  await selectClip(0);
+})();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
