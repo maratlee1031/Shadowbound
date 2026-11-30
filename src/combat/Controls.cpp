@@ -44,7 +44,74 @@ Button parseButton(std::string_view text) {
     if (text == "guard") return Button::Guard;
     if (text == "move") return Button::Move;
     if (text == "super") return Button::Super;
-    throw std::invalid_argument("unknown button \"" + std::string(text) + "\" (expected punch, kick, guard, move or super)");
+    if (text == "1") return Button::One;
+    if (text == "2") return Button::Two;
+    if (text == "3") return Button::Three;
+    if (text == "4") return Button::Four;
+    if (text == "block") return Button::Block;
+    if (text == "throw") return Button::Throw;
+    throw std::invalid_argument("unknown button \"" + std::string(text) + "\" (expected 1, 2, 3, 4, block, throw or super)");
+}
+
+bool isAttackButton(Button b) {
+    return b == Button::One || b == Button::Two || b == Button::Three || b == Button::Four || b == Button::Punch ||
+           b == Button::Kick;
+}
+
+namespace {
+Direction fromLetters(std::string_view s) {
+    if (s.empty()) return Direction::Neutral;
+    if (s == "F") return Direction::Forward;
+    if (s == "B") return Direction::Back;
+    if (s == "U") return Direction::Up;
+    if (s == "D") return Direction::Down;
+    if (s == "UF") return Direction::UpForward;
+    if (s == "UB") return Direction::UpBack;
+    if (s == "DF") return Direction::DownForward;
+    if (s == "DB") return Direction::DownBack;
+    throw std::invalid_argument("unknown direction \"" + std::string(s) + "\" (expected F, B, U, D, UF, UB, DF or DB)");
+}
+const char* toLetters(Direction d) {
+    switch (d) {
+        case Direction::Neutral: return "";
+        case Direction::Forward: return "F";
+        case Direction::Back: return "B";
+        case Direction::Up: return "U";
+        case Direction::Down: return "D";
+        case Direction::UpForward: return "UF";
+        case Direction::UpBack: return "UB";
+        case Direction::DownForward: return "DF";
+        case Direction::DownBack: return "DB";
+    }
+    return "?";
+}
+}  // namespace
+
+Input parseInput(std::string_view text) {
+    if (text.empty() || text.back() < '1' || text.back() > '4') {
+        throw std::invalid_argument("input \"" + std::string(text) + "\" must end with a button 1-4");
+    }
+    Input in;
+    in.button = parseButton(text.substr(text.size() - 1));
+    in.direction = fromLetters(text.substr(0, text.size() - 1));
+    return in;
+}
+
+std::string toString(const Input& in) { return std::string(toLetters(in.direction)) + toString(in.button); }
+
+std::vector<Direction> parseMotion(std::string_view text) {
+    std::vector<Direction> out;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t comma = text.find(',', start);
+        const std::string_view part = text.substr(start, comma == std::string_view::npos ? std::string_view::npos : comma - start);
+        const Direction d = fromLetters(part);
+        if (d == Direction::Neutral) throw std::invalid_argument("motion \"" + std::string(text) + "\" has an empty step");
+        out.push_back(d);
+        if (comma == std::string_view::npos) break;
+        start = comma + 1;
+    }
+    return out;
 }
 
 const char* toString(Direction d) {
@@ -61,6 +128,12 @@ const char* toString(Button b) {
         case Button::Guard: return "guard";
         case Button::Move: return "move";
         case Button::Super: return "super";
+        case Button::One: return "1";
+        case Button::Two: return "2";
+        case Button::Three: return "3";
+        case Button::Four: return "4";
+        case Button::Block: return "block";
+        case Button::Throw: return "throw";
     }
     return "?";
 }

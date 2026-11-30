@@ -26,6 +26,9 @@ struct HitData {
     double blockstun = 0.2;   // seconds the defender is stuck in guard when this hit is blocked
     double pushback = 0.05;   // body heights the defender slides back when blocking
     bool hitsDowned = false;  // can hit a defender lying on the floor (a stomp); others pass over it
+    double launch = 0.0;      // a launcher (浮空): the defender flies up at this speed (body heights a
+                              // second) and can be juggled until it lands; its reaction starts in the
+                              // air. 0 = stays on the ground.
     double range = 0.0;       // a shot (a gun): at `time` it lands on a defender standing anywhere in
                               // front, up to this far (body heights); `reach` is then only where the
                               // defender is put to try it. 0 = a blow, which has to touch.

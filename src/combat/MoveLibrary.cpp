@@ -66,6 +66,7 @@ MoveData MoveLibrary::readMove(const JsonValue& v) {
         hit.pushback = h.number("pushback", hit.pushback);
         hit.hitsDowned = h.boolean("hitsDowned", false);
         hit.range = h.number("range", 0.0);
+        hit.launch = h.number("launch", 0.0);
         hits.push_back(std::move(hit));
     }
     Pairing pairing;
@@ -324,6 +325,27 @@ MoveLibrary MoveLibrary::fromJsonText(std::string_view text) {
                     FightingStyle style(v.at("id").asString(), v.string("name", ""), std::move(loco),
                                         readControls(v.at("controls")), std::move(weapons));
                     style.setWakeUp(v.string("wakeUp", ""));
+                    // "specials": [{ "motion": "B,F", "input": "2", "move": "..." }]
+                    if (const JsonValue* sp = v.find("specials")) {
+                        std::vector<SpecialMove> specials;
+                        for (const JsonValue& s : sp->asArray()) {
+                            const Input in = parseInput(s.at("input").asString());
+                            specials.push_back({parseMotion(s.at("motion").asString()), in.button, s.at("move").asString()});
+                        }
+                        style.setSpecials(std::move(specials));
+                    }
+                    // "strings": [{ "name": "...", "steps": [{ "input": "1", "move": "jab", "cut": 0.6 }, ...] }]
+                    if (const JsonValue* st = v.find("strings")) {
+                        std::vector<KomboString> strings;
+                        for (const JsonValue& s : st->asArray()) {
+                            KomboString ks{s.string("name", ""), {}};
+                            for (const JsonValue& step : s.at("steps").asArray()) {
+                                ks.steps.push_back({parseInput(step.at("input").asString()), step.at("move").asString(), step.number("cut", 0.0), step.number("start", -1.0)});
+                            }
+                            strings.push_back(std::move(ks));
+                        }
+                        style.setStrings(std::move(strings));
+                    }
                     return style;
                 }));
             }

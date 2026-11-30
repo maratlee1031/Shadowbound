@@ -96,7 +96,7 @@ void LibraryValidator::checkChains(const MoveLibrary& lib, std::vector<std::stri
     for (const MoveData& m : lib.moves()) {
         for (const ChainLink& c : m.chains()) {
             const std::string where = "move " + q(m.id()) + " chain " + toString(c.button) + " -> " + q(c.into);
-            if (c.button != Button::Punch && c.button != Button::Kick && c.button != Button::Super) {
+            if (!isAttackButton(c.button) && c.button != Button::Super) {
                 out.push_back(where + ": only 拳, 腳 and 大招 go on into another move");
             }
             if (!(c.from < c.to) || c.from < m.clip().from || c.to > m.clip().to) {
@@ -134,6 +134,13 @@ void LibraryValidator::checkMoves(const MoveLibrary& lib, std::vector<std::strin
             if (prev && h.activeStart() < prev->activeEnd()) out.push_back(where + ": hits overlap");
             if (h.damage < 0) out.push_back(where + ": negative damage");
             if (h.knockback < 0.0 || h.pushback < 0.0) out.push_back(where + ": negative knockback or pushback");
+            if (h.launch < 0.0) out.push_back(where + ": negative \"launch\"");
+            if (h.launch > 0.0) {   // a launcher's reaction goes up into the air first
+                const ReactionData* r = lib.reaction(h.onHit);
+                if (r && (r->steps().empty() || r->steps().front().endPose != Pose::Air)) {
+                    out.push_back(where + ": a launcher's reaction must start by going up into the air (first step ends \"air\")");
+                }
+            }
             if (h.range < 0.0) out.push_back(where + ": negative \"range\"");
             if (h.isShot() && h.level == AttackLevel::Throw) out.push_back(where + ": a shot can't be a throw");
             if (h.isShot() && h.range < h.reach) out.push_back(where + ": a shot's \"range\" must reach at least its \"reach\"");
@@ -167,7 +174,6 @@ void LibraryValidator::checkMoves(const MoveLibrary& lib, std::vector<std::strin
             paceEnd = s.to;
         }
         if (m.cost() < 0.0) out.push_back(where + ": negative \"cost\"");
-        if (m.isThrow() && !m.isSuper()) out.push_back(where + ": a throw is a super: it needs a \"cost\"");
         if (m.endPose() != Pose::Stand && !lib.getup(m.endPose())) {
             out.push_back(where + ": ends " + std::string(toString(m.endPose())) + " but \"getups\" has no way up from it");
         }
@@ -247,12 +253,49 @@ void LibraryValidator::checkEnergy(const MoveLibrary& lib, std::vector<std::stri
     }
 }
 
+// Specials and kombo strings: their moves exist and are standing strikes (specials may also be
+// command grabs), a string starts with what its first input does on its own, and each step's
+// cut lies inside that step's clip.
+void LibraryValidator::checkKombat(const MoveLibrary& lib, const FightingStyle& style, const std::string& where,
+                                   std::vector<std::string>& out) const {
+    for (const SpecialMove& s : style.specials()) {
+        const std::string what = where + " special -> " + q(s.moveId);
+        const MoveData* m = lib.move(s.moveId);
+        if (!m) { out.push_back(what + ": no such move"); continue; }
+        if (m->startPose() != Pose::Stand) out.push_back(what + ": a special starts standing");
+        if (s.motion.size() < 2) out.push_back(what + ": a motion has at least two directions (\"B,F\")");
+        if (!isAttackButton(s.button)) out.push_back(what + ": ends with an attack button");
+    }
+    for (const KomboString& ks : style.strings()) {
+        const std::string what = where + " string " + q(ks.name);
+        if (ks.steps.size() < 2) { out.push_back(what + ": a string has at least two steps"); continue; }
+        for (std::size_t i = 0; i < ks.steps.size(); ++i) {
+            const StringStep& st = ks.steps[i];
+            const MoveData* m = lib.move(st.moveId);
+            if (!m) { out.push_back(what + " step " + std::to_string(i + 1) + ": no such move " + q(st.moveId)); continue; }
+            if (m->startPose() != Pose::Stand || m->isThrow()) out.push_back(what + " step " + std::to_string(i + 1) + ": must be a standing strike");
+            if (i + 1 < ks.steps.size() && (st.cut < m->hits().back().time - 1e-9 || st.cut > m->clip().to + 1e-9)) {
+                out.push_back(what + " step " + std::to_string(i + 1) + ": \"cut\" must lie between its last blow and the end of its clip");
+            }
+            if (st.start >= 0.0 && (st.start < m->clip().from - 1e-9 || st.start >= m->hits().front().time)) {
+                out.push_back(what + " step " + std::to_string(i + 1) + ": \"start\" must lie between its clip's start and its first blow");
+            }
+        }
+        const StringStep& first = ks.steps.front();
+        const std::string* own = style.controls().action(first.input.button, first.input.direction);
+        if (!own || *own != first.moveId) out.push_back(what + ": starts with " + q(first.moveId) + " but " + toString(first.input) + " does " + (own ? q(*own) : std::string("nothing")));
+    }
+}
+
 void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::string>& out) const {
-    static constexpr Button kButtons[] = {Button::Punch, Button::Kick, Button::Guard, Button::Move, Button::Super};
+    // the four-button layout (拳 腳 防 動 + super) or the Mortal Kombat-style one (1 2 3 4 擋 摔 + super)
+    static const std::vector<Button> kOld = {Button::Punch, Button::Kick, Button::Guard, Button::Move, Button::Super};
+    static const std::vector<Button> kNew = {Button::One, Button::Two, Button::Three, Button::Four, Button::Block, Button::Throw, Button::Super};
     for (const FightingStyle& style : lib.styles()) {
         const std::string where = "style " + q(style.id());
         checkLocomotion(lib, style.locomotion(), where + " locomotion", out);
-        for (Button b : kButtons) {
+        const bool kombat = style.controls().action(Button::One, Direction::Neutral) != nullptr;
+        for (Button b : kombat ? kNew : kOld) {
             if (!style.controls().action(b, Direction::Neutral)) {
                 out.push_back(where + ": " + toString(b) + " has no \"neutral\" binding to fall back on");
             }
@@ -272,10 +315,20 @@ void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::stri
             switch (input.first) {
                 case Button::Punch:
                 case Button::Kick:
-                    if (!(standing && !move->isSuper())) out.push_back(what + ": punch and kick do standing strikes (not supers)");
+                case Button::One:
+                case Button::Two:
+                case Button::Three:
+                case Button::Four:
+                    if (!(standing && !move->isSuper() && !move->isThrow())) {
+                        out.push_back(what + ": attack buttons do standing strikes (not supers or throws)");
+                    }
                     break;
                 case Button::Guard:
+                case Button::Block:
                     if (!guard) out.push_back(what + ": guard must be a block or a dodge");
+                    break;
+                case Button::Throw:
+                    if (!(standing && move->isThrow())) out.push_back(what + ": throw must be a standing throw");
                     break;
                 case Button::Move:
                     if (!movement) out.push_back(what + ": move must be a movement (a roll, flip or jump)");
@@ -285,6 +338,7 @@ void LibraryValidator::checkStyles(const MoveLibrary& lib, std::vector<std::stri
                     break;
             }
         }
+        checkKombat(lib, style, where, out);
         // the wake-up: a super thrown on the way up (it starts from its own first frame, not from
         // the lying pose like a floor attack), and no throw (nobody to grab from the floor)
         if (style.hasWakeUp()) {

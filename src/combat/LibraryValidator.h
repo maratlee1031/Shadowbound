@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "combat/FightingStyle.h"
+
 namespace sd {
 
 class MoveLibrary;
@@ -38,6 +40,8 @@ private:
     void checkMovements(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkEnergy(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkStyles(const MoveLibrary& lib, std::vector<std::string>& out) const;
+    void checkKombat(const MoveLibrary& lib, const FightingStyle& style, const std::string& where,
+                     std::vector<std::string>& out) const;
     void checkCharacters(const MoveLibrary& lib, std::vector<std::string>& out) const;
     void checkWeapons(const MoveLibrary& lib, std::vector<std::string>& out) const;
 };

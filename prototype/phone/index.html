@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121014">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>剪影對決 手把</title>
+<style>
+  :root { --bg:#121014; --panel:#1d1a21; --line:#3a3540; --ink:#ece6dc; --muted:#9a948a; --acc:#e8a04a; --en:#5ab0e8; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); overflow:hidden;
+    font:14px/1.4 system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    user-select:none; -webkit-user-select:none; touch-action:none; overscroll-behavior:none; }
+  .top { position:absolute; left:0; right:0; top:0; height:54px; display:flex; align-items:center; gap:12px;
+    padding:6px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
+  .dot { width:10px; height:10px; border-radius:50%; background:#c0504a; flex:none; }
+  .dot.on { background:#5ac27a; }
+  .who { font-weight:700; min-width:54px; }
+  .bars { flex:1; display:flex; flex-direction:column; gap:4px; max-width:420px; }
+  .bar { height:9px; background:#3a3540; border-radius:5px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
+  .bar.en { height:6px; } .bar.en i { background:var(--en); } .bar.en.full i { background:#7fd4ff; box-shadow:0 0 6px #7fd4ff; }
+  .hint { color:var(--muted); font-size:12px; flex:1; text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fs { border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:8px; padding:5px 9px; font:inherit; font-size:12px; }
+  .pad { position:absolute; left:0; right:0; top:54px; bottom:0; display:flex; }
+  .stickZone { position:relative; flex:1; }
+  .stickZone .label { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); color:var(--muted); font-size:12px; pointer-events:none; }
+  .base { position:absolute; width:150px; height:150px; margin:-75px 0 0 -75px; border-radius:50%;
+    border:2px solid var(--line); background:radial-gradient(circle, #241f29 0%, #1a171d 70%); pointer-events:none; }
+  .base .dirs { position:absolute; inset:0; }
+  .base .dirs b { position:absolute; left:50%; top:50%; width:0; height:0; }
+  .base .dirs b::after { content:""; position:absolute; width:14px; height:14px; margin:-7px; border-radius:50%; background:#2c2732; transform:translate(var(--x), var(--y)); }
+  .base .dirs b.on::after { background:var(--acc); }
+  .knob { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border-radius:50%; background:#4a4352;
+    border:2px solid #6a6274; pointer-events:none; }
+  .btnZone { position:relative; width:min(54vw, 400px); flex:none; margin-right:max(10px, env(safe-area-inset-right)); }
+  .b { position:absolute; width:76px; height:76px; margin:-38px 0 0 -38px; border-radius:50%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border:2px solid var(--line); background:var(--panel); font-size:24px; font-weight:800; }
+  .b small { font-size:10px; font-weight:500; color:var(--muted); }
+  .b.down { background:var(--acc); color:#1a1410; border-color:var(--acc); }
+  .b.down small { color:#3a2a10; }
+  .b.small { width:70px; height:42px; margin:-21px 0 0 -35px; border-radius:21px; font-size:15px; }
+  .b.block { width:92px; height:92px; margin:-46px 0 0 -46px; font-size:26px; border-color:#6a6274; }
+  .b.sq { color:#e58ad8; } .b.tr { color:#5ac2a8; } .b.x { color:#7aa8f0; } .b.ci { color:#f07a7a; }
+  .b.down.sq, .b.down.tr, .b.down.x, .b.down.ci { color:#1a1410; }
+  .b.super.ready { border-color:#7fd4ff; box-shadow:0 0 10px #7fd4ff66; }
+  .rotate { display:none; position:fixed; inset:0; background:var(--bg); z-index:9; align-items:center; justify-content:center;
+    flex-direction:column; gap:10px; text-align:center; padding:20px; }
+  .rotate div { font-size:44px; }
+  @media (orientation: portrait) { .rotate { display:flex; } }
+  .toast { position:fixed; left:50%; top:62px; transform:translateX(-50%); background:#2a2430; border:1px solid var(--line);
+    padding:6px 12px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="dot" id="dot"></span>
+  <span class="who" id="who">連線中…</span>
+  <div class="bars"><div class="bar"><i id="hp"></i></div><div class="bar en" id="enBar"><i id="en"></i></div></div>
+  <span class="hint" id="hint">搖桿＋按鍵出招，按住擋防禦</span>
+  <button class="fs" id="fs">全螢幕</button>
+</div>
+<div class="pad">
+  <div class="stickZone" id="stickZone"><div class="label">左半邊任何地方按住拖曳＝搖桿（八方向）</div></div>
+  <div class="btnZone" id="btnZone"></div>
+</div>
+<div class="rotate"><div>↻</div>請把手機橫過來</div>
+<div class="toast" id="toast"></div>
+<script>
+// Silhouette Duel phone gamepad, Mortal Kombat-style: a floating joystick (8 directions), the attack
+// buttons 1 2 3 4 laid out like a PlayStation pad (□ 1 front punch, △ 2 back punch, ✕ 3 front kick,
+// ○ 4 back kick), 擋 (block, held), 摔 (throw) and 大招 (super). Every button is sent the moment it
+// is touched. Talks to the game through the prototype server's /ws relay.
+const $ = id => document.getElementById(id);
+const DEAD = 0.3, RADIUS = 60;
+
+// ----- connection -----
+let ws = null, myPad = 0, connected = false;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { ws.send(JSON.stringify({ type: 'hello', role: 'pad' })); };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } onMessage(m); };
+  ws.onclose = () => { setConnected(false); setTimeout(connect, 1000); };
+  ws.onerror = () => {};
+}
+function send(obj){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function setConnected(on){
+  connected = on; $('dot').classList.toggle('on', on);
+  $('who').textContent = on ? `玩家 ${myPad}` : '連線中…';
+}
+function onMessage(m){
+  if (m.type === 'welcome') { myPad = m.pad; setConnected(true); toast(`已連上遊戲：你是玩家 ${myPad}`); send({ type: 'dir', dir: curDir }); }
+  else if (m.type === 'state') {
+    if (m.hpMax) $('hp').style.width = `${100 * Math.max(0, m.hp) / m.hpMax}%`;
+    if (m.energyMax) { $('en').style.width = `${100 * m.energy / m.energyMax}%`; $('enBar').classList.toggle('full', m.energy >= m.energyMax); }
+    if (m.hint !== undefined) $('hint').textContent = m.hint;
+    if (m.name) $('who').textContent = `玩家 ${myPad}・${m.name}`;
+    superBtn?.classList.toggle('ready', !!m.superReady);
+  } else if (m.type === 'buzz') { if (navigator.vibrate) navigator.vibrate(m.ms ?? 30); }
+}
+let toastT = 0;
+function toast(text){ $('toast').textContent = text; $('toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), 1800); }
+
+// ----- joystick: appears where the thumb lands in the left half -----
+const zone = $('stickZone');
+const base = document.createElement('div'); base.className = 'base'; base.style.display = 'none';
+const dirs = document.createElement('div'); dirs.className = 'dirs'; base.appendChild(dirs);
+const DIR_NAMES = ['right', 'up_right', 'up', 'up_left', 'left', 'down_left', 'down', 'down_right'];   // counter-clockwise from →
+const dirDots = DIR_NAMES.map((d, i) => { const b = document.createElement('b'); const a = i * Math.PI / 4;
+  b.style.setProperty('--x', `${Math.cos(a) * 58}px`); b.style.setProperty('--y', `${-Math.sin(a) * 58}px`); dirs.appendChild(b); return b; });
+const knob = document.createElement('div'); knob.className = 'knob'; knob.style.display = 'none';
+zone.append(base, knob);
+let stickId = null, sx = 0, sy = 0, curDir = 'neutral';
+function setDir(d){
+  if (d === curDir) return;
+  curDir = d; send({ type: 'dir', dir: d });
+  dirDots.forEach((b, i) => b.classList.toggle('on', DIR_NAMES[i] === d));
+}
+function moveStick(x, y){
+  let dx = x - sx, dy = y - sy; const len = Math.hypot(dx, dy);
+  if (len > RADIUS) { dx *= RADIUS / len; dy *= RADIUS / len; }
+  knob.style.left = `${sx + dx}px`; knob.style.top = `${sy + dy}px`;
+  if (len < DEAD * RADIUS) return setDir('neutral');
+  const a = Math.atan2(-dy, dx), sector = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+  setDir(DIR_NAMES[sector]);
+}
+zone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (stickId !== null) return;
+  const t = e.changedTouches[0], r = zone.getBoundingClientRect();
+  stickId = t.identifier; sx = t.clientX - r.left; sy = t.clientY - r.top;
+  base.style.left = knob.style.left = `${sx}px`; base.style.top = knob.style.top = `${sy}px`;
+  base.style.display = knob.style.display = '';
+}, { passive: false });
+zone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === stickId) { const r = zone.getBoundingClientRect(); moveStick(t.clientX - r.left, t.clientY - r.top); }
+}, { passive: false });
+const endStick = e => { for (const t of e.changedTouches) if (t.identifier === stickId) { stickId = null; base.style.display = knob.style.display = 'none'; setDir('neutral'); } };
+zone.addEventListener('touchend', endStick); zone.addEventListener('touchcancel', endStick);
+// mouse, for trying the page on a PC
+let mouseDown = false;
+zone.addEventListener('mousedown', e => { mouseDown = true; const r = zone.getBoundingClientRect(); sx = e.clientX - r.left; sy = e.clientY - r.top;
+  base.style.left = knob.style.left = `${sx}px`; base.style.top = knob.style.top = `${sy}px`; base.style.display = knob.style.display = ''; });
+window.addEventListener('mousemove', e => { if (mouseDown) { const r = zone.getBoundingClientRect(); moveStick(e.clientX - r.left, e.clientY - r.top); } });
+window.addEventListener('mouseup', () => { if (mouseDown) { mouseDown = false; base.style.display = knob.style.display = 'none'; setDir('neutral'); } });
+
+// ----- buttons -----
+const BTN = [   // [button, symbol, hint, class, x %, y %]
+  ['2', '△', '2 後拳', 'tr', 44, 14], ['1', '□', '1 前拳', 'sq', 22, 42], ['4', '○', '4 後踢', 'ci', 66, 42], ['3', '✕', '3 前踢', 'x', 44, 70],
+  ['block', '擋', '按住', 'block', 88, 74], ['throw', '摔', '', 'small', 12, 90], ['super', '大招', '', 'small', 88, 22]];
+const btnZone = $('btnZone');
+let superBtn = null;
+for (const [id, label, hint, cls, x, y] of BTN) {
+  const b = document.createElement('div'); b.className = `b ${cls}`; b.dataset.b = id;
+  b.innerHTML = `${label}${hint ? `<small>${hint}</small>` : ''}`; b.style.left = `${x}%`; b.style.top = `${y}%`;
+  btnZone.appendChild(b);
+  if (id === 'super') superBtn = b;
+}
+function press(button){
+  if (navigator.vibrate) navigator.vibrate(10);
+  send({ type: 'press', button });
+}
+function release(button){ if (button === 'block') send({ type: 'release', button }); }
+const touchBtn = new Map();   // touch id -> button element
+function btnAt(x, y){ const el = document.elementFromPoint(x, y); return el?.closest?.('.b') ?? null; }
+btnZone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) { const b = btnAt(t.clientX, t.clientY); if (!b) continue; touchBtn.set(t.identifier, b); b.classList.add('down'); press(b.dataset.b); }
+}, { passive: false });
+const endBtn = e => { for (const t of e.changedTouches) { const b = touchBtn.get(t.identifier); if (b) { b.classList.remove('down'); touchBtn.delete(t.identifier); release(b.dataset.b); } } };
+btnZone.addEventListener('touchend', endBtn); btnZone.addEventListener('touchcancel', endBtn);
+btnZone.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+let mouseBtn = null;
+btnZone.addEventListener('mousedown', e => { const b = e.target.closest('.b'); if (!b) return; mouseBtn = b; b.classList.add('down'); press(b.dataset.b); });
+window.addEventListener('mouseup', () => { if (mouseBtn) { mouseBtn.classList.remove('down'); release(mouseBtn.dataset.b); mouseBtn = null; } });
+
+// ----- full screen (and landscape where the browser allows it) -----
+$('fs').onclick = async () => {
+  try { await document.documentElement.requestFullscreen(); await screen.orientation?.lock?.('landscape'); } catch {}
+};
+document.addEventListener('contextmenu', e => e.preventDefault());
+connect();
+</script>
+</body>
+</html>

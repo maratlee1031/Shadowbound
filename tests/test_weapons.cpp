@@ -191,14 +191,11 @@ TEST("weapons: a curved blade reaches as far as its chord") {
 #define SD_DATA_DIR "data"
 #endif
 
-TEST("data/moves.json: the sword styles carry their weapons and every blade move names one") {
+TEST("data/moves.json: the blade moves stay in the library and every one names its weapon") {
     const MoveLibrary lib = MoveLibrary::fromFile(std::string(SD_DATA_DIR) + "/moves.json");
-    const FightingStyle* greatSword = lib.style("great_sword");
-    const FightingStyle* swordShield = lib.style("sword_shield");
-    CHECK(greatSword && swordShield);
-    CHECK_EQ(greatSword->weapons().size(), 1u);
-    CHECK(lib.weapon(greatSword->weapons()[0])->shape().twoHanded);
-    CHECK_EQ(swordShield->weapons().size(), 2u);   // a sword in the right hand, a shield on the left arm
+    // the two characters fight bare-handed; the sword, shield and karambit moves stay for later
+    CHECK(!lib.style("great_sword") && !lib.style("sword_shield") && !lib.style("dagger"));
+    CHECK(lib.weapon("great_sword") && lib.weapon("great_sword")->shape().twoHanded);
     int bladeMoves = 0;
     for (const MoveData& m : lib.moves()) {
         for (const HitData& h : m.hits()) {
@@ -210,26 +207,23 @@ TEST("data/moves.json: the sword styles carry their weapons and every blade move
     CHECK(bladeMoves >= 10);
 }
 
-TEST("data/moves.json: the street style throws as supers (大招), the dagger style carries the shortest blade") {
+TEST("data/moves.json: the street fighter draws a pistol for its shots; the blades' shapes") {
     const MoveLibrary lib = MoveLibrary::fromFile(std::string(SD_DATA_DIR) + "/moves.json");
     const FightingStyle* street = lib.style("street");
-    const FightingStyle* dagger = lib.style("dagger");
-    CHECK(street && dagger);
-    CHECK_EQ(dagger->weapons().size(), 1u);
-    CHECK_EQ(dagger->weapons()[0], std::string("dagger"));
+    CHECK(street != nullptr);
     // reach is a big advantage: the dagger is the shortest blade, and no sword is much longer
     CHECK(lib.weapon("dagger")->tipDistance() < lib.weapon("sword")->tipDistance());
     CHECK(lib.weapon("great_sword")->shape().blade <= 0.4 && lib.weapon("sword")->shape().blade <= 0.4);
     CHECK(lib.weapon("dagger")->shape().reverseGrip && !lib.weapon("sword")->shape().reverseGrip);   // held like an ice pick
     CHECK(lib.weapon("great_sword")->shape().width > lib.weapon("sword")->shape().width);           // a heavier blade
     CHECK(lib.weapon("dagger")->tipDistance() < 0.15 && lib.weapon("dagger")->shape().ring);       // a karambit
-    const MoveData* shot = lib.move("st_pistol_shot");                                             // a pistol super
-    CHECK(shot && shot->isSuper() && shot->hits().front().isShot() && lib.weapon(shot->weapon())->kind() == WeaponKind::Gun);
+    const MoveData* shot = lib.move("st_pistol_shot");                                             // a pistol special
+    CHECK(shot && !shot->isSuper() && shot->hits().front().isShot() && lib.weapon(shot->weapon())->kind() == WeaponKind::Gun);
     // the street fighter is bare-handed and only draws the pistol for its gun supers (each one shot),
     // and it fires from one knee on the way up from the floor (its wake-up)
     CHECK(street->weapons().empty());
-    for (Direction d : {Direction::Back, Direction::UpForward, Direction::Down}) {
-        const MoveData* m = lib.move(*street->controls().action(Button::Super, d));
+    for (const char* id : {"st_pistol_shot", "gun_side_aim", "gun_turn_shot"}) {
+        const MoveData* m = lib.move(id);
         CHECK(m && m->weapon() == "pistol" && m->hits().size() == 1u && m->hits().front().isShot());
     }
     const MoveData* kneel = street->hasWakeUp() ? lib.move(street->wakeUp()) : nullptr;
@@ -237,13 +231,10 @@ TEST("data/moves.json: the street style throws as supers (大招), the dagger st
     // 側身瞄射 was recorded left-handed: it is played mirrored, so the right hand holding the gun fires
     const MoveData* aim = lib.move("gun_side_aim");
     CHECK(aim && aim->staging().mirror && aim->hits().front().limb == "RightHand");
-    int throws = 0;
-    for (Direction d : {Direction::Neutral, Direction::Forward, Direction::Up, Direction::DownForward,
-                        Direction::UpBack, Direction::DownBack}) {
-        const std::string* id = street->controls().action(Button::Super, d);
-        if (id && lib.move(*id) && lib.move(*id)->isThrow() && lib.move(*id)->isSuper()) ++throws;
-    }
-    CHECK(throws >= 6);
+    // the street fighter's super is the neck grab; its throws are free (摔)
+    CHECK_EQ(*street->controls().action(Button::Super, Direction::Neutral), std::string("st_choke"));
+    CHECK_EQ(*street->controls().action(Button::Throw, Direction::Neutral), std::string("st_press_throw"));
+    CHECK(!lib.move("st_press_throw")->isSuper());
     // the neck grab (a force-choke recording, which levitates its victim): the victim is held on the
     // floor, with its neck in the attacker's left hand until the shove
     const ReactionData* choked = lib.reaction("choked");

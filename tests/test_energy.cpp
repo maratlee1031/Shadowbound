@@ -176,18 +176,31 @@ TEST("data/moves.json: get-ups are quick, and a spinning back kick doesn't knock
     CHECK(lib.move("corkscrew_kick") && lib.move("corkscrew_kick")->isSuper() && !lib.movement("corkscrew_kip"));
 }
 
-TEST("data/moves.json: every style has all five rows; rolls and flips are movements, throws are supers") {
+TEST("data/moves.json: two characters with Mortal Kombat-style buttons, specials and kombo strings") {
     const MoveLibrary lib = MoveLibrary::fromFile(std::string(SD_DATA_DIR) + "/moves.json");
-    CHECK(lib.movements().size() >= 6);
-    CHECK(lib.movement("backflip") && lib.movement("roll") && !lib.guard("roll"));
+    // the two characters (trial styles built from new animation packs end in "_fx")
+    CHECK(lib.style("fighter") && lib.style("street"));
     for (const FightingStyle& st : lib.styles()) {
-        for (Button b : {Button::Punch, Button::Kick, Button::Guard, Button::Move, Button::Super}) {
+        if (st.id().size() > 3 && st.id().compare(st.id().size() - 3, 3, "_fx") == 0) continue;
+        for (Button b : {Button::One, Button::Two, Button::Three, Button::Four, Button::Block, Button::Throw, Button::Super}) {
             CHECK(st.controls().action(b, Direction::Neutral) != nullptr);
         }
+        CHECK(st.specials().size() >= 3);
+        CHECK(st.strings().size() >= 6);
+        // a light attack lands fast (Mortal Kombat jabs take about 0.1 s)
+        const MoveData* one = lib.move(*st.controls().action(Button::One, Direction::Neutral));
+        CHECK(one && one->startupTime() <= 0.17);
     }
-    for (const MoveData& m : lib.moves()) {
-        if (m.isThrow()) CHECK(m.isSuper());
-    }
-    CHECK(lib.move("sw_leap")->isSuper());          // 飛撲斬
-    CHECK(lib.move("sw_dash")->totalTime() > lib.move("sw_dash")->clip().length());   // its dash is slowed
+    const FightingStyle& fighter = *lib.style("fighter");
+    // 1, 2, B2: jab, cross, hook
+    const auto twoIn = fighter.stringsStartingWith({parseInput("1"), parseInput("2")});
+    CHECK(twoIn.size() == 1u && twoIn[0]->steps[2].moveId == "hook_head" && twoIn[0]->steps[2].input.direction == Direction::Back);
+    // the four-punch recording is cut into one move per blow, each continuing the last
+    const MoveData* p2 = lib.move("fp_2");
+    const MoveData* p3 = lib.move("fp_3");
+    CHECK(p2 && p3 && p2->clip().clip == p3->clip().clip && p2->clip().to == p3->clip().from && p2->hits().size() == 1u);
+    CHECK(!lib.move("shoulder_throw")->isSuper() && lib.move("hell_slammer")->isSuper());   // 摔 is free, 大招 costs
+    // launchers (浮空): the uppercut sends the opponent up into the air, to be juggled until it lands
+    const HitData& up = lib.move("uppercut")->hits().front();
+    CHECK(up.launch > 0.0 && lib.reaction(up.onHit)->steps().front().endPose == Pose::Air);
 }

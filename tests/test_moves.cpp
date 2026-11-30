@@ -256,7 +256,6 @@ TEST("validator: throws need pairing and a synced reaction at the grab") {
     CHECK(mentions(problems, "move \"late_grab\": synced reaction \"thrown\" must start at the grab time"));
     CHECK(!mentions(problems, "move \"apart_grab\""));   // clips recorded apart may be offset in time
     CHECK(mentions(problems, "strike uses the throw reaction"));
-    CHECK(mentions(problems, "move \"late_grab\": a throw is a super: it needs a \"cost\""));
 }
 
 TEST("guard rule: a dodge avoids its levels completely") {

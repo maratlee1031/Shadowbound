@@ -65,9 +65,10 @@ combat rules before they go into the game.
       (`offset` = body heights in front of the attacker's chest), for a throw whose clips were
       recorded apart. `"mover": "attacker"` moves the attacker instead (in the air, so nothing
       slides), `"vertical": true` matches the height too, and `"squeeze": "legs"` closes the legs
-      round the victim's bone from both sides. 抓頸鎖喉 (a force-choke recording, played from 1.0 s,
-      with the victim 0.66 body heights away instead of 1.2) holds the victim's neck in the
-      attacker's left hand from the grab at 1.3 s until the shove at 3.5 s.
+      round the victim's bone from both sides. 抓頸鎖喉 (a force-choke recording, played from 1.22 s,
+      where the hand is already up at throat height, so it never reaches through the victim's body
+      first; the victim stands 0.66 body heights away instead of 1.2) holds the victim's neck in the
+      attacker's left hand from the grab at 1.25 s until the shove at 3.5 s.
     - `recover` plays a clip after the move instead of going straight to idle, continuing from
       where the move left the body (the karambit's own recovery after each light cut). A body left
       in the air falls to the floor under gravity first, holding the clip's first frame, then
@@ -84,7 +85,7 @@ combat rules before they go into the game.
 - **Tempo** (`"tempo"` in the data, `Tempo` in C++): the whole game's speed on top of each move's
   own `rate`, applied as the library is read. Moves play at 1.14× and movements at 1.1×; a kind or
   a move has its own (`"byKind"`: the great sword's moves 1.2×, the karambit's 0.95×; `"byMove"`:
-  飛踢 0.95×, 上勾拳 and 拳拳連擊 1.08×; 落地重擊 1.14× and 劍盾跳斬 1.368×, their kinds' speed
+  飛踢 0.95×, 上勾拳 1.08×, 拳拳連擊 0.864× (0.8 of 1.08×); 落地重擊 1.14× and 劍盾跳斬 1.368×, their kinds' speed
   sped up 1.2×; 飛撲斬 1.368×, the karambit's sped up 1.2× twice). 飛撲斬 also leaps forward
   only 0.455 of the clip's travel and 0.15 body heights lower (`lift`), its jump up to the first
   cut and its landing play 1.2× faster than the rest of it (`pace` 1.2), and its first cut is at
@@ -118,6 +119,91 @@ Loading takes two stages:
 2. The moves load in the background, and each button turns on when its move is ready. Everything
    is ready after about 30 seconds.
 
+## 遊玩模式 (play mode, with the phone as the controller)
+
+To try the moves in a real match before the C++ game exists, the tester has a play mode
+(`play.js`): the game's screens on top of the same fighters, moves and combat rules.
+
+1. Double-click `prototype/run_game.bat`. It starts `prototype/server.py` (standard-library Python:
+   it serves the pages and relays the phone over a WebSocket) and opens
+   <http://localhost:8770/prototype/move_tester/?play>. If Windows Firewall asks, allow Python.
+2. The title screen shows a QR code. Scan it with a phone on the same network; it opens the
+   controller page (`prototype/phone/`). Hold the phone sideways.
+3. Pick a mode with the joystick and press any attack button: 對戰電腦, 練習模式 (infinite HP, no clock, the last hit's
+   result shown at the bottom, and a dummy that stands still, only blocks, or fights back), or
+   雙人對戰 (needs two phones).
+4. Pick each side's style, and the computer's difficulty. 擋 goes back.
+5. A match is best of three 99-second rounds. The HP and energy bars and the round markers are at
+   the top. The phone shows its own HP and energy, and vibrates when you hit or get hit (Android).
+
+The controller has a floating joystick on the left half (put the thumb down anywhere and drag; 8
+directions) and, on the right, the four attack buttons laid out like a PlayStation pad (□ 1, △ 2,
+✕ 3, ○ 4), 擋 (held), 摔 and 大招. Every button is sent the moment it is touched. Directions are
+screen directions on the phone; the game turns them into forward and back for the way the fighter
+faces. The keyboard works for player 1: W A S D, U I J K = 1 2 3 4, L 擋 (held), O 摔, P 大招.
+
+The computer opponent (`Brain` in `play.js`) picks one of its style's moves (a button and direction,
+a special with its motion, a throw, or the super when it has the energy), walks into that move's
+reach and throws it, keeps kombo strings going once a blow connects, follows its launchers up with a
+juggle, and reads some of the player's attacks: it holds 擋 (crouching against a low) until the
+attack is over. 簡單, 普通 and 困難 differ in how often it blocks, how fast it reacts, how often it
+keeps a string or juggle going and how long it waits between attacks.
+
+## Mortal Kombat-style fighting (2026-11-30)
+
+The game now plays like Mortal Kombat 1: two characters, fast moves, kombo strings and juggles.
+Measured before the change, basic attacks took a median 0.36–0.47 s to land and 0.9–1.4 s in all;
+now a 1 lands in 0.1–0.17 s and a basic attack is over in about 0.5–0.7 s.
+
+- **Two characters** (`"styles"`): 格鬥家 (boxing/MMA: the fastest punches, the most strings) and 街頭
+  (street fighting: punch strings, kicks, a pistol special, the neck grab as its super). The other
+  styles are gone; their moves, clips and weapons stay in the data.
+- **Buttons** (`"controls"` rows `"1"` `"2"` `"3"` `"4"` `"block"` `"throw"` `"super"`; C++
+  `Button::One` … `Button::Throw`): 1 front punch, 2 back punch, 3 front kick, 4 back kick, each with a
+  move per direction (F, B, D: `"forward"`, `"back"`, `"down"`). Throws (摔) are free; the super costs
+  energy.
+- **Speed:** the moves' slow wind-ups and long recoveries were cut (their `from` and `to`), and the
+  whole game plays 1.35× (`"tempo"`).
+- **Kombo strings** (`"strings"`, `KomboString` in C++), written in Mortal Kombat notation, e.g.
+  `{"name": "一二勾", "steps": [{"input": "1", "move": "jab", "cut": 0.235}, {"input": "2", "move": "cross",
+  "cut": 0.685, "start": 0.108}, {"input": "B2", "move": "hook_head", "start": 0.208}]}`. The next input
+  is taken once the step's blow has connected (hit or blocked; a whiff ends the string), and the next
+  move takes over at that step's `cut` (clip time), starting at its own `start` (skipping some of its
+  wind-up). Each `cut` and `start` pair was picked by comparing the two poses (hands, feet, head and
+  hips) over every pair of frames, for the quickest switch that still lines up. The string's next
+  blow slides in to where it connects, and blows with more of the string to come knock back only 0.3
+  as far, so the string stays together.
+- **Recordings cut into blows:** a clip recorded as one combo (四連拳, 拳拳連擊, 街頭連拳 A/B/C, 低踢接高踢)
+  is cut into one move per blow (`fp_1`…`fp_4`, `"piece": "four_punch"`). Going on into the next piece
+  continues the same recording: the move becomes the whole recording up to that blow, with its combo
+  tracking, so the pieces join seamlessly.
+- **Specials** (`"specials"`, `SpecialMove` in C++): a motion of the stick, then a button, e.g.
+  `{"motion": "B,F", "input": "2", "move": "surprise_uppercut"}`, read from the stick's changes in the
+  last 0.5 s. Free; pressing 擋 during one before its blow strengthens it (強化: 1.4× damage) for 33
+  energy.
+- **Block** is held: standing it stops high and mid, with the stick down (crouching) low and mid. A
+  block raised 0.12 s or less before the blow is a perfect block (完美格擋): 15 energy and a shorter
+  blockstun.
+- **Juggles (浮空連段):** a launcher hit (`"launch"`: upward speed in body heights a second; 上勾拳,
+  後手上勾拳, 衝刺上勾拳) sends the opponent up (reaction `juggled`, Knocked Out Back held in the air).
+  Every blow in the air keeps it up a little longer, less each time while the air pulls harder, so a
+  juggle always ends; then it falls and gets up. A connected launcher can be cancelled into the next
+  attack, and while the opponent is in the air a blow inside its reach during its live frames hits
+  (the head-high blows were aimed above a body lying back in the air). Tested: uppercut then 1,2,B2 /
+  2,1,2 / 五連拳 gives 3–6 hits; the street fighter's uppercut then 1,1,2 gives 4.
+- **Input buffer:** a press while the fighter can't act yet is remembered for 0.2 s.
+- **Hit feel:** heavier blows freeze the action longer (hit stop up to 0.13 s), the camera shakes,
+  a combo counter (N 連擊, total damage) shows on the hitter's side, and blows later in a combo deal
+  less damage.
+- Every string was run at three distances and three timings: all hits land, except where noted
+  above. 拳腳連擊 was taken out: its recording's kick misses even uncut.
+
+Other devices on the network can only load the phone page and the WebSocket; the game, the data and
+`raw_assets/` are served to this PC only. A school network may block phones from reaching the PC;
+then turn on the phone's hotspot and connect the PC to it. The phone page and its messages (listed
+at the top of `server.py`) are meant to carry over to the C++ game, whose WebSocket server will take
+the place of the relay. 離開遊玩模式 (bottom right) goes back to the tester.
+
 ## 角色配招 (picking each character's moves)
 
 The 角色配招 button (top of the side panel) opens the picker (`roster.js`, `RosterBoard`), for
@@ -139,7 +225,8 @@ directions:
 
 Once the picks are settled they become each character's button table (`"styles"` controls) and a
 `"characters"` entry (`CharacterData` in C++: name, title, bio, model, and the style it fights
-with).
+with). The picks of 2026-11-30 are in the button tables now (five styles, see below); the
+characters themselves (names, looks) are not chosen yet.
 
 ## Fighting styles and the 8-direction controls
 
@@ -148,24 +235,25 @@ stances (several, played in turn) and its own walk:
 
 - **格鬥（拳擊／MMA）** stands in a fighting stance and walks with quick shuffle steps.
 - **卡波耶拉** rocks in the ginga and moves with ginga steps; its buttons lead to capoeira kicks.
-- **大劍** holds a two-handed great sword: slow, heavy cuts. It sometimes holds the sword up to block
-  while standing.
 - **劍盾** carries a sword and a round shield: quicker cuts, a thrust, a Sparta kick and a shield
   charge. Its shield (舉盾) stops both high and mid attacks, with a shorter window than the other
   guards. It faces the opponent the way the actor did in the recording (`"face": "clip"`), with
   the shield out front, and stands in two shield stances.
 - **爪刀** fights with a karambit (a short claw knife with a finger ring) and walks with long,
-  deliberate steps: light cuts (each followed by its own recovery clip), a four-cut combo, a
-  rising cut, a dash cut; its supers are the leaping cuts, the aerial combo and the ground pound.
-  Its guards are the bare-handed ones.
+  deliberate steps. 拳 is the knife: light, heavy and slash strings, the leaping cuts, the aerial
+  combo, the ground pound and a dash cut. 腳 is acrobatic kicks taken from the boxer (二連踢, 飛踢,
+  跳躍內旋踢, 下劈, 旋子踢, 飛身雙腳踢). Its supers are 爪刀四連斬 and the two attacks from behind
+  (背後刺殺, 背後扭頸). Its guards are the bare-handed ones.
 - **街頭格鬥** fights bare-handed, with a cocky, loose swagger: it stands hands-down and leaning back
   (Mixamo's Being Cocky, Cocky Head Turn and Offensive Idle, in turn), struts in with Swagger Walk
   and backs off with a casual Walking Backwards. Punch combos and kicks. It only
-  draws a pistol for a super (the gun is shown only during that move). Its supers are six paired
-  throws (push, groin kick, press-up throw, a choke from a distance, and two from behind: a neck
-  break and a knife stab) and three single heavy shots: 拔槍射擊, 回身射擊 (spinning round to fire)
-  and 側身瞄射 (one aimed shot, arm out). Knocked down, it can come up firing: 跪姿射擊 is its
+  draws a pistol for a super (the gun is shown only during that move). Its supers are 抓頸鎖喉,
+  側身瞄射 (one aimed shot, arm out) and 踢胯下. The other throws and shots (push, press-up throw,
+  拔槍射擊, 回身射擊, ...) stay in the data without a button. Knocked down, it can come up firing: 跪姿射擊 is its
   wake-up (see below).
+
+The great sword (大劍) has no style for now: its moves, clips and weapon stay in the data, so it
+can come back as a style later.
 
 Reach is a big advantage, so no blade is long: the great sword (0.38 body heights, but a broad,
 heavy blade) and the sword of 劍盾 (0.36) are short swords, and the karambit (0.11, bent 1 radian
@@ -239,10 +327,19 @@ The phone has four buttons; the fifth row is two of them pressed together:
   is inside one of its `chains` windows (`[from, to]`, clip time) goes on into the next move when
   the window closes, skipping the rest of this one. A combo is cut into single cuts this way, each
   a move of its own, so the fighter can stop after any of them. The next cut's first blow steps in
-  after the opponent like a combo's next blow. Chains so far (all on 拳):
+  after the opponent like a combo's next blow. Pressing the same button again keeps the string
+  going; it can stop after any move. Each new link was picked where the end of one move is closest
+  in pose to the start of the next (hands, feet, head and hips, measured in the tester), and the
+  window closes at that frame; pairs whose stances are mirror images (正蹬 → 鞭腿, 反手拳 → 左反手拳,
+  the capoeira spinning kicks) were left out. Every chain lands every blow at 0.7 and 0.9 body
+  heights apart. Chains:
+  - 格鬥: 刺拳 → 直拳 → 勾拳; 前手刺拳 → 後手直拳 → 勾拳（打身體）; 前踢（彈踢）→ 迴旋踢 → 低掃踢.
+  - 卡波耶拉: 正蹬 → 前踢 → 側踹; 外擺踢 → 後半月踢.
+  - 劍盾: 劍盾內斬 ↔ 劍盾外斬; 十字斬 → 劍盾下劈 → 劍柄擊.
   - 爪刀: 輕斬 → 回斬 → 斜斬 → 收刀斬; 連劈・一 → 二 → 三; 重斬 → 重斬・二 → 三 → 終 (KinemIQ's
-    slash pieces, which were recorded to follow each other).
-  - 劍盾: 劍盾內斬 ↔ 劍盾外斬.
+    slash pieces, which were recorded to follow each other); 二連踢 → 下劈 (腳).
+  - 街頭格鬥: 街頭連拳B → 街頭連拳C → 打身體直拳 → 後手上勾拳 (連拳B's last punch knocks back
+    only 0.12, so 連拳C still reaches); 街頭中踢 → 街頭前踢 → 低踢接高踢 (腳).
 
   To try one: click its first move in the list, then press <kbd>J</kbd> while it plays. The move
   card (接招) shows where each one leads.

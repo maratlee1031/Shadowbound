@@ -171,6 +171,19 @@ TEST("chains: pressing again inside a move's window goes on into the next one") 
     CHECK(mentions(problems, "chain punch -> \"kick\": its window must lie inside the move's clip"));
 }
 
+TEST("Mortal Kombat notation: inputs and motions") {
+    const Input b2 = parseInput("B2");
+    CHECK(b2.button == Button::Two && b2.direction == Direction::Back);
+    CHECK(parseInput("4").direction == Direction::Neutral && parseInput("DF3").direction == Direction::DownForward);
+    CHECK_EQ(toString(parseInput("DF3")), std::string("DF3"));
+    CHECK(parseButton("block") == Button::Block && parseButton("throw") == Button::Throw);
+    const auto motion = parseMotion("B,F");
+    CHECK(motion.size() == 2u && motion[0] == Direction::Back && motion[1] == Direction::Forward);
+    bool threw = false;
+    try { parseInput("B5"); } catch (const std::invalid_argument&) { threw = true; }
+    CHECK(threw);
+}
+
 TEST("validator: a style's wake-up must be a super that isn't a throw or a floor attack") {
     MoveLibrary lib = styled();
     const FightingStyle& boxer = *lib.style("boxer");
@@ -197,8 +210,8 @@ TEST("validator: style buttons must lead to the right kind of action") {
     bad.bind(Button::Kick, Direction::Up, "nothing_like_this");
     lib.addStyle(FightingStyle("broken", "", lib.locomotion(), bad));
     const auto problems = LibraryValidator().check(lib);
-    CHECK(mentions(problems, "punch+neutral -> \"duck\": punch and kick do standing strikes"));
-    CHECK(mentions(problems, "kick+neutral -> \"leap_throw\": punch and kick do standing strikes (not supers)"));
+    CHECK(mentions(problems, "punch+neutral -> \"duck\": attack buttons do standing strikes"));
+    CHECK(mentions(problems, "kick+neutral -> \"leap_throw\": attack buttons do standing strikes (not supers or throws)"));
     CHECK(mentions(problems, "move+neutral -> \"jab\": move must be a movement"));
     CHECK(mentions(problems, "guard+forward -> \"roll\": guard must be a block or a dodge"));
     CHECK(mentions(problems, "super+neutral -> \"kick\": super must be a standing move with a \"cost\""));
