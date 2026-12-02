@@ -32,3 +32,11 @@ Thumbs.db
 # Licensed raw art (Mixamo / Rokoko FBX): use-only licenses, never redistribute
 raw_assets/
 *.fbx
+
+# Downloaded packs and their archives (licence: practice and teaching only, never redistribute)
+BloodFX_Alembic/
+*.abc
+*.unitypackage
+*.zip
+*.rar
+*.7z

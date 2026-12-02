@@ -1,0 +1,3615 @@
+{
+  "note": "Mortal Kombat-style frame data. frames = [startup, active, recovery] at 60 a second; distances in cm. The wind-up is cut (not sped up past startupRate, default 1.5), the blow plays at activeRate (0.7) and the follow-through at recoveryRate (0.9) before blending back to the guard. hit.time is the clip time the blow connects; its reach is measured from the clip (data/kombat_clips.json). Strings: from clip time `cancel` of a step the next input takes over, and the next attack starts at its clip time `start`.",
+  "characters": {
+    "boxer": {
+      "name": "拳擊手",
+      "animFolder": "/Game/Unleashed_Boxer/Animation/",
+      "health": 1000,
+      "width": 40,
+      "hurt": 40,
+      "walk": {
+        "forward": 160,
+        "back": 130
+      },
+      "anims": {
+        "idle": {
+          "clip": "idle01"
+        },
+        "walk_forward": {
+          "clip": "move_walk_front"
+        },
+        "walk_back": {
+          "clip": "move_walk_back"
+        },
+        "crouch": {
+          "clip": "ducking",
+          "from": 0.0,
+          "to": 0.3,
+          "rate": 1.5
+        },
+        "block": {
+          "clip": "guard_01",
+          "from": 0.0,
+          "to": 0.3,
+          "rate": 1.5
+        },
+        "crouch_block": {
+          "clip": "ducking",
+          "from": 0.0,
+          "to": 0.3,
+          "rate": 1.5
+        }
+      },
+      "attacks": {
+        "c1_1": {
+          "name": "刺拳",
+          "clip": "combo_01_1",
+          "frames": [
+            9,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.3,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 15,
+            "reaction": "head"
+          }
+        },
+        "c1_2": {
+          "name": "腹拳",
+          "clip": "combo_01_2",
+          "frames": [
+            10,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.33,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 11,
+            "hitstop": 6,
+            "push": 15,
+            "reaction": "body"
+          }
+        },
+        "c1_3": {
+          "name": "重直拳",
+          "clip": "combo_01_3",
+          "frames": [
+            13,
+            4,
+            18
+          ],
+          "hit": {
+            "time": 0.57,
+            "limb": "hand_r",
+            "height": "mid",
+            "damage": 70,
+            "hitstun": 28,
+            "blockstun": 14,
+            "hitstop": 10,
+            "push": 70,
+            "reaction": "body"
+          }
+        },
+        "c2_1": {
+          "name": "前手刺拳",
+          "clip": "combo_02_1",
+          "frames": [
+            8,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.28,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 30,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 15,
+            "reaction": "side_r"
+          }
+        },
+        "c2_2": {
+          "name": "跟進刺拳",
+          "clip": "combo_02_2",
+          "frames": [
+            11,
+            3,
+            14
+          ],
+          "travel": 0.6,
+          "hit": {
+            "time": 0.48,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 15,
+            "reaction": "head"
+          }
+        },
+        "c2_3": {
+          "name": "後手直拳",
+          "clip": "combo_02_3",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "travel": 0.6,
+          "hit": {
+            "time": 0.37,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 11,
+            "hitstop": 6,
+            "push": 15,
+            "reaction": "side_l"
+          }
+        },
+        "c2_4": {
+          "name": "擊倒勾拳",
+          "clip": "combo_02_4",
+          "frames": [
+            14,
+            4,
+            18
+          ],
+          "travel": 0.6,
+          "hit": {
+            "time": 0.6,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 80,
+            "hitstun": 30,
+            "blockstun": 16,
+            "hitstop": 11,
+            "push": 40,
+            "reaction": "knockdown"
+          }
+        },
+        "c3_1": {
+          "name": "後撤刺拳",
+          "clip": "combo_03_1",
+          "frames": [
+            9,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.27,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 30,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 15,
+            "reaction": "side_r"
+          }
+        },
+        "c3_2": {
+          "name": "連環刺拳",
+          "clip": "combo_03_2",
+          "frames": [
+            10,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.43,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 30,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 15,
+            "reaction": "head"
+          }
+        },
+        "c3_3": {
+          "name": "擺拳",
+          "clip": "combo_03_3",
+          "frames": [
+            11,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.47,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 11,
+            "hitstop": 6,
+            "push": 15,
+            "reaction": "side_l"
+          }
+        },
+        "c3_4": {
+          "name": "上勾拳",
+          "clip": "combo_03_4",
+          "frames": [
+            13,
+            4,
+            20
+          ],
+          "travel": 0.5,
+          "hitCancel": 4,
+          "hit": {
+            "time": 0.43,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 30,
+            "blockstun": 16,
+            "hitstop": 9,
+            "push": 10,
+            "reaction": "body",
+            "launch": 620
+          }
+        },
+        "atk1": {
+          "name": "衝刺重拳",
+          "clip": "attack_01",
+          "frames": [
+            15,
+            4,
+            18
+          ],
+          "travel": 0.8,
+          "hit": {
+            "time": 0.53,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 60,
+            "hitstun": 26,
+            "blockstun": 14,
+            "hitstop": 9,
+            "push": 50,
+            "reaction": "head"
+          }
+        },
+        "a5": {
+          "name": "前手勾拳",
+          "clip": "attack_05",
+          "frames": [
+            12,
+            3,
+            14
+          ],
+          "travel": 0.6,
+          "hit": {
+            "time": 0.28,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 45,
+            "hitstun": 20,
+            "blockstun": 11,
+            "hitstop": 7,
+            "push": 25,
+            "reaction": "side_l"
+          }
+        },
+        "a2": {
+          "name": "重擺拳",
+          "clip": "attack_02",
+          "frames": [
+            18,
+            4,
+            16
+          ],
+          "travel": 0.6,
+          "hit": {
+            "time": 0.63,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 70,
+            "hitstun": 26,
+            "blockstun": 14,
+            "hitstop": 9,
+            "push": 50,
+            "reaction": "head"
+          }
+        }
+      },
+      "buttons": {
+        "1": "c1_1",
+        "2": "c2_1",
+        "3": "a5",
+        "4": "a2",
+        "B1": "c3_1",
+        "F1": "atk1",
+        "D2": "c3_4"
+      },
+      "strings": [
+        {
+          "name": "一一二",
+          "steps": [
+            {
+              "input": "1",
+              "attack": "c1_1",
+              "cancel": 0.404
+            },
+            {
+              "input": "1",
+              "attack": "c1_2",
+              "cancel": 0.404,
+              "start": 0.15
+            },
+            {
+              "input": "2",
+              "attack": "c1_3",
+              "start": 0.15
+            }
+          ]
+        },
+        {
+          "name": "二一二一",
+          "steps": [
+            {
+              "input": "2",
+              "attack": "c2_1",
+              "cancel": 0.504
+            },
+            {
+              "input": "1",
+              "attack": "c2_2",
+              "cancel": 0.974,
+              "start": 0.21
+            },
+            {
+              "input": "2",
+              "attack": "c2_3",
+              "cancel": 0.684,
+              "start": 0.12
+            },
+            {
+              "input": "1",
+              "attack": "c2_4",
+              "start": 0.18
+            }
+          ]
+        },
+        {
+          "name": "後一一一二（浮空）",
+          "steps": [
+            {
+              "input": "B1",
+              "attack": "c3_1",
+              "cancel": 0.314
+            },
+            {
+              "input": "1",
+              "attack": "c3_2",
+              "cancel": 0.744,
+              "start": 0.3
+            },
+            {
+              "input": "1",
+              "attack": "c3_3",
+              "cancel": 0.664,
+              "start": 0.15
+            },
+            {
+              "input": "2",
+              "attack": "c3_4",
+              "start": 0.03
+            }
+          ]
+        }
+      ],
+      "reactions": {
+        "head": {
+          "clip": "hit_front"
+        },
+        "body": {
+          "clip": "hit_back"
+        },
+        "side_l": {
+          "clip": "hit_left"
+        },
+        "side_r": {
+          "clip": "hit_right"
+        }
+      },
+      "knockdown": {
+        "fall": {
+          "clip": "down_01_start",
+          "frames": 44
+        },
+        "lie": {
+          "clip": "down_01_loop",
+          "frames": 24
+        },
+        "rise": {
+          "clip": "down_01_end",
+          "frames": 40
+        }
+      },
+      "juggle": {
+        "clip": "down_01_start",
+        "from": 0.0,
+        "air": 0.4,
+        "land": 0.45,
+        "to": 1.33,
+        "landFrames": 24,
+        "rise": {
+          "clip": "down_01_end",
+          "frames": 40
+        },
+        "gravity": 2000,
+        "pop": 260,
+        "popDecay": 0.8,
+        "carry": 40
+      }
+    },
+    "frank": {
+      "name": "Frank",
+      "animFolder": "/Game/Frank_Fighting_Set3/Animations/",
+      "mesh": "/Game/Frank_Fighting_Set3/Skeletal_Meshes/Frank_Fighting_Set3_SK_Meshes.Frank_Fighting_Set3_SK_Meshes",
+      "health": 1000,
+      "width": 46,
+      "hurt": 40,
+      "walk": {
+        "forward": 260,
+        "back": 220
+      },
+      "anims": {
+        "idle": {
+          "clip": "Frank_FS3_Guard_Stand_Idle"
+        },
+        "walk_forward": {
+          "clip": "Frank_FS3_Walk_F",
+          "rate": 1.88,
+          "upper": "Frank_FS3_Guard_Stand_Idle"
+        },
+        "walk_back": {
+          "clip": "Frank_FS3_Walk_B",
+          "rate": 1.53,
+          "upper": "Frank_FS3_Guard_Stand_Idle"
+        },
+        "crouch": {
+          "clip": "Frank_FS3_Crouch_Idle"
+        },
+        "block": {
+          "clip": "Frank_FS3_Guard_Stand_Block",
+          "from": 0.0,
+          "to": 0.25
+        },
+        "crouch_block": {
+          "clip": "Frank_FS3_Guard_Crouch_Block",
+          "from": 0.0,
+          "to": 0.25
+        }
+      },
+      "move": {
+        "dash": {
+          "clip": "Frank_FS3_Dash"
+        },
+        "dashFrames": 18,
+        "backdash": {
+          "clip": "Frank_FS3_BackDash"
+        },
+        "backdashFrames": 20,
+        "jump_up": {
+          "clip": "Frank_FS3_Jump_Short"
+        },
+        "jump_forward": {
+          "clip": "Frank_FS3_Jump_Short_F"
+        },
+        "jump_back": {
+          "clip": "Frank_FS3_Jump_Short_B"
+        },
+        "jumpFrames": 46,
+        "takeoff": 0.13,
+        "landAt": 0.78,
+        "jumpDistance": 260,
+        "jumpSpeed": 1150,
+        "jumpGravity": 3000
+      },
+      "attacks": {
+        "jab": {
+          "name": "前手刺拳",
+          "clip": "Frank_FS3_Combo01_1",
+          "frames": [
+            7,
+            2,
+            10
+          ],
+          "hit": {
+            "time": 0.17,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 30,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 14,
+            "pushBlock": 34,
+            "reaction": "head",
+            "air": "flat"
+          },
+          "travel": 1.0
+        },
+        "cross": {
+          "name": "後手直拳",
+          "clip": "Frank_FS3_Combo02_1",
+          "frames": [
+            8,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.15,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 15,
+            "pushBlock": 37,
+            "reaction": "head",
+            "air": "flat"
+          },
+          "travel": 1.0
+        },
+        "front_kick": {
+          "name": "前踢",
+          "clip": "Frank_FS3_Combo09_1",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.27,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 45,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 16,
+            "pushBlock": 38,
+            "reaction": "body",
+            "air": "arch"
+          },
+          "travel": 1.0
+        },
+        "side_kick": {
+          "name": "側踢",
+          "clip": "Frank_FS3_Combo05_1",
+          "frames": [
+            13,
+            3,
+            16
+          ],
+          "hit": {
+            "time": 0.4,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 55,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 16,
+            "pushBlock": 42,
+            "reaction": "body",
+            "air": "arch"
+          },
+          "travel": 1.0
+        },
+        "hook": {
+          "name": "勾拳",
+          "clip": "Frank_FS3_Punch05",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.22,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 50,
+            "hitstun": 22,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 16,
+            "pushBlock": 40,
+            "reaction": "side_l",
+            "air": "flat"
+          },
+          "travel": 1.0
+        },
+        "straight": {
+          "name": "直拳",
+          "clip": "Frank_FS3_Punch06",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "travel": 1.04,
+          "hit": {
+            "time": 0.22,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 50,
+            "hitstun": 22,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 16,
+            "pushBlock": 40,
+            "reaction": "head",
+            "air": "flat"
+          }
+        },
+        "axe_kick": {
+          "name": "下劈腿",
+          "clip": "Frank_FS3_Kick11",
+          "frames": [
+            18,
+            3,
+            18
+          ],
+          "hit": {
+            "time": 0.47,
+            "limb": "foot_r",
+            "height": "overhead",
+            "damage": 70,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 4,
+            "push": 18,
+            "pushBlock": 46,
+            "reaction": "stagger_head",
+            "air": "spin",
+            "groundBounce": true
+          },
+          "travel": 1.0
+        },
+        "body_kick": {
+          "name": "中段踢",
+          "clip": "Frank_FS3_Kick02",
+          "frames": [
+            12,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.37,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 55,
+            "hitstun": 22,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 16,
+            "pushBlock": 42,
+            "reaction": "body",
+            "air": "arch"
+          },
+          "travel": 1.0
+        },
+        "low_punch": {
+          "name": "蹲拳",
+          "clip": "Frank_FS3_Punch07_Crouch",
+          "frames": [
+            6,
+            2,
+            10
+          ],
+          "hit": {
+            "time": 0.18,
+            "limb": "hand_r",
+            "height": "mid",
+            "damage": 25,
+            "hitstun": 18,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 14,
+            "pushBlock": 32,
+            "reaction": "body",
+            "air": "flat"
+          },
+          "travel": 1.0
+        },
+        "uppercut": {
+          "name": "上勾拳",
+          "clip": "Frank_FS3_Punch04",
+          "frames": [
+            11,
+            3,
+            20
+          ],
+          "hitCancel": 4,
+          "hit": {
+            "time": 0.13,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 70,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 0,
+            "pushBlock": 15,
+            "reaction": "body",
+            "launch": 857,
+            "air": "arch"
+          },
+          "travel": 1.0,
+          "closeup": "counter"
+        },
+        "low_kick": {
+          "name": "下段踢",
+          "clip": "Frank_FS3_Kick13_Crouch",
+          "frames": [
+            8,
+            2,
+            12
+          ],
+          "hit": {
+            "time": 0.23,
+            "limb": "foot_r",
+            "height": "low",
+            "damage": 30,
+            "hitstun": 20,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 12,
+            "pushBlock": 34,
+            "reaction": "low",
+            "air": "fold"
+          },
+          "travel": 1.0
+        },
+        "sweep": {
+          "name": "掃腿",
+          "clip": "Frank_FS3_Kick14_Crouch",
+          "frames": [
+            10,
+            3,
+            20
+          ],
+          "hit": {
+            "time": 0.22,
+            "limb": "foot_r",
+            "height": "low",
+            "damage": 60,
+            "hitstun": 20,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 111,
+            "pushBlock": 56,
+            "reaction": "knockdown",
+            "air": "fold"
+          },
+          "travel": 1.0
+        },
+        "c1_2": {
+          "name": "後手勾拳",
+          "clip": "Frank_FS3_Combo01_2",
+          "frames": [
+            10,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.4,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 15,
+            "pushBlock": 37,
+            "reaction": "side_l",
+            "air": "flat"
+          },
+          "travel": 1.0
+        },
+        "c1_3": {
+          "name": "旋身高踢",
+          "clip": "Frank_FS3_Combo01_3",
+          "frames": [
+            12,
+            4,
+            18
+          ],
+          "hit": {
+            "time": 0.35,
+            "limb": "foot_r",
+            "height": "high",
+            "damage": 75,
+            "hitstun": 20,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 120,
+            "pushBlock": 60,
+            "reaction": "knockdown",
+            "air": "spin"
+          },
+          "travel": 1.0,
+          "closeup": "combo"
+        },
+        "c2_2": {
+          "name": "腹拳",
+          "clip": "Frank_FS3_Combo02_2",
+          "frames": [
+            8,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.15,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 15,
+            "pushBlock": 37,
+            "reaction": "body",
+            "air": "flat"
+          },
+          "travel": 1.0
+        },
+        "c2_3": {
+          "name": "低掃踢",
+          "clip": "Frank_FS3_Combo02_3",
+          "frames": [
+            10,
+            3,
+            16
+          ],
+          "hit": {
+            "time": 0.28,
+            "limb": "foot_r",
+            "height": "low",
+            "damage": 55,
+            "hitstun": 24,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 15,
+            "pushBlock": 42,
+            "reaction": "low",
+            "air": "spin"
+          },
+          "travel": 1.0
+        },
+        "c9_2": {
+          "name": "刺拳",
+          "clip": "Frank_FS3_Combo09_2",
+          "frames": [
+            7,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.12,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 15,
+            "pushBlock": 36,
+            "reaction": "head",
+            "air": "arch"
+          },
+          "travel": 1.0
+        },
+        "c5_2": {
+          "name": "高側踢",
+          "clip": "Frank_FS3_Combo05_2",
+          "frames": [
+            10,
+            3,
+            18
+          ],
+          "hit": {
+            "time": 0.28,
+            "limb": "foot_l",
+            "height": "high",
+            "damage": 70,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 4,
+            "push": 18,
+            "pushBlock": 58,
+            "reaction": "heavy",
+            "air": "spin"
+          },
+          "travel": 1.0
+        },
+        "c10_1": {
+          "name": "雙刺拳",
+          "clip": "Frank_FS3_Combo10_1",
+          "frames": [
+            7,
+            2,
+            10
+          ],
+          "hit": {
+            "time": 0.15,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 30,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 14,
+            "pushBlock": 34,
+            "reaction": "head",
+            "air": "arch"
+          },
+          "travel": 1.0
+        },
+        "c10_2": {
+          "name": "腹拳",
+          "clip": "Frank_FS3_Combo10_2",
+          "frames": [
+            9,
+            3,
+            12
+          ],
+          "hit": {
+            "time": 0.23,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 15,
+            "pushBlock": 37,
+            "reaction": "body",
+            "air": "arch"
+          },
+          "travel": 1.0
+        },
+        "c10_3": {
+          "name": "重勾拳",
+          "clip": "Frank_FS3_Combo10_3",
+          "frames": [
+            10,
+            3,
+            16
+          ],
+          "hit": {
+            "time": 0.28,
+            "limb": "hand_r",
+            "height": "mid",
+            "damage": 65,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 4,
+            "push": 17,
+            "pushBlock": 57,
+            "reaction": "heavy",
+            "air": "spin"
+          },
+          "travel": 1.0
+        },
+        "rush_punch": {
+          "name": "衝拳",
+          "clip": "Frank_FS3_Combo04_3",
+          "frames": [
+            12,
+            3,
+            18
+          ],
+          "travel": 1.6,
+          "special": true,
+          "enhanced": "rush_punch_ex",
+          "hit": {
+            "time": 0.13,
+            "limb": "hand_r",
+            "height": "mid",
+            "damage": 70,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 4,
+            "push": 18,
+            "pushBlock": 58,
+            "reaction": "heavy",
+            "air": "spin"
+          }
+        },
+        "rush_punch_ex": {
+          "name": "衝拳・強化",
+          "clip": "Frank_FS3_Combo04_3",
+          "frames": [
+            12,
+            3,
+            18
+          ],
+          "travel": 1.6,
+          "hitCancel": 4,
+          "special": true,
+          "hit": {
+            "time": 0.13,
+            "limb": "hand_r",
+            "height": "mid",
+            "damage": 90,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 0,
+            "pushBlock": 15,
+            "reaction": "body",
+            "launch": 796,
+            "air": "spin"
+          }
+        },
+        "flip_kick": {
+          "name": "翻身踢",
+          "clip": "Frank_FS3_Kick07",
+          "frames": [
+            12,
+            3,
+            24
+          ],
+          "hitCancel": 6,
+          "special": true,
+          "enhanced": "flip_kick_ex",
+          "hit": {
+            "time": 0.3,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 80,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 0,
+            "pushBlock": 15,
+            "reaction": "body",
+            "launch": 882,
+            "air": "screw"
+          }
+        },
+        "flip_kick_ex": {
+          "name": "翻身踢・強化",
+          "clip": "Frank_FS3_Kick07",
+          "frames": [
+            10,
+            3,
+            22
+          ],
+          "hitCancel": 4,
+          "special": true,
+          "hit": {
+            "time": 0.3,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 110,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 0,
+            "pushBlock": 15,
+            "reaction": "body",
+            "launch": 1004,
+            "air": "screw"
+          }
+        },
+        "flying_kick": {
+          "name": "飛踢",
+          "clip": "Frank_FS3_Kick09",
+          "frames": [
+            16,
+            3,
+            20
+          ],
+          "travel": 0.9,
+          "special": true,
+          "enhanced": "flying_kick_ex",
+          "hit": {
+            "time": 0.32,
+            "limb": "foot_l",
+            "height": "high",
+            "damage": 80,
+            "hitstun": 20,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 123,
+            "pushBlock": 62,
+            "reaction": "knockdown",
+            "air": "screw"
+          }
+        },
+        "flying_kick_ex": {
+          "name": "飛踢・強化",
+          "clip": "Frank_FS3_Kick09",
+          "frames": [
+            14,
+            4,
+            20
+          ],
+          "travel": 1.0,
+          "special": true,
+          "hit": {
+            "time": 0.32,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 115,
+            "hitstun": 20,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 144,
+            "pushBlock": 72,
+            "reaction": "knockdown",
+            "air": "screw"
+          }
+        },
+        "air_punch": {
+          "name": "跳拳",
+          "clip": "Frank_FS3_Air_Punch01",
+          "frames": [
+            7,
+            4,
+            10
+          ],
+          "air": true,
+          "hit": {
+            "time": 0.635,
+            "limb": "hand_r",
+            "height": "overhead",
+            "damage": 50,
+            "hitstun": 34,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 20,
+            "pushBlock": 15,
+            "reaction": "head",
+            "air": "flat"
+          }
+        },
+        "air_kick": {
+          "name": "跳踢",
+          "clip": "Frank_FS3_Air_Kick01",
+          "frames": [
+            7,
+            4,
+            10
+          ],
+          "air": true,
+          "hit": {
+            "time": 0.7,
+            "limb": "foot_r",
+            "height": "overhead",
+            "damage": 55,
+            "hitstun": 34,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 20,
+            "pushBlock": 15,
+            "reaction": "body",
+            "air": "arch"
+          }
+        },
+        "air_dive_kick": {
+          "name": "下墜踢",
+          "clip": "Frank_FS3_Air_Kick01",
+          "frames": [
+            5,
+            30,
+            12
+          ],
+          "air": true,
+          "special": false,
+          "dive": 950,
+          "hit": {
+            "time": 0.7,
+            "limb": "foot_r",
+            "height": "overhead",
+            "damage": 60,
+            "hitstun": 26,
+            "blockstun": 12,
+            "hitstop": 3,
+            "push": 86,
+            "pushBlock": 43,
+            "reaction": "body",
+            "air": "spin",
+            "groundBounce": true
+          },
+          "travel": 1.0
+        },
+        "c3_1": {
+          "name": "前手連拳",
+          "clip": "Frank_FS3_Combo03_1",
+          "frames": [
+            8,
+            2,
+            12
+          ],
+          "hit": {
+            "time": 0.23,
+            "limb": "hand_l",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "reaction": "head",
+            "air": "flat",
+            "push": 15,
+            "pushBlock": 36
+          },
+          "travel": 1.0
+        },
+        "c3_2": {
+          "name": "衝步直拳",
+          "clip": "Frank_FS3_Combo03_2",
+          "frames": [
+            8,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.17,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "reaction": "head",
+            "air": "flat",
+            "push": 15,
+            "pushBlock": 37
+          },
+          "travel": 1.0
+        },
+        "c6_1": {
+          "name": "前踢",
+          "clip": "Frank_FS3_Combo06_1",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.25,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 45,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "body",
+            "air": "arch",
+            "push": 16,
+            "pushBlock": 38
+          },
+          "travel": 1.0
+        },
+        "c6_2": {
+          "name": "高踢",
+          "clip": "Frank_FS3_Combo06_2",
+          "frames": [
+            9,
+            3,
+            16
+          ],
+          "hit": {
+            "time": 0.27,
+            "limb": "foot_r",
+            "height": "high",
+            "damage": 50,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "side_r",
+            "air": "arch",
+            "push": 16,
+            "pushBlock": 40
+          },
+          "travel": 1.0
+        },
+        "c9_3": {
+          "name": "重拳",
+          "clip": "Frank_FS3_Combo09_3",
+          "frames": [
+            8,
+            3,
+            18
+          ],
+          "hit": {
+            "time": 0.28,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 60,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "heavy",
+            "air": "spin",
+            "push": 17,
+            "pushBlock": 56
+          },
+          "travel": 1.0
+        },
+        "c7_1": {
+          "name": "突進拳",
+          "clip": "Frank_FS3_Combo07_1",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.37,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "reaction": "head",
+            "air": "flat",
+            "push": 15,
+            "pushBlock": 37
+          },
+          "travel": 1.0
+        },
+        "c7_2": {
+          "name": "滑步肘",
+          "clip": "Frank_FS3_Combo07_2",
+          "frames": [
+            8,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.25,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 45,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "body",
+            "air": "flat",
+            "push": 16,
+            "pushBlock": 38
+          },
+          "travel": 0.78
+        },
+        "c7_3": {
+          "name": "迴旋踢",
+          "clip": "Frank_FS3_Combo07_3",
+          "frames": [
+            9,
+            3,
+            20
+          ],
+          "hit": {
+            "time": 0.23,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "knockdown",
+            "air": "spin",
+            "push": 111,
+            "pushBlock": 56
+          },
+          "travel": 1.0
+        },
+        "c8_1": {
+          "name": "低掃踢",
+          "clip": "Frank_FS3_Combo08_1",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.32,
+            "limb": "foot_r",
+            "height": "low",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "reaction": "low",
+            "air": "fold",
+            "push": 13,
+            "pushBlock": 37
+          },
+          "travel": 1.0
+        },
+        "c8_2": {
+          "name": "挑踢",
+          "clip": "Frank_FS3_Combo08_2",
+          "frames": [
+            9,
+            3,
+            20
+          ],
+          "hit": {
+            "time": 0.22,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 55,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "body",
+            "air": "arch",
+            "launch": 784,
+            "push": 0,
+            "pushBlock": 15
+          },
+          "hitCancel": 4,
+          "travel": 1.0
+        },
+        "body_check": {
+          "name": "肩撞",
+          "clip": "Frank_FS3_BodyCheck",
+          "frames": [
+            10,
+            4,
+            22
+          ],
+          "hit": {
+            "time": 0.26,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 70,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 4,
+            "reaction": "heavy",
+            "air": "screw",
+            "push": 18,
+            "pushBlock": 58,
+            "reach": 75
+          },
+          "travel": 1.4,
+          "special": true,
+          "enhanced": "body_check_ex",
+          "forwardOnly": true,
+          "closeup": "corner"
+        },
+        "body_check_ex": {
+          "name": "肩撞(強化)",
+          "clip": "Frank_FS3_BodyCheck",
+          "frames": [
+            10,
+            4,
+            22
+          ],
+          "hit": {
+            "time": 0.26,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 90,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 4,
+            "reaction": "body",
+            "air": "arch",
+            "launch": 833,
+            "push": 0,
+            "pushBlock": 15,
+            "reach": 75
+          },
+          "travel": 1.4,
+          "special": true,
+          "forwardOnly": true
+        },
+        "spin_kick": {
+          "name": "旋風飛踢",
+          "clip": "Frank_FS3_Kick08",
+          "frames": [
+            14,
+            3,
+            22
+          ],
+          "hit": {
+            "time": 0.43,
+            "limb": "foot_l",
+            "height": "high",
+            "damage": 85,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 4,
+            "reaction": "knockdown",
+            "air": "screw",
+            "push": 126,
+            "pushBlock": 63
+          },
+          "travel": 0.8,
+          "special": true,
+          "closeup": "punish"
+        },
+        "air_dive_punch": {
+          "name": "下衝拳",
+          "clip": "Frank_FS3_Air_Punch02",
+          "frames": [
+            5,
+            30,
+            12
+          ],
+          "hit": {
+            "time": 0.65,
+            "limb": "hand_l",
+            "height": "overhead",
+            "damage": 55,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 3,
+            "reaction": "head",
+            "air": "spin",
+            "push": 83,
+            "pushBlock": 42,
+            "groundBounce": true
+          },
+          "dive": 800,
+          "air": true,
+          "travel": 1.0
+        },
+        "air_combo_a": {
+          "name": "空中連拳",
+          "clip": "Frank_RPG_Fighter_AirCombo_1_0H",
+          "frames": [
+            6,
+            4,
+            10
+          ],
+          "air": true,
+          "hit": {
+            "time": 0.4,
+            "limb": "hand_l",
+            "height": "overhead",
+            "damage": 35,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 20,
+            "pushBlock": 15,
+            "reaction": "body",
+            "air": "flat"
+          }
+        },
+        "air_combo_b": {
+          "name": "空中重拳",
+          "clip": "Frank_RPG_Fighter_AirCombo_1_0H",
+          "frames": [
+            6,
+            4,
+            10
+          ],
+          "air": true,
+          "hit": {
+            "time": 0.77,
+            "limb": "hand_l",
+            "height": "overhead",
+            "damage": 40,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 20,
+            "pushBlock": 15,
+            "reaction": "body",
+            "air": "arch"
+          }
+        },
+        "air_combo_c": {
+          "name": "空中迴旋踢",
+          "clip": "Frank_RPG_Fighter_AirCombo_2_0H",
+          "frames": [
+            6,
+            4,
+            10
+          ],
+          "air": true,
+          "hit": {
+            "time": 0.67,
+            "limb": "foot_r",
+            "height": "overhead",
+            "damage": 45,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 20,
+            "pushBlock": 15,
+            "reaction": "body",
+            "air": "spin"
+          }
+        },
+        "air_slam": {
+          "name": "空中砸地",
+          "clip": "Frank_RPG_Fighter_AirCombo_3_0H",
+          "frames": [
+            6,
+            5,
+            12
+          ],
+          "air": true,
+          "hit": {
+            "time": 0.82,
+            "limb": "hand_r",
+            "height": "overhead",
+            "damage": 55,
+            "hitstun": 30,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 20,
+            "pushBlock": 15,
+            "reaction": "body",
+            "air": "spin",
+            "groundBounce": true,
+            "reach": 80
+          },
+          "closeup": "always"
+        },
+        "air_launcher": {
+          "name": "升空踢",
+          "clip": "Frank_RPG_Fighter_AirCombo_Launcher",
+          "frames": [
+            12,
+            4,
+            20
+          ],
+          "special": true,
+          "followJump": true,
+          "hit": {
+            "time": 0.35,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 30,
+            "blockstun": 14,
+            "hitstop": 5,
+            "push": 0,
+            "pushBlock": 30,
+            "reaction": "body",
+            "air": "arch",
+            "launch": 931
+          }
+        },
+        "double_roundhouse": {
+          "name": "雙迴旋踢",
+          "clip": "Frank_FS2_Kick_Double_RoundHouse",
+          "frames": [
+            12,
+            3,
+            20
+          ],
+          "hit": {
+            "time": 0.33,
+            "limb": "foot_r",
+            "height": "high",
+            "damage": 45,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 3,
+            "reaction": "side_r",
+            "air": "spin",
+            "push": 16,
+            "pushBlock": 18
+          },
+          "more": [
+            {
+              "time": 0.58,
+              "limb": "foot_l",
+              "damage": 55,
+              "reaction": "knockdown",
+              "push": 90,
+              "air": "screw"
+            }
+          ],
+          "travel": 0.9,
+          "special": true,
+          "closeup": "punish"
+        },
+        "flying_elbow": {
+          "name": "飛身肘擊",
+          "clip": "MT_attack03",
+          "frames": [
+            14,
+            3,
+            22
+          ],
+          "hit": {
+            "time": 0.3,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "body",
+            "air": "arch",
+            "push": 15,
+            "pushBlock": 18
+          },
+          "more": [
+            {
+              "time": 0.42,
+              "limb": "hand_r",
+              "damage": 60,
+              "height": "overhead",
+              "reaction": "knockdown",
+              "push": 90,
+              "air": "spin"
+            }
+          ],
+          "travel": 0.55,
+          "special": true,
+          "closeup": "counter"
+        },
+        "flip_rush": {
+          "name": "空翻連踢",
+          "clip": "Frank_RPG_Fighter_Skill05",
+          "frames": [
+            20,
+            4,
+            24
+          ],
+          "hit": {
+            "time": 1.03,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 90,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 3,
+            "reaction": "knockdown",
+            "air": "screw",
+            "push": 100,
+            "pushBlock": 18
+          },
+          "travel": 0.3,
+          "special": true,
+          "forwardOnly": true,
+          "stopOnHit": true,
+          "closeup": "lowhp"
+        },
+        "rush_punches": {
+          "name": "百裂拳",
+          "clip": "Frank_RPG_Fighter_Skill01",
+          "frames": [
+            16,
+            3,
+            22
+          ],
+          "hit": {
+            "time": 0.82,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 25,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "head",
+            "air": "flat",
+            "push": 14,
+            "pushBlock": 18
+          },
+          "more": [
+            {
+              "time": 0.98,
+              "damage": 25,
+              "reaction": "side_l",
+              "push": 14
+            },
+            {
+              "time": 1.1,
+              "damage": 25,
+              "reaction": "side_r",
+              "push": 14
+            },
+            {
+              "time": 1.23,
+              "damage": 45,
+              "reaction": "heavy",
+              "push": 16
+            }
+          ],
+          "travel": 1.0,
+          "special": true
+        },
+        "whirlwind": {
+          "name": "連環騰空擊",
+          "clip": "Frank_RPG_Fighter_Skill02",
+          "frames": [
+            14,
+            3,
+            26
+          ],
+          "hit": {
+            "time": 0.28,
+            "limb": "hand_l",
+            "height": "mid",
+            "damage": 30,
+            "hitstun": 48,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "body",
+            "air": "arch",
+            "push": 14,
+            "pushBlock": 18,
+            "reach": 100
+          },
+          "more": [
+            {
+              "time": 0.68,
+              "limb": "hand_r",
+              "damage": 30,
+              "reach": 115,
+              "push": 14
+            },
+            {
+              "time": 1.18,
+              "damage": 40,
+              "launch": 796,
+              "air": "spin",
+              "reach": 115,
+              "push": 0
+            },
+            {
+              "time": 1.53,
+              "damage": 35,
+              "air": "flat",
+              "reach": 115,
+              "push": 15
+            },
+            {
+              "time": 2.23,
+              "damage": 35,
+              "air": "arch",
+              "reach": 115,
+              "push": 15
+            },
+            {
+              "time": 2.38,
+              "damage": 50,
+              "reaction": "knockdown",
+              "air": "screw",
+              "push": 90,
+              "reach": 115
+            }
+          ],
+          "travel": 1.0,
+          "special": true
+        },
+        "fs2_hook": {
+          "name": "迴勾拳",
+          "clip": "Frank_FS2_TestCombo03_2",
+          "frames": [
+            9,
+            3,
+            14
+          ],
+          "hit": {
+            "time": 0.4,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 40,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "side_l",
+            "air": "flat",
+            "push": 15,
+            "pushBlock": 18
+          }
+        },
+        "fs2_elbow_heel": {
+          "name": "肘擊迴旋腳跟",
+          "clip": "Frank_FS2_TestCombo03_3",
+          "frames": [
+            8,
+            3,
+            22
+          ],
+          "hit": {
+            "time": 0.12,
+            "limb": "hand_r",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "head",
+            "air": "flat",
+            "push": 15,
+            "pushBlock": 18
+          },
+          "more": [
+            {
+              "time": 0.43,
+              "limb": "foot_r",
+              "damage": 60,
+              "reaction": "knockdown",
+              "push": 95,
+              "air": "spin"
+            }
+          ],
+          "closeup": "air"
+        },
+        "dash_kicks": {
+          "name": "三連衝刺踢",
+          "clip": "Frank_RPG_Fighter_Combo06_1",
+          "frames": [
+            12,
+            3,
+            18
+          ],
+          "hit": {
+            "time": 0.32,
+            "limb": "foot_r",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "side_r",
+            "air": "arch",
+            "push": 15,
+            "pushBlock": 18
+          },
+          "more": [
+            {
+              "time": 0.58,
+              "limb": "foot_l",
+              "damage": 35,
+              "reaction": "side_l",
+              "push": 15
+            },
+            {
+              "time": 0.73,
+              "limb": "foot_r",
+              "damage": 45,
+              "reaction": "heavy",
+              "push": 16
+            }
+          ],
+          "travel": 0.6,
+          "stopOnHit": false
+        },
+        "jump_kick_launch": {
+          "name": "騰空踢",
+          "clip": "Frank_RPG_Fighter_Combo06_2",
+          "frames": [
+            8,
+            4,
+            22
+          ],
+          "hit": {
+            "time": 0.17,
+            "limb": "hand_r",
+            "height": "mid",
+            "damage": 55,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 3,
+            "reaction": "body",
+            "air": "arch",
+            "push": 0,
+            "pushBlock": 18,
+            "launch": 833
+          },
+          "hitCancel": 4,
+          "travel": 0.5
+        },
+        "running_kick": {
+          "name": "奔跑飛踢",
+          "clip": "Frank_RPG_Fighter_RunningAtk",
+          "frames": [
+            6,
+            3,
+            18
+          ],
+          "hit": {
+            "time": 0.13,
+            "limb": "foot_l",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 2,
+            "reaction": "body",
+            "air": "arch",
+            "push": 15,
+            "pushBlock": 18
+          },
+          "more": [
+            {
+              "time": 0.28,
+              "limb": "foot_r",
+              "damage": 50,
+              "reaction": "knockdown",
+              "push": 90,
+              "air": "screw"
+            }
+          ],
+          "travel": 0.5,
+          "closeup": "counter"
+        },
+        "wakeup_mid": {
+          "name": "起身踢",
+          "clip": "Frank_FS3_Getup03_Mid_Atk",
+          "frames": [
+            10,
+            4,
+            16
+          ],
+          "hit": {
+            "time": 0.37,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 50,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 3,
+            "reaction": "body",
+            "air": "arch",
+            "push": 16,
+            "pushBlock": 18
+          },
+          "invulnStartup": true
+        },
+        "wakeup_low": {
+          "name": "起身掃腿",
+          "clip": "Frank_FS3_Getup04_Low_Atk",
+          "frames": [
+            10,
+            4,
+            16
+          ],
+          "hit": {
+            "time": 0.35,
+            "limb": "foot_r",
+            "height": "low",
+            "damage": 45,
+            "hitstun": 30,
+            "blockstun": 12,
+            "hitstop": 3,
+            "reaction": "knockdown",
+            "air": "fold",
+            "push": 70,
+            "pushBlock": 18
+          },
+          "invulnStartup": true
+        },
+        "teleport_kick": {
+          "name": "瞬移踢",
+          "clip": "Frank_FS3_Kick08",
+          "frames": [
+            24,
+            4,
+            22
+          ],
+          "special": true,
+          "travel": 0.25,
+          "vanish": [
+            4,
+            14
+          ],
+          "reappear": "behind",
+          "hit": {
+            "time": 0.45,
+            "limb": "foot_r",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 30,
+            "blockstun": 14,
+            "hitstop": 4,
+            "push": 90,
+            "pushBlock": 25,
+            "reaction": "knockdown",
+            "air": "screw",
+            "reach": 110
+          }
+        },
+        "sky_drop": {
+          "name": "天降重擊",
+          "clip": "Frank_Stealth_Kill_Top_03",
+          "from": 0.45,
+          "to": 1.35,
+          "frames": [
+            28,
+            4,
+            24
+          ],
+          "special": true,
+          "travel": 0.0,
+          "vanish": [
+            0,
+            12
+          ],
+          "reappear": "above",
+          "closeup": "always",
+          "hit": {
+            "time": 0.92,
+            "limb": "foot_r",
+            "height": "overhead",
+            "damage": 75,
+            "hitstun": 30,
+            "blockstun": 14,
+            "hitstop": 6,
+            "push": 18,
+            "pushBlock": 25,
+            "reaction": "body",
+            "air": "spin",
+            "groundBounce": true,
+            "reach": 130
+          }
+        }
+      },
+      "buttons": {
+        "1": "jab",
+        "2": "cross",
+        "3": "front_kick",
+        "4": "side_kick",
+        "B2": "hook",
+        "F2": "straight",
+        "F4": "axe_kick",
+        "B3": "dash_kicks",
+        "D1": "low_punch",
+        "D2": "uppercut",
+        "D3": "low_kick",
+        "D4": "sweep",
+        "F1": "c7_1",
+        "B1": "c3_1",
+        "F3": "c6_1",
+        "B4": "c8_1"
+      },
+      "airButtons": {
+        "1": "air_punch",
+        "2": "air_punch",
+        "3": "air_kick",
+        "4": "air_kick",
+        "D1": "air_dive_punch",
+        "D2": "air_dive_punch",
+        "D3": "air_dive_kick",
+        "D4": "air_dive_kick"
+      },
+      "specials": [
+        {
+          "motion": "B,F",
+          "button": "2",
+          "attack": "rush_punch"
+        },
+        {
+          "motion": "D,B",
+          "button": "4",
+          "attack": "flip_kick"
+        },
+        {
+          "motion": "B,F",
+          "button": "4",
+          "attack": "flying_kick"
+        },
+        {
+          "motion": "D,F",
+          "button": "1",
+          "attack": "body_check"
+        },
+        {
+          "motion": "D,F",
+          "button": "4",
+          "attack": "spin_kick"
+        },
+        {
+          "motion": "D,B",
+          "button": "3",
+          "attack": "air_launcher"
+        },
+        {
+          "motion": "B,F",
+          "button": "3",
+          "attack": "double_roundhouse"
+        },
+        {
+          "motion": "D,F",
+          "button": "2",
+          "attack": "flying_elbow"
+        },
+        {
+          "motion": "B,F",
+          "button": "1",
+          "attack": "flip_rush"
+        },
+        {
+          "motion": "D,B",
+          "button": "1",
+          "attack": "rush_punches"
+        },
+        {
+          "motion": "D,B",
+          "button": "2",
+          "attack": "whirlwind"
+        },
+        {
+          "motion": "D,F",
+          "button": "3",
+          "attack": "teleport_kick"
+        },
+        {
+          "motion": "D,D",
+          "button": "4",
+          "attack": "sky_drop"
+        }
+      ],
+      "strings": [
+        {
+          "name": "一二四（旋身踢）",
+          "steps": [
+            {
+              "input": "1",
+              "attack": "jab"
+            },
+            {
+              "input": "2",
+              "attack": "c1_2"
+            },
+            {
+              "input": "4",
+              "attack": "c1_3"
+            }
+          ]
+        },
+        {
+          "name": "二一三（掃腿）",
+          "steps": [
+            {
+              "input": "2",
+              "attack": "cross"
+            },
+            {
+              "input": "1",
+              "attack": "c2_2"
+            },
+            {
+              "input": "3",
+              "attack": "c2_3"
+            }
+          ]
+        },
+        {
+          "name": "三二二（上勾拳浮空）",
+          "steps": [
+            {
+              "input": "3",
+              "attack": "front_kick"
+            },
+            {
+              "input": "2",
+              "attack": "c9_2"
+            },
+            {
+              "input": "2",
+              "attack": "uppercut"
+            }
+          ]
+        },
+        {
+          "name": "四四（高側踢）",
+          "steps": [
+            {
+              "input": "4",
+              "attack": "side_kick"
+            },
+            {
+              "input": "4",
+              "attack": "c5_2"
+            }
+          ]
+        },
+        {
+          "name": "一一二（重勾拳）",
+          "steps": [
+            {
+              "input": "1",
+              "attack": "jab"
+            },
+            {
+              "input": "1",
+              "attack": "c10_2"
+            },
+            {
+              "input": "2",
+              "attack": "c10_3"
+            }
+          ]
+        },
+        {
+          "name": "前一一四（突進迴旋踢）",
+          "steps": [
+            {
+              "input": "F1",
+              "attack": "c7_1"
+            },
+            {
+              "input": "1",
+              "attack": "c7_2"
+            },
+            {
+              "input": "4",
+              "attack": "c7_3"
+            }
+          ]
+        },
+        {
+          "name": "後一二二（連拳上勾）",
+          "steps": [
+            {
+              "input": "B1",
+              "attack": "c3_1"
+            },
+            {
+              "input": "2",
+              "attack": "c3_2"
+            },
+            {
+              "input": "2",
+              "attack": "uppercut"
+            }
+          ]
+        },
+        {
+          "name": "前三四二（雙踢重拳）",
+          "steps": [
+            {
+              "input": "F3",
+              "attack": "c6_1"
+            },
+            {
+              "input": "4",
+              "attack": "c6_2"
+            },
+            {
+              "input": "2",
+              "attack": "c9_3"
+            }
+          ]
+        },
+        {
+          "name": "後四三（低掃挑踢）",
+          "steps": [
+            {
+              "input": "B4",
+              "attack": "c8_1"
+            },
+            {
+              "input": "3",
+              "attack": "c8_2"
+            }
+          ]
+        },
+        {
+          "name": "後二一四（迴勾肘擊迴旋腳跟）",
+          "steps": [
+            {
+              "input": "B2",
+              "attack": "hook"
+            },
+            {
+              "input": "1",
+              "attack": "fs2_hook"
+            },
+            {
+              "input": "4",
+              "attack": "fs2_elbow_heel"
+            }
+          ]
+        },
+        {
+          "name": "後三四（三連衝刺踢・騰空踢浮空）",
+          "steps": [
+            {
+              "input": "B3",
+              "attack": "dash_kicks"
+            },
+            {
+              "input": "4",
+              "attack": "jump_kick_launch"
+            }
+          ]
+        }
+      ],
+      "reactions": {
+        "head": {
+          "clip": "Frank_FS3_Hit_KnockBack01",
+          "from": 0.0,
+          "to": 0.43
+        },
+        "body": {
+          "clip": "Frank_FS3_Hit_KnockBack02",
+          "from": 0.0,
+          "to": 0.43
+        },
+        "side_l": {
+          "clip": "Frank_Damage_Stun02_start",
+          "from": 0.0,
+          "to": 0.6
+        },
+        "side_r": {
+          "clip": "Frank_Damage_Strong_F1",
+          "from": 0.0,
+          "to": 0.45
+        },
+        "low": {
+          "clip": "Frank_FS3_Hit_Low_F1"
+        },
+        "heavy": {
+          "clip": "Frank_Damage_Strong_F2",
+          "from": 0.0,
+          "to": 0.5
+        },
+        "stagger_head": {
+          "clip": "Frank_FS3_Hit_KnockBack01",
+          "from": 0.0,
+          "to": 0.7
+        },
+        "stagger_body": {
+          "clip": "Frank_FS3_Hit_KnockBack02",
+          "from": 0.0,
+          "to": 0.7
+        }
+      },
+      "knockdown": {
+        "fall": {
+          "clip": "Frank_FS3_Hit_KnockDown01",
+          "frames": 46,
+          "from": 0.08
+        },
+        "lie": {
+          "clip": "Frank_FS3_Idle_Lie",
+          "frames": 20
+        },
+        "rise": {
+          "clip": "Frank_FS3_Getup01",
+          "frames": 40
+        }
+      },
+      "juggle": {
+        "clip": "Frank_FS3_Hit_KnockDown01",
+        "from": 0.0,
+        "air": 0.25,
+        "land": 0.6,
+        "to": 0.8667,
+        "landFrames": 14,
+        "rise": {
+          "clip": "Frank_FS3_Getup01",
+          "frames": 40
+        },
+        "gravity": 3000,
+        "pop": 245,
+        "popDecay": 0.8,
+        "carry": 90,
+        "upFrames": 10,
+        "launch": {
+          "clip": "Frank_FS3_Hit_Bound",
+          "from": 0.1,
+          "to": 0.3,
+          "frames": 12
+        },
+        "airReactions": {
+          "arch": {
+            "clip": "Frank_FS3_Hit_Bound",
+            "from": 0.12,
+            "to": 0.3,
+            "frames": 14
+          },
+          "flat": {
+            "clip": "Frank_FS3_Hit_Air",
+            "from": 0.05,
+            "to": 0.35,
+            "frames": 19
+          },
+          "spin": {
+            "clip": "Frank_FS3_Hit_Spin",
+            "from": 0.05,
+            "to": 0.6,
+            "frames": 30
+          },
+          "screw": {
+            "clip": "Frank_FS3_Hit_Screw",
+            "from": 0.05,
+            "to": 0.5,
+            "frames": 27
+          },
+          "fold": {
+            "clip": "Frank_FS3_KO_Mid_1",
+            "from": 0.15,
+            "to": 0.45,
+            "frames": 19
+          },
+          "wall": {
+            "clip": "Frank_Damage_WallBound",
+            "from": 0.1,
+            "to": 0.45,
+            "frames": 27
+          },
+          "bound": {
+            "clip": "Frank_FS3_Hit_Bound",
+            "from": 0.02,
+            "to": 0.3,
+            "frames": 22
+          },
+          "air2": {
+            "clip": "Frank_Damage_Air",
+            "from": 0.08,
+            "to": 0.4,
+            "frames": 19
+          },
+          "spin2": {
+            "clip": "Frank_Damage_Air_Spin",
+            "from": 0.08,
+            "to": 0.5,
+            "frames": 24
+          },
+          "wallhit": {
+            "clip": "Frank_Damage_Wall_B",
+            "from": 0.08,
+            "to": 0.3,
+            "frames": 12
+          }
+        },
+        "fall": {
+          "clip": "Frank_FS3_Hit_Air",
+          "from": 0.38,
+          "to": 0.5,
+          "frames": 14
+        },
+        "landing": {
+          "clip": "Frank_FS3_Hit_Air",
+          "from": 0.5,
+          "to": 0.7667,
+          "frames": 16
+        },
+        "knockAway": 150,
+        "relift": 170,
+        "reliftDrop": 7,
+        "float": {
+          "clip": "Frank_Damage_Bound01",
+          "from": 0.15,
+          "to": 0.7,
+          "apex": 0.35,
+          "frames": 20
+        },
+        "wallBounce": false
+      },
+      "throw_forward": {
+        "attacker": {
+          "clip": "Frank_FS3_Grapple_F3"
+        },
+        "victim": {
+          "clip": "Frank_FS3_Hit_Grapple_F3"
+        },
+        "start": 0.0,
+        "startup": 7,
+        "distance": 130,
+        "range": 115,
+        "hits": [
+          [
+            1.12,
+            35
+          ],
+          [
+            1.62,
+            35
+          ],
+          [
+            2.42,
+            70
+          ]
+        ],
+        "whiff": {
+          "clip": "Frank_FS3_Grapple_Fail"
+        },
+        "whiffFrames": 30
+      },
+      "throw_back": {
+        "attacker": {
+          "clip": "Frank_FS3_Grapple_B1"
+        },
+        "victim": {
+          "clip": "Frank_FS3_Hit_Grapple_B1"
+        },
+        "start": 0.0,
+        "startup": 7,
+        "distance": 130,
+        "range": 115,
+        "hits": [
+          [
+            0.8,
+            120
+          ]
+        ],
+        "whiff": {
+          "clip": "Frank_FS3_Grapple_Fail"
+        },
+        "whiffFrames": 30
+      },
+      "fatal_blow": {
+        "attacker": {
+          "clip": "Frank_FS3_Fury01"
+        },
+        "victim": {
+          "clip": "Frank_FS3_Hit_Fury01"
+        },
+        "start": 1.0,
+        "startup": 30,
+        "distance": 150,
+        "range": 190,
+        "hits": [
+          [
+            1.6,
+            50
+          ],
+          [
+            2.0,
+            50
+          ],
+          [
+            2.4,
+            60
+          ],
+          [
+            2.9,
+            60
+          ],
+          [
+            3.35,
+            110
+          ]
+        ],
+        "whiff": {
+          "clip": "Frank_FS3_Fury01",
+          "from": 1.5,
+          "to": 2.0
+        },
+        "whiffFrames": 36
+      },
+      "airSpecials": [
+        {
+          "motion": "D,F",
+          "button": "4",
+          "attack": "air_dive_kick"
+        }
+      ],
+      "airChain": {
+        "1": "air_combo_a",
+        "2": "air_combo_b",
+        "3": "air_combo_c",
+        "4": "air_combo_c",
+        "D1": "air_slam",
+        "D2": "air_slam",
+        "D3": "air_slam",
+        "D4": "air_slam"
+      },
+      "finishHim": {
+        "start": {
+          "clip": "Frank_Damage_Stun03_start",
+          "frames": 50
+        },
+        "loop": {
+          "clip": "Frank_Damage_Stun03_loop"
+        },
+        "ko": {
+          "clip": "Frank_Damage_KO_High_1",
+          "frames": 50
+        }
+      },
+      "fatality": {
+        "attacker": {
+          "clip": "Frank_Stealth_Kill_Top_03"
+        },
+        "victim": {
+          "clip": "Frank_Stealth_Kill_Hit_Top_03"
+        },
+        "start": 0.0,
+        "startup": 2,
+        "distance": 300,
+        "range": 360,
+        "hits": [
+          [
+            0.92,
+            0
+          ],
+          [
+            1.45,
+            0
+          ],
+          [
+            1.75,
+            0
+          ]
+        ],
+        "whiff": {
+          "clip": "Frank_FS3_Guard_Stand_Idle"
+        },
+        "whiffFrames": 20,
+        "motion": "F,D,F",
+        "button": "2",
+        "vanish": 18
+      },
+      "wakeup": {
+        "mid": "wakeup_mid",
+        "low": "wakeup_low"
+      },
+      "dashAttack": "running_kick"
+    },
+    "blade": {
+      "name": "雙刀",
+      "animFolder": "/Game/Orientalism_Dual_Blade_Anim_Set/Animation/",
+      "mesh": "/Game/Orientalism_Dual_Blade_Anim_Set/Animation/Skeleton/SK_Mannequin.SK_Mannequin",
+      "props": [
+        {
+          "mesh": "/Game/Orientalism_Dual_Blade_Anim_Set/mesh/SM_weapon.SM_weapon",
+          "socket": "hand_r",
+          "loc": [
+            -28.611824,
+            6.224321,
+            27.246752
+          ],
+          "rot": [
+            34.640305,
+            -23.425873,
+            170.511261
+          ],
+          "scale": 3
+        },
+        {
+          "mesh": "/Game/Orientalism_Dual_Blade_Anim_Set/mesh/SM_weapon.SM_weapon",
+          "socket": "hand_l",
+          "loc": [
+            25.973263,
+            -3.548894,
+            -28.192503
+          ],
+          "rot": [
+            -30.650421,
+            169.43396,
+            9.172361
+          ],
+          "scale": 3
+        }
+      ],
+      "health": 1000,
+      "width": 46,
+      "hurt": 40,
+      "walk": {
+        "forward": 250,
+        "back": 210
+      },
+      "anims": {
+        "idle": {
+          "clip": "ANIM_idle"
+        },
+        "walk_forward": {
+          "clip": "ANIM_walk_strafe_front"
+        },
+        "walk_back": {
+          "clip": "ANIM_walk_strafe_back"
+        },
+        "crouch": {
+          "clip": "ANIM_avoid_down",
+          "from": 0.0,
+          "to": 0.18
+        },
+        "block": {
+          "clip": "ANIM_defence_01",
+          "from": 0.0,
+          "to": 0.12
+        },
+        "crouch_block": {
+          "clip": "ANIM_defence_03",
+          "from": 0.25,
+          "to": 0.45
+        }
+      },
+      "move": {
+        "dash": {
+          "clip": "ANIM_move_step_front"
+        },
+        "dashFrames": 16,
+        "backdash": {
+          "clip": "ANIM_move_step_back"
+        },
+        "backdashFrames": 18,
+        "jump_up": {
+          "clip": "ANIM_jump"
+        },
+        "jump_forward": {
+          "clip": "ANIM_jump"
+        },
+        "jump_back": {
+          "clip": "ANIM_jump"
+        },
+        "jumpFrames": 46,
+        "takeoff": 0.12,
+        "landAt": 0.86,
+        "jumpDistance": 200,
+        "jumpSpeed": 720,
+        "jumpGravity": 2600,
+        "landFrames": 6
+      },
+      "attacks": {
+        "c1_1": {
+          "name": "右斬",
+          "clip": "ANIM_Combo_01_1",
+          "frames": [
+            9,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.57,
+            "limb": "blade_r",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 28,
+            "pushBlock": 31,
+            "reaction": "head",
+            "air": "flat"
+          }
+        },
+        "c1_2": {
+          "name": "左撩",
+          "clip": "ANIM_Combo_01_2",
+          "frames": [
+            9,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.5,
+            "limb": "blade_l",
+            "height": "mid",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 28,
+            "pushBlock": 31,
+            "reaction": "body",
+            "air": "flat"
+          }
+        },
+        "c1_3": {
+          "name": "迴旋斬",
+          "clip": "ANIM_Combo_01_3",
+          "frames": [
+            11,
+            4,
+            20
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.62,
+            "limb": "blade_l",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 90,
+            "pushBlock": 37,
+            "reaction": "knockdown",
+            "air": "spin"
+          }
+        },
+        "c2_1": {
+          "name": "下撩",
+          "clip": "ANIM_Combo_02_1",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.45,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 30,
+            "pushBlock": 32,
+            "reaction": "body",
+            "air": "flat"
+          }
+        },
+        "c2_2": {
+          "name": "上斬",
+          "clip": "ANIM_Combo_02_2",
+          "frames": [
+            9,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.58,
+            "limb": "blade_r",
+            "height": "high",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 28,
+            "pushBlock": 31,
+            "reaction": "side_l",
+            "air": "flat"
+          }
+        },
+        "c2_3": {
+          "name": "雙刃交叉",
+          "clip": "ANIM_Combo_02_3",
+          "frames": [
+            9,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.65,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 28,
+            "pushBlock": 31,
+            "reaction": "side_r",
+            "air": "flat"
+          }
+        },
+        "c2_4": {
+          "name": "劈地",
+          "clip": "ANIM_Combo_02_4",
+          "frames": [
+            12,
+            4,
+            22
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.63,
+            "limb": "blade_r",
+            "height": "overhead",
+            "damage": 70,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 4,
+            "push": 95,
+            "pushBlock": 40,
+            "reaction": "heavy",
+            "air": "spin"
+          }
+        },
+        "c3_1": {
+          "name": "左刺",
+          "clip": "ANIM_Combo_03_1",
+          "frames": [
+            8,
+            3,
+            12
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.28,
+            "limb": "blade_l",
+            "height": "mid",
+            "damage": 30,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 27,
+            "pushBlock": 30,
+            "reaction": "body",
+            "air": "flat"
+          }
+        },
+        "c3_2": {
+          "name": "低掃",
+          "clip": "ANIM_Combo_03_2",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.4,
+            "limb": "blade_r",
+            "height": "low",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 28,
+            "pushBlock": 31,
+            "reaction": "low",
+            "air": "fold"
+          }
+        },
+        "c3_3": {
+          "name": "升龍斬",
+          "clip": "ANIM_Combo_03_3",
+          "frames": [
+            11,
+            3,
+            20
+          ],
+          "travel": 0.1,
+          "hit": {
+            "time": 0.42,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 36,
+            "pushBlock": 37,
+            "reaction": "body",
+            "air": "arch",
+            "launch": 620
+          },
+          "hitCancel": 4
+        },
+        "c6_1": {
+          "name": "迴身左斬",
+          "clip": "ANIM_Combo_06_1",
+          "frames": [
+            9,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.25,
+            "limb": "blade_l",
+            "height": "mid",
+            "damage": 35,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 28,
+            "pushBlock": 31,
+            "reaction": "body",
+            "air": "arch"
+          }
+        },
+        "c6_2": {
+          "name": "右橫斬",
+          "clip": "ANIM_Combo_06_2",
+          "frames": [
+            10,
+            3,
+            14
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.5,
+            "limb": "blade_l",
+            "height": "mid",
+            "damage": 40,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 2,
+            "push": 30,
+            "pushBlock": 32,
+            "reaction": "side_l",
+            "air": "arch"
+          }
+        },
+        "c6_3": {
+          "name": "伏地斬",
+          "clip": "ANIM_Combo_06_3",
+          "frames": [
+            12,
+            4,
+            22
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.83,
+            "limb": "blade_r",
+            "height": "low",
+            "damage": 65,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 93,
+            "pushBlock": 38,
+            "reaction": "knockdown",
+            "air": "fold"
+          }
+        },
+        "c7_1": {
+          "name": "前踏斬",
+          "clip": "ANIM_Combo_07_1",
+          "frames": [
+            11,
+            3,
+            16
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.47,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 45,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 32,
+            "pushBlock": 33,
+            "reaction": "body",
+            "air": "flat"
+          }
+        },
+        "c5_1": {
+          "name": "退步斬",
+          "clip": "ANIM_Combo_05_1",
+          "frames": [
+            12,
+            3,
+            18
+          ],
+          "travel": 0.6,
+          "hit": {
+            "time": 0.55,
+            "limb": "blade_r",
+            "height": "high",
+            "damage": 50,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 33,
+            "pushBlock": 34,
+            "reaction": "head",
+            "air": "flat"
+          }
+        },
+        "c4": {
+          "name": "連環斬",
+          "clip": "ANIM_Combo_04",
+          "frames": [
+            12,
+            4,
+            24
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.4,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 60,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 90,
+            "pushBlock": 37,
+            "reaction": "heavy",
+            "air": "spin"
+          }
+        },
+        "counter": {
+          "name": "反手斬",
+          "clip": "ANIM_counterattack",
+          "frames": [
+            12,
+            3,
+            18
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 0.67,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 55,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 34,
+            "pushBlock": 36,
+            "reaction": "side_r",
+            "air": "flat"
+          }
+        },
+        "sting_down": {
+          "name": "下刺",
+          "clip": "ANIM_Attack_StingDown",
+          "frames": [
+            14,
+            4,
+            22
+          ],
+          "travel": 0.0,
+          "hit": {
+            "time": 0.82,
+            "limb": "blade_r",
+            "height": "low",
+            "damage": 55,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 3,
+            "push": 34,
+            "pushBlock": 36,
+            "reaction": "low",
+            "air": "fold"
+          }
+        },
+        "lunge": {
+          "name": "突刺",
+          "clip": "ANIM_Attack_01",
+          "frames": [
+            16,
+            4,
+            22
+          ],
+          "travel": 0.45,
+          "hit": {
+            "time": 1.15,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 80,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 4,
+            "push": 100,
+            "pushBlock": 42,
+            "reaction": "heavy",
+            "air": "screw"
+          },
+          "special": true,
+          "enhanced": "lunge_ex"
+        },
+        "lunge_ex": {
+          "name": "突刺(強化)",
+          "clip": "ANIM_Attack_01",
+          "frames": [
+            14,
+            5,
+            20
+          ],
+          "travel": 0.5,
+          "hit": {
+            "time": 1.15,
+            "limb": "blade_r",
+            "height": "mid",
+            "damage": 100,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 48,
+            "pushBlock": 47,
+            "reaction": "body",
+            "air": "screw",
+            "launch": 600
+          },
+          "special": true
+        },
+        "leap": {
+          "name": "飛躍斬",
+          "clip": "ANIM_Combo_07_2",
+          "frames": [
+            16,
+            4,
+            24
+          ],
+          "travel": 0.4,
+          "hit": {
+            "time": 0.3,
+            "limb": "blade_r",
+            "height": "overhead",
+            "damage": 85,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 103,
+            "pushBlock": 43,
+            "reaction": "knockdown",
+            "air": "spin"
+          },
+          "special": true,
+          "enhanced": "leap_ex"
+        },
+        "leap_ex": {
+          "name": "飛躍斬(強化)",
+          "clip": "ANIM_Combo_07_2",
+          "frames": [
+            14,
+            5,
+            22
+          ],
+          "travel": 0.45,
+          "hit": {
+            "time": 0.3,
+            "limb": "blade_r",
+            "height": "overhead",
+            "damage": 105,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 50,
+            "pushBlock": 48,
+            "reaction": "body",
+            "air": "arch",
+            "launch": 650
+          },
+          "special": true
+        },
+        "slide": {
+          "name": "滑鏟斬",
+          "clip": "ANIM_Attack_Sliding",
+          "frames": [
+            14,
+            5,
+            24
+          ],
+          "travel": 0.35,
+          "hit": {
+            "time": 1.0,
+            "limb": "blade_r",
+            "height": "low",
+            "damage": 75,
+            "hitstun": 26,
+            "blockstun": 10,
+            "hitstop": 5,
+            "push": 97,
+            "pushBlock": 41,
+            "reaction": "knockdown",
+            "air": "fold"
+          },
+          "special": true
+        }
+      },
+      "buttons": {
+        "1": "c1_1",
+        "2": "c2_1",
+        "3": "c3_1",
+        "4": "c6_1",
+        "B1": "c5_1",
+        "F1": "c7_1",
+        "F2": "counter",
+        "B2": "c4",
+        "D1": "c3_2",
+        "D2": "c3_3",
+        "D3": "c3_2",
+        "D4": "sting_down"
+      },
+      "airButtons": {},
+      "specials": [
+        {
+          "motion": "B,F",
+          "button": "1",
+          "attack": "lunge"
+        },
+        {
+          "motion": "D,B",
+          "button": "2",
+          "attack": "leap"
+        },
+        {
+          "motion": "D,F",
+          "button": "3",
+          "attack": "slide"
+        }
+      ],
+      "strings": [
+        {
+          "name": "一一二（迴旋斬）",
+          "steps": [
+            {
+              "input": "1",
+              "attack": "c1_1"
+            },
+            {
+              "input": "1",
+              "attack": "c1_2"
+            },
+            {
+              "input": "2",
+              "attack": "c1_3"
+            }
+          ]
+        },
+        {
+          "name": "二二一四（劈地）",
+          "steps": [
+            {
+              "input": "2",
+              "attack": "c2_1"
+            },
+            {
+              "input": "2",
+              "attack": "c2_2"
+            },
+            {
+              "input": "1",
+              "attack": "c2_3"
+            },
+            {
+              "input": "4",
+              "attack": "c2_4"
+            }
+          ]
+        },
+        {
+          "name": "三三二（升龍斬浮空）",
+          "steps": [
+            {
+              "input": "3",
+              "attack": "c3_1"
+            },
+            {
+              "input": "3",
+              "attack": "c3_2"
+            },
+            {
+              "input": "2",
+              "attack": "c3_3"
+            }
+          ]
+        },
+        {
+          "name": "四四三（伏地斬）",
+          "steps": [
+            {
+              "input": "4",
+              "attack": "c6_1"
+            },
+            {
+              "input": "4",
+              "attack": "c6_2"
+            },
+            {
+              "input": "3",
+              "attack": "c6_3"
+            }
+          ]
+        }
+      ],
+      "reactions": {
+        "head": {
+          "clip": "ANIM_hit_head_front"
+        },
+        "body": {
+          "clip": "ANIM_hit_body_front"
+        },
+        "side_l": {
+          "clip": "ANIM_hit_head_left"
+        },
+        "side_r": {
+          "clip": "ANIM_hit_head_right"
+        },
+        "low": {
+          "clip": "ANIM_hit_body_front"
+        },
+        "heavy": {
+          "clip": "ANIM_hit_heavy_front"
+        }
+      },
+      "knockdown": {
+        "fall": {
+          "clip": "ANIM_down_knockdown_up01",
+          "from": 0.0,
+          "to": 0.3,
+          "frames": 26
+        },
+        "lie": {
+          "clip": "ANIM_down_liedown_idle_up",
+          "frames": 20
+        },
+        "rise": {
+          "clip": "ANIM_rise_03",
+          "frames": 40
+        }
+      },
+      "juggle": {
+        "clip": "ANIM_down_knockdown_up03",
+        "from": 0.0,
+        "air": 0.3,
+        "land": 0.7,
+        "to": 1.0,
+        "landFrames": 16,
+        "rise": {
+          "clip": "ANIM_rise_03",
+          "frames": 40
+        },
+        "gravity": 2000,
+        "pop": 200,
+        "popDecay": 0.8,
+        "carry": 90,
+        "upFrames": 10,
+        "launch": {
+          "clip": "ANIM_down_knockdown_up03",
+          "from": 0.05,
+          "to": 0.35,
+          "frames": 16
+        },
+        "airReactions": {
+          "arch": {
+            "clip": "ANIM_down_knockdown_up03",
+            "from": 0.2,
+            "to": 0.42,
+            "frames": 10
+          },
+          "flat": {
+            "clip": "ANIM_down_knockdown_up02",
+            "from": 0.15,
+            "to": 0.4,
+            "frames": 12
+          },
+          "spin": {
+            "clip": "ANIM_down_knockdown_down",
+            "from": 0.1,
+            "to": 0.45,
+            "frames": 16
+          },
+          "screw": {
+            "clip": "ANIM_down_bound_up_high",
+            "from": 0.3,
+            "to": 0.6,
+            "frames": 14
+          },
+          "fold": {
+            "clip": "ANIM_down_knockdown_up02",
+            "from": 0.1,
+            "to": 0.35,
+            "frames": 12
+          }
+        },
+        "fall": {
+          "clip": "ANIM_down_knockdown_up03",
+          "from": 0.5,
+          "to": 0.65,
+          "frames": 10
+        },
+        "landing": {
+          "clip": "ANIM_down_knockdown_up03",
+          "from": 0.68,
+          "to": 1.0,
+          "frames": 16
+        }
+      }
+    }
+  }
+}
