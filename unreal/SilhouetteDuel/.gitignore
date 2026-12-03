@@ -1,0 +1,12 @@
+﻿# Unreal build output and caches (rebuilt on every machine)
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+
+# Purchased animation packs (licence: practice and teaching only, never redistribute).
+# Only the game's own assets under Content/SD/ are kept in git.
+Content/*
+!Content/SD/
