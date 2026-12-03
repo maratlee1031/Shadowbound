@@ -1,0 +1,63 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "SDFightInterfaces.h"
+#include "SDFightHUDWidget.generated.h"
+
+class UCanvasPanel;
+class USDAnnouncer;
+class USDComboCounter;
+class USDHealthBar;
+class USDHudPart;
+class USDMeterBar;
+class USDRoundClock;
+
+// The fight HUD: both health bars and names across the top, the clock and round marks between them,
+// the meters in the bottom corners, each side's combo counter, and the announcer's words in the middle.
+// It watches the fight (ISDFightObserver): every frame it reads the fight's status for the bars, and
+// it is told of each blow for the combo counters. The rounds (clock, marks, the words) are set by
+// the round manager through SetClock, SetRounds and Announce.
+// Positions are in a 1920 x 1080 frame; UMG scales them to the window.
+UCLASS()
+class USDFightHUDWidget : public UUserWidget, public ISDFightObserver
+{
+	GENERATED_BODY()
+
+public:
+	void SetClock(int32 Seconds);
+	void SetRounds(int32 Won0, int32 Won1, int32 ToWin);
+	void Announce(const FString& Word, const FLinearColor& Color, float Seconds, const FString& Voice = FString());
+
+	// ISDFightObserver
+	virtual void OnRoundStarted(const FSDFightStatus& Status) override;
+	virtual void OnFightEvent(const FSDFightEvent& Event, const FSDFightStatus& Status) override;
+
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
+private:
+	// a part in the root panel: Anchor is the screen point it hangs from (0..1 each way), Offset the
+	// pixels from there to its Align point (0, 0 its top left; 1, 0 its top right)
+	template <class T>
+	T* AddPart(int32 PartSide, const FVector2D& Anchor, const FVector2D& Offset, const FVector2D& Size, const FVector2D& Align);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> Root;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USDHudPart>> Parts;
+	UPROPERTY(Transient)
+	TObjectPtr<USDHealthBar> Health[2];
+	UPROPERTY(Transient)
+	TObjectPtr<USDMeterBar> Meter[2];
+	UPROPERTY(Transient)
+	TObjectPtr<USDComboCounter> Combo[2];
+	UPROPERTY(Transient)
+	TObjectPtr<USDRoundClock> Clock;
+	UPROPERTY(Transient)
+	TObjectPtr<USDAnnouncer> Announcer;
+	bool bWatching = false;
+};

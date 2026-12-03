@@ -17,7 +17,7 @@ Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are c
 |---|---|---|---|---|
 | Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*`, `SDFighterActor.*`, `SDAnimInstance.*`, map `Arena` | State pattern for fighter states; data-driven moves |
 | Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDResultGameMode.*`, `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select`, `Result` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
-| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundManager.*`, `SDAnnouncer.*` | Observer pattern via `ISDFightObserver` |
+| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDRoundManager.*`, `SDAnnouncer.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
 | CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
 
 Every file and map has one owner. The shared interfaces below are changed only when all three agree.
@@ -111,8 +111,11 @@ Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it repla
 
 ## Placeholders
 
-- `SDHUD.cpp` draws the bars and text with `DrawText`; it is replaced by the HUD widgets.
-- The `Banner` (FINISH HIM, K.O.) and `Call` (KOUNTER) strings in `SDFightGameMode` go away once `USDAnnouncer` exists.
+- The `Banner` (FINISH HIM, K.O.) and `Call` (KOUNTER) strings and `ShownCombo` / `ComboTime` in `SDFightGameMode` are
+  no longer drawn: the HUD widgets and `USDAnnouncer` show these now, so they can be removed from the GameMode.
+- `SDHUD.cpp` still draws the developer's lines with `DrawText`: what the controls read and the controls band.
+- Sound: `USDAnnouncer` plays a voice clip for each word if one exists in `Content/SD/Sounds/Announcer/`
+  (`Round1`, `Round2`, `Round3`, `Fight`, `FinishHim`, `Fatality`, `KO`, `Time`, `Wins`); there are no clips yet.
 - The game starts in Arena; `GameDefaultMap` in `Config/DefaultEngine.ini` moves to Title once it exists.
 
 ## Fonts

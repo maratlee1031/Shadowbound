@@ -3,7 +3,80 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SDFightGameMode.h"
+#include "SDFightHUDWidget.h"
+#include "SDGameInstance.h"
+#include "SDRoundManager.h"
+
+ASDHUD::ASDHUD()
+{
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void ASDHUD::Start()
+{
+	bStarted = true;
+	ASDFightGameMode* GM = GetWorld()->GetAuthGameMode<ASDFightGameMode>();
+	if (!GM || !GM->GetFight())
+	{
+		return;
+	}
+	const bool bPreview = !GM->PreviewLabel.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("sdpreview"));
+	if (bPreview)
+	{
+		return;   // the clip preview shows its clip's name only
+	}
+	Widget = CreateWidget<USDFightHUDWidget>(GetOwningPlayerController(), USDFightHUDWidget::StaticClass());
+	if (!Widget)
+	{
+		return;
+	}
+	Widget->AddToViewport(0);
+	// training and the scripted runs have no rounds: the host keeps restarting the fight itself
+	if (GM->bTraining || GM->IsScripted())
+	{
+		Widget->SetClock(-1);
+		return;
+	}
+	FSDMatchSetup Setup;
+	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
+	{
+		Setup = GI->GetMatchSetup();
+	}
+	Rounds = NewObject<USDRoundManager>(this);
+	Rounds->Begin(GM, Widget, Setup);
+}
+
+void ASDHUD::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bStarted)
+	{
+		Start();
+	}
+	if (Rounds)
+	{
+		Rounds->Tick(DeltaSeconds);
+	}
+}
+
+void ASDHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Rounds)
+	{
+		Rounds->End();
+		Rounds = nullptr;
+	}
+	if (Widget)
+	{
+		Widget->RemoveFromParent();
+		Widget = nullptr;
+	}
+	Super::EndPlay(Reason);
+}
 
 void ASDHUD::DrawHUD()
 {
@@ -18,73 +91,19 @@ void ASDHUD::DrawHUD()
 		DrawText(GM->PreviewLabel, FLinearColor(1.f, 0.4f, 0.3f), 20.f, 20.f, GEngine->GetLargeFont(), 1.5f);
 		return;
 	}
-	const sd::fight::Fight& F = *GM->GetFight();
 	const float W = Canvas->SizeX, H = Canvas->SizeY;
-	const float BarW = W * 0.38f, BarH = H * 0.03f, Top = H * 0.05f;
 	UFont* Font = GEngine->GetLargeFont();
+	const sd::fight::Fight& F = *GM->GetFight();
 	for (int32 i = 0; i < 2; ++i)
 	{
-		const sd::fight::Fighter& Fi = F.fighter(i);
-		const float Frac = FMath::Clamp(float(Fi.health()) / float(Fi.data().health), 0.f, 1.f);
-		const float X = i == 0 ? W * 0.05f : W * 0.95f - BarW;
-		DrawRect(FLinearColor(0.05f, 0.05f, 0.05f, 0.8f), X - 3, Top - 3, BarW + 6, BarH + 6);
-		DrawRect(FLinearColor(0.5f, 0.05f, 0.05f), X, Top, BarW, BarH);
-		const float Fill = BarW * Frac;
-		DrawRect(FLinearColor(0.9f, 0.75f, 0.1f), i == 0 ? X : X + BarW - Fill, Top, Fill, BarH);
-		const FString Name = UTF8_TO_TCHAR(Fi.data().name.c_str());
-		DrawText(i == 0 ? Name : Name + TEXT(" (dummy)"), FLinearColor::White, X, Top + BarH + 6, Font, 1.f);
-		// meter: two bars under the health
-		const float MW = BarW * 0.4f, MH = BarH * 0.45f, MY = Top + BarH + 30.f;
-		const float MX = i == 0 ? X : X + BarW - MW;
-		for (int32 b = 0; b < 2; ++b)
+		if (F.fighter(1 - i).dazed() && F.fighter(i).data().fatality.valid())
 		{
-			const float BX = MX + b * (MW / 2.f + 2.f);
-			const float Fill = FMath::Clamp((Fi.meter() - b * sd::fight::Fighter::kBar) / float(sd::fight::Fighter::kBar), 0.f, 1.f);
-			DrawRect(FLinearColor(0.05f, 0.05f, 0.1f, 0.8f), BX, MY, MW / 2.f - 2.f, MH);
-			DrawRect(Fill >= 1.f ? FLinearColor(0.2f, 0.6f, 1.f) : FLinearColor(0.15f, 0.3f, 0.5f), BX, MY, (MW / 2.f - 2.f) * Fill, MH);
-		}
-		if (Fi.fatalBlowReady())
-		{
-			DrawText(TEXT("FATAL BLOW  (LT + RT)"), FLinearColor(1.f, 0.2f, 0.1f), i == 0 ? X : X + BarW - 260.f, MY + MH + 6.f, Font, 1.2f);
-		}
-		if (GM->ComboTime[i] > 0.f && GM->ShownCombo[i] >= 2)
-		{
-			const FString Combo = FString::Printf(TEXT("%d HITS"), GM->ShownCombo[i]);
-			const FString Dmg = FString::Printf(TEXT("%d%%"), GM->ShownDamage[i] / 10);
-			const float CX = i == 0 ? W * 0.06f : W * 0.80f;
-			DrawText(Combo, FLinearColor(1.f, 0.85f, 0.2f), CX, H * 0.25f, Font, 2.2f);
-			DrawText(Dmg, FLinearColor::White, CX, H * 0.25f + 60.f, Font, 1.4f);
+			DrawText(TEXT("FATALITY:  forward, down, forward + Y (2)"), FLinearColor(1.f, 0.3f, 0.2f), W * 0.36f, H * 0.66f, Font, 1.4f);
 		}
 	}
-	// FINISH HIM / FATALITY / K.O.
-	if (GM->BannerTime > 0.f && !GM->Banner.IsEmpty())
+	if (GM->bTraining)
 	{
-		float TW = 0.f, TH = 0.f;
-		const float Scale = 5.f;
-		GetTextSize(GM->Banner, TW, TH, Font, Scale);
-		DrawText(GM->Banner, FLinearColor(0.f, 0.f, 0.f, 0.8f), (W - TW) / 2 + 4.f, H * 0.32f + 4.f, Font, Scale);
-		DrawText(GM->Banner, GM->BannerColor, (W - TW) / 2, H * 0.32f, Font, Scale);
-	}
-	if (const sd::fight::Fight* FF = GM->GetFight())
-	{
-		for (int32 i = 0; i < 2; ++i)
-		{
-			if (FF->fighter(1 - i).dazed() && FF->fighter(i).data().fatality.valid())
-			{
-				DrawText(TEXT("FATALITY:  forward, down, forward + Y (2)"), FLinearColor(1.f, 0.3f, 0.2f), W * 0.36f, H * 0.5f, Font, 1.4f);
-			}
-		}
-		for (int32 i = 0; i < 2; ++i)
-		{
-			if (GM->CallTime[i] > 0.f)
-			{
-				DrawText(GM->Call[i], FLinearColor(1.f, 0.85f, 0.2f), i == 0 ? W * 0.06f : W * 0.82f, H * 0.2f, Font, 1.8f);
-			}
-		}
-		if (GM->bTraining)
-		{
-			DrawText(TEXT("TRAINING (T): the dummy refills"), FLinearColor(0.6f, 0.9f, 1.f), 20.f, H * 0.2f, Font, 1.f);
-		}
+		DrawText(TEXT("TRAINING (T): the dummy refills"), FLinearColor(0.6f, 0.9f, 1.f), 20.f, H * 0.45f, Font, 1.f);
 	}
 	if (!GM->IsScripted())
 	{
@@ -95,8 +114,8 @@ void ASDHUD::DrawHUD()
 			(In.held & sd::fight::kButton1) ? TEXT("1 ") : TEXT(". "), (In.held & sd::fight::kButton2) ? TEXT("2 ") : TEXT(". "),
 			(In.held & sd::fight::kButton3) ? TEXT("3 ") : TEXT(". "), (In.held & sd::fight::kButton4) ? TEXT("4 ") : TEXT(". "),
 			(In.held & sd::fight::kBlock) ? TEXT("BLOCK") : TEXT("-"), GM->bPadSeen ? TEXT("working") : TEXT("no button seen yet"));
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), W * 0.36f, H * 0.12f, W * 0.28f, H * 0.05f);
-		DrawText(Read, FLinearColor(0.6f, 1.f, 0.6f), W * 0.37f, H * 0.13f, GEngine->GetSmallFont(), 1.2f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), W * 0.36f, H * 0.17f, W * 0.28f, H * 0.04f);
+		DrawText(Read, FLinearColor(0.6f, 1.f, 0.6f), W * 0.37f, H * 0.175f, GEngine->GetSmallFont(), 1.2f);
 		// the controls, on a dark band so they read over the bright floor
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), 0.f, H * 0.915f, W, H * 0.085f);
 		DrawText(TEXT("PAD: X Y A B = 1 2 3 4   RT block   LB throw (back+LB)   LT+RT fatal blow   up: jump   F,F / B,B: dash   View: low HP   Menu: full meter"),

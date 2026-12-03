@@ -1,0 +1,34 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "SDHudPart.h"
+#include "SDHealthBar.generated.h"
+
+struct FSDFighterStatus;
+
+// One fighter's health across the top of the screen, its name under it. The bar empties towards the
+// screen's edge (the left fighter's from the right end, the right fighter's from the left end). A blow
+// leaves a red stretch where the health was; it holds a moment, then drains away to the new health.
+UCLASS()
+class USDHealthBar : public USDHudPart
+{
+	GENERATED_BODY()
+
+public:
+	// the fighter as it is now (called every frame)
+	void Show(const FSDFighterStatus& Fighter);
+	virtual void Advance(float DeltaSeconds) override;
+
+protected:
+	virtual void Draw(const FSDHudCanvas& Canvas) const override;
+
+private:
+	FString Name;
+	float Health = 1.f;     // 0..1
+	float Trail = 1.f;      // 0..1: where the red stretch ends (>= Health)
+	float TrailWait = 0.f;  // seconds before the red stretch starts draining
+	float Flash = 0.f;      // 0..1: the bar flashes white for a moment when hit
+	float Time = 0.f;
+	bool bDazed = false;
+	bool bShown = false;     // false until the first Show: then the bar starts where the fighter is
+};
