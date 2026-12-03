@@ -20,7 +20,23 @@ const TArray<FSDCharacterInfo>& USDGameInstance::GetRoster()
 			const sd::fight::KombatLibrary Library = sd::fight::KombatLibrary::fromFiles(Data + "kombat.json", Data + "kombat_clips.json");
 			for (const auto& [Id, Character] : Library.characters())
 			{
-				Roster.Add({UTF8_TO_TCHAR(Id.c_str()), UTF8_TO_TCHAR(Character.name.c_str())});
+				FSDCharacterInfo Info;
+				Info.Id = UTF8_TO_TCHAR(Id.c_str());
+				Info.Name = UTF8_TO_TCHAR(Character.name.c_str());
+				Info.MeshPath = UTF8_TO_TCHAR(Character.mesh.c_str());
+				Info.AnimFolder = UTF8_TO_TCHAR(Character.animFolder.c_str());
+				Info.IdleClip = UTF8_TO_TCHAR(Character.idle.clip.c_str());
+				for (const sd::fight::CharacterData::Prop& P : Character.props)
+				{
+					FSDPropInfo Prop;
+					Prop.MeshPath = UTF8_TO_TCHAR(P.mesh.c_str());
+					Prop.Socket = FName(UTF8_TO_TCHAR(P.socket.c_str()));
+					Prop.Location = FVector(P.loc[0], P.loc[1], P.loc[2]);
+					Prop.Rotation = FRotator(P.rot[0], P.rot[1], P.rot[2]);
+					Prop.Scale = float(P.scale);
+					Info.Props.Add(Prop);
+				}
+				Roster.Add(Info);
 			}
 		}
 		catch (const std::exception& Ex)

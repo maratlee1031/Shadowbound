@@ -40,11 +40,29 @@ struct FSDMatchResult
 	float Seconds = 0.f;             // how long the match took
 };
 
-// A character the select screen can offer
+// A model attached to a character (a sword in each hand)
+struct FSDPropInfo
+{
+	FString MeshPath;
+	FName Socket;
+	FVector Location = FVector::ZeroVector;
+	FRotator Rotation = FRotator::ZeroRotator;
+	float Scale = 1.f;
+};
+
+// A character the select screen can offer, and what the menus need to show it
 struct FSDCharacterInfo
 {
-	FString Id;     // "frank"
-	FString Name;   // the name to show ("Frank", "拳擊手")
+	FString Id;           // "frank"
+	FString Name;         // the name in data/kombat.json (menus show DisplayName())
+	FString MeshPath;     // its model (empty: not playable in Unreal yet)
+	FString AnimFolder;   // where its clips are
+	FString IdleClip;     // its fighting stance
+	TArray<FSDPropInfo> Props;
+
+	bool IsPlayable() const { return !MeshPath.IsEmpty(); }
+	// the name the menus show: the id in capitals ("FRANK"); the game shows no Chinese
+	FString DisplayName() const { return Id.ToUpper(); }
 };
 
 // Lives for the whole run of the game, across map changes, so the screens hand each other data

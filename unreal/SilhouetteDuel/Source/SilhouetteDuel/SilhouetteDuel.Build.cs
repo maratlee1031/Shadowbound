@@ -20,7 +20,7 @@ public class SilhouetteDuel : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AssetRegistry" });
 		// the screens and the fight HUD are UMG widgets (UUserWidget) written in C++
-		PublicDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "Json" });
 
 		string repo = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", ".."));
 		string src = Path.Combine(repo, "src");

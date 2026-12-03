@@ -1,0 +1,53 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "SDScreenWidget.generated.h"
+
+class UBorder;
+class UCanvasPanel;
+class UTextBlock;
+
+// The buttons a menu understands, the same on a pad and on the keyboard
+enum class ESDMenuInput : uint8 { Up, Down, Left, Right, Confirm, Back };
+
+// The base of every menu screen (title, select, result, pause). A screen builds its layout in C++
+// (BuildLayout) and reacts to the menu buttons of player 0 or 1 (OnMenuInput); the screen's GameMode
+// reads the pads and the keyboard and hands the buttons on, so a screen never reads input itself.
+// Layout positions are in a 1920 x 1080 frame; UMG scales them to the window.
+UCLASS(Abstract)
+class USDScreenWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	// a menu button from player 0 or 1; true when the screen used it
+	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) { return false; }
+
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+
+	// fills the screen's root panel; called once, before the screen is shown
+	virtual void BuildLayout(UCanvasPanel* Root) {}
+
+	// a line of text in the body font. Anchor: the point of the screen it hangs from (0..1 each way); Offset: pixels
+	// from there; Align: which point of the text sits on that spot (0.5, 0.5 = its centre)
+	UTextBlock* AddText(UCanvasPanel* Parent, const FString& Text, int32 Size, const FLinearColor& Color,
+		const FVector2D& Anchor, const FVector2D& Offset, const FVector2D& Align = FVector2D(0.5, 0.5));
+
+	// a filled box, optionally with centred text inside it
+	UBorder* AddBox(UCanvasPanel* Parent, const FLinearColor& Color, const FVector2D& Anchor, const FVector2D& Offset,
+		const FVector2D& Size, const FVector2D& Align = FVector2D(0.5, 0.5));
+
+	// the game's fonts. Display: big words (the title, VS, names) in Road Rage, read straight from
+	// raw_assets/font/ (licence: personal use only, so it stays out of git; without it the engine's
+	// bold font is used). Body: menus and hints, and any Chinese text, in the engine's bold font.
+	static FSlateFontInfo TitleFont(int32 Size);
+	static FSlateFontInfo BodyFont(int32 Size);
+
+	static void SetText(UTextBlock* Block, const FString& Text);
+	static void SetTextColor(UTextBlock* Block, const FLinearColor& Color);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> RootPanel;
+};

@@ -1,0 +1,5 @@
+{
+  "frank": { "taunt": "Frank_FS3_Provoke" },
+  "blade": { "taunt": "ANIM_equip_equip01" },
+  "boxer": { "taunt": "taunt_01" }
+}
