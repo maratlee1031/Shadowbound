@@ -66,6 +66,12 @@ void ASDFightGameMode::BeginPlay()
 				CharacterIds[i] = Id;
 			}
 		}
+		// 1P vs 2P: the second pad plays the right side
+		bSecondPlayer = !GI->GetMatchSetup().bVersusCpu;
+		if (bSecondPlayer && !UGameplayStatics::GetPlayerController(this, 1))
+		{
+			UGameplayStatics::CreatePlayer(this, 1, true);
+		}
 	}
 	FString Chars;
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdchars="), Chars, false))
@@ -523,7 +529,7 @@ void ASDFightGameMode::StepFight()
 	++RoundFrame;
 	const FrameInput Left = bScripted ? ScriptInput() : ReadPlayer();
 	LastInput = Left;
-	Fight->step(Left, DummyInput());
+	Fight->step(Left, bSecondPlayer ? ReadPlayer(1) : DummyInput());
 	ShowFight();
 }
 
@@ -791,10 +797,10 @@ void ASDFightGameMode::TickBlood(float DeltaSeconds)
 	}
 }
 
-FrameInput ASDFightGameMode::ReadPlayer()
+FrameInput ASDFightGameMode::ReadPlayer(int32 Index)
 {
 	FrameInput In;
-	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, Index);
 	if (!PC)
 	{
 		return In;

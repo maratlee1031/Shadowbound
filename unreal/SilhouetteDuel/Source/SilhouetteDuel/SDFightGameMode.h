@@ -67,7 +67,7 @@ private:
 	void StepFight();
 	void ShowFight();
 	void OnFightEvent(const sd::fight::FightEvent& E);
-	sd::fight::FrameInput ReadPlayer();
+	sd::fight::FrameInput ReadPlayer(int32 Index = 0);   // player 0 (pad + keyboard) or 1 (the second pad)
 	sd::fight::FrameInput DummyInput() const;
 	sd::fight::FrameInput ScriptInput();
 	void UpdateCamera(float DeltaSeconds);
@@ -82,6 +82,7 @@ private:
 	TArray<ISDFightObserver*> Observers;
 	bool bPaused = false;
 	bool bAutoRestart = true;
+	bool bSecondPlayer = false;   // 1P vs 2P: the right side is the second pad, not the dummy
 	int32 RoundFrame = 0;
 
 	UPROPERTY(Transient)
