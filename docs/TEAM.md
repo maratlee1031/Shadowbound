@@ -117,9 +117,16 @@ Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it repla
 
 ## Fonts
 
-The Chinese title and character names need a font with Chinese glyphs; the engine fonts have none.
-Noto Serif TC or Noto Sans TC (Google Fonts, OFL) are fine for this. Fonts live in `Content/SD/Fonts/`
-and are shared by all screens.
+All text in the game is English, so no font with Chinese glyphs is needed. `USDScreenWidget` gives
+every screen the same fonts:
+
+- `MenuFont`: Bahnschrift (SemiLight / SemiBold Condensed), loaded from the Windows fonts folder.
+- `BodyFont`: the engine's default font.
+- Icons: Segoe Fluent Icons, also from the Windows fonts folder.
+- `TitleFont`: Road Rage, read from `raw_assets/font/Road_Rage/`. It is licensed for personal use
+  only, so it stays out of the repository; without it the title falls back to `BodyFont`.
+
+No font files are kept in the repository.
 
 ## Working on the repository
 
@@ -133,4 +140,4 @@ and are shared by all screens.
   and its `.cpp` files are added to `CMakeLists.txt` and `build_tests.bat`.
 - Maps (`.umap`) cannot be merged; only the owner saves a map.
 - Animation packs, `*.fbx` and downloaded archives are git-ignored and stay out of the repository.
-- Code, comments and in-game English text are in English; Chinese is used only for on-screen names and the title.
+- Code, comments and all in-game text are in English. There is no Chinese in the game.
