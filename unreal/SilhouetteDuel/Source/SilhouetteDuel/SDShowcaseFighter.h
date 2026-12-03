@@ -43,6 +43,9 @@ public:
 	float PlayTaunt();
 	// plays a clip once from `From` seconds in, then the stance again; returns how long it plays (0 if it has none)
 	float PlayClip(const FString& Name, float From = 0.f);
+	// plays one of the character's attacks (data/kombat.json), picked at random, then the stance again;
+	// returns how long it plays (0 if it has none)
+	float PlayRandomMove();
 	bool IsTaunting() const { return TauntLeft > 0.f; }
 
 	// walks (glides) to `Target` over `Seconds`
@@ -56,6 +59,8 @@ private:
 
 	FString CharacterId;
 	FString IdleClip;
+	TArray<FString> Moves;              // its attacks' clips, for PlayRandomMove (read when first needed)
+	FString LastMove;
 	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under the character's anim folder
 	float TauntLeft = 0.f;
 

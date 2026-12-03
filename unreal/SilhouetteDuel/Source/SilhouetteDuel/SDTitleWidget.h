@@ -10,10 +10,11 @@ class UTextBlock;
 class UTexture;
 class UWidget;
 
-// The main menu, over the fighting scene. Top left: the game's name, a row of tabs (Versus, Practice, Learn;
+// The main menu, over the stage. Top left: the game's name, a row of tabs (Versus, Practice, Learn;
 // LB / RB or left / right switch them) and the chosen tab's items. Bottom left: a row of icons (Controls,
-// Quit), a line about what is chosen, and the buttons' hints. Top right: the player's box. Bottom right:
-// a card introducing one character at a time. What is chosen is red.
+// Quit), a line about what is chosen, and the buttons' hints. Top right: the date and time. Bottom right:
+// a card introducing one character at a time; choosing it opens that character's page (the character
+// moving on the left, its story on the right). What is chosen is red.
 UCLASS()
 class USDTitleWidget : public USDScreenWidget
 {
@@ -25,7 +26,11 @@ public:
 	static constexpr int32 CardPictureWidth = 360;
 	static constexpr int32 CardPictureHeight = 130;
 	// one more character for the card at the bottom right (the cards take turns)
-	void AddCharacterCard(const FString& Name, const FString& Intro, UTexture* Portrait);
+	void AddCharacterCard(const FString& Name, const FString& Intro, const FString& Style, const FString& Story, UTexture* Portrait);
+	// what the character page shows on its left: the character moving (a render target the GameMode fills)
+	void SetStoryPicture(UTexture* Picture);
+	// opens the character page of a card (its character moves on the stage the GameMode keeps for it)
+	void ShowStory(int32 Card);
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
@@ -33,22 +38,27 @@ protected:
 
 private:
 	enum class EAction : uint8 { Versus, VersusCpu, Training, HowToPlay, Quit };
+	enum class EPage : uint8 { Menu, Help, Story };
 	struct FCard
 	{
 		FString Name;
 		FString Intro;
+		FString Style;     // a few words: how it fights
+		FString Story;
 		UTexture* Portrait = nullptr;
 	};
 
 	void BuildTabs(UCanvasPanel* Root);
 	void BuildIcons(UCanvasPanel* Root);
-	void BuildPlayerBox(UCanvasPanel* Root);
+	void BuildClock(UCanvasPanel* Root);
 	void BuildHints(UCanvasPanel* Root);
 	void BuildCard(UCanvasPanel* Root);
 	void BuildHelp(UCanvasPanel* Root);
+	void BuildStory(UCanvasPanel* Root);
 	void ShowTab(int32 Tab);
 	void ShowCard(int32 Card);
-	void ShowHelp(bool bShow);
+	void ShowPage(EPage Page);
+	void UpdateClock();
 	void Refresh();
 	void Run(EAction Action);
 
@@ -56,7 +66,9 @@ private:
 	int32 Item = 0;
 	int32 Icon = 0;
 	bool bOnIcons = false;   // the cursor is in the icon row, not the tab's list
-	bool bHelp = false;
+	bool bOnCard = false;    // the cursor is on the character card
+	EPage Page = EPage::Menu;
+	int32 ClockMinute = -1;
 	float Time = 0.f;
 	TArray<FCard> Cards;
 	int32 CardShown = -1;
@@ -85,6 +97,8 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UWidget>> CardParts;    // the card (hidden while there are no characters)
 	UPROPERTY(Transient)
+	TObjectPtr<UBorder> CardFrame;            // red round the card while the cursor is on it
+	UPROPERTY(Transient)
 	TObjectPtr<UImage> CardPicture;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> CardName;
@@ -92,6 +106,19 @@ private:
 	TObjectPtr<UTextBlock> CardIntro;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UBorder>> CardDots;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Clock;
+	// the character page
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> StoryParts;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> StoryPicture;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> StoryName;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> StoryStyle;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> StoryText;
 	UPROPERTY(Transient)
 	TObjectPtr<UCanvasPanel> Canvas;
 };

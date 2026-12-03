@@ -1,5 +1,5 @@
 {
-  "frank": { "taunt": "Frank_FS3_Provoke", "intro": "A street brawler who settles every argument with his fists." },
-  "blade": { "taunt": "ANIM_equip_equip01", "intro": "A swordsman who fights with a blade in each hand." },
-  "boxer": { "taunt": "taunt_01", "intro": "A boxer who never learned to stay down." }
+  "frank": {"taunt": "Frank_FS3_Provoke", "intro": "A street brawler who settles every argument with his fists.", "style": "Street fighting", "story": "Frank grew up fighting for space on streets that never slept. He learned early that hesitation costs more than any punch, so he never hesitates. Now he steps into the ring the way he stepped into every alley: fists first, questions later, and always looking for someone strong enough to make him slow down."},
+  "blade": {"taunt": "ANIM_equip_equip01", "intro": "A swordsman who fights with a blade in each hand.", "style": "Twin blades", "story": "Built for war and abandoned when the war ended, Blade kept the only thing it was ever taught: how to cut. It wanders from duel to duel with a sword in each hand, searching for an opponent whose silhouette it cannot read before the first strike lands."},
+  "boxer": {"taunt": "taunt_01", "intro": "A boxer who never learned to stay down.", "style": "Boxing", "story": "Knocked down more times than anyone can count, the boxer has never once stayed on the canvas. Every scar is a round survived. He does not fight to win the crowd; he fights because getting back up is the only thing he has ever been sure of."}
 }

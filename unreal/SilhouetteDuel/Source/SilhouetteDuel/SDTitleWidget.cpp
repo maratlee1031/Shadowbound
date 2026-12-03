@@ -72,6 +72,7 @@ static TArray<TArray<TTuple<const TCHAR*, const TCHAR*, int32>>> TabEntries()
 void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 {
 	Canvas = Root;
+	BuildStory(Root);   // first: its picture lies under the heading and the hints
 	Heading = AddText(Root, TEXT("SilhouetteDuel"), MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
 	BuildTabs(Root);
 	int32 Longest = 0;
@@ -84,7 +85,7 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 		Items.Add(AddText(Root, TEXT(""), MenuFont(19, true), kWhite, kTopLeft, FVector2D(kMargin + kIndent, kItemsTop + i * kItemStep), kLeft));
 	}
 	BuildIcons(Root);
-	BuildPlayerBox(Root);
+	BuildClock(Root);
 	BuildCard(Root);
 	BuildHelp(Root);
 
@@ -94,7 +95,7 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 	BuildHints(Root);
 
 	ShowTab(0);
-	ShowHelp(false);
+	ShowPage(EPage::Menu);
 	Root->SetRenderOpacity(0.f);
 }
 
@@ -173,17 +174,34 @@ void USDTitleWidget::BuildIcons(UCanvasPanel* Root)
 	}
 }
 
-void USDTitleWidget::BuildPlayerBox(UCanvasPanel* Root)
+void USDTitleWidget::BuildClock(UCanvasPanel* Root)
 {
-	// a dark bar with the player's name; a white disc with a person on it over its right end
+	// a dark bar with the date and time; a white disc with a clock on it over its right end
 	const FVector2D Anchor(1.0, 0.0);
 	const FVector2D At(-96.0, 84.0);   // the disc's centre
 	constexpr double Disc = 76.0;
 	AddBox(Root, FLinearColor(0.13f, 0.13f, 0.14f, 0.9f), Anchor, At, FVector2D(300.0, 52.0), FVector2D(1.0, 0.5));
-	AddText(Root, TEXT("PLAYER 1"), MenuFont(15, true, 40), kWhite, Anchor, At + FVector2D(-280.0, 0.0), kLeft);
+	Clock = AddText(Root, TEXT(""), MenuFont(16, true, 40), kWhite, Anchor, At + FVector2D(-280.0, 0.0), kLeft);
 	UBorder* Round = AddBox(Root, FLinearColor::White, Anchor, At, FVector2D(Disc, Disc));
 	Round->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, Disc / 2));
-	AddText(Root, TEXT("\xE77B"), IconFont(30), FLinearColor(0.08f, 0.08f, 0.09f), Anchor, At, FVector2D(0.5, 0.5));   // a person
+	AddText(Root, TEXT("\xE121"), IconFont(30), FLinearColor(0.08f, 0.08f, 0.09f), Anchor, At, FVector2D(0.5, 0.5));   // a clock
+	UpdateClock();
+}
+
+void USDTitleWidget::UpdateClock()
+{
+	// WED 3 DEC    21:34
+	static const TCHAR* Days[] = {TEXT("MON"), TEXT("TUE"), TEXT("WED"), TEXT("THU"), TEXT("FRI"), TEXT("SAT"), TEXT("SUN")};
+	static const TCHAR* Months[] = {TEXT("JAN"), TEXT("FEB"), TEXT("MAR"), TEXT("APR"), TEXT("MAY"), TEXT("JUN"),
+		TEXT("JUL"), TEXT("AUG"), TEXT("SEP"), TEXT("OCT"), TEXT("NOV"), TEXT("DEC")};
+	const FDateTime Now = FDateTime::Now();
+	if (!Clock || Now.GetMinute() == ClockMinute)
+	{
+		return;
+	}
+	ClockMinute = Now.GetMinute();
+	SetText(Clock, FString::Printf(TEXT("%s %d %s      %02d:%02d"), Days[int32(Now.GetDayOfWeek())], Now.GetDay(),
+		Months[Now.GetMonth() - 1], Now.GetHour(), Now.GetMinute()));
 }
 
 void USDTitleWidget::BuildHints(UCanvasPanel* Root)
@@ -254,6 +272,8 @@ void USDTitleWidget::BuildCard(UCanvasPanel* Root)
 	const FVector2D Anchor(1.0, 1.0);
 	const FVector2D Size(kCardWidth, kCardHeight);
 	const FVector2D At(-86.0, -250.0);   // the picture's bottom right corner
+	CardFrame = AddBox(Root, FLinearColor::Transparent, Anchor, At + FVector2D(3.0, 61.0), Size + FVector2D(6.0, 64.0), FVector2D(1.0, 1.0));
+	CardParts.Add(CardFrame);
 	CardPicture = AddImage(Root, nullptr, Anchor, At, Size, FVector2D(1.0, 1.0));
 	CardParts.Add(CardPicture);
 	CardParts.Add(AddBox(Root, FLinearColor(0.1f, 0.1f, 0.11f, 0.92f), Anchor, At, FVector2D(Size.X, 58.0), FVector2D(1.0, 0.0)));
@@ -264,6 +284,53 @@ void USDTitleWidget::BuildCard(UCanvasPanel* Root)
 	for (UWidget* W : CardParts)
 	{
 		W->SetVisibility(ESlateVisibility::Hidden);
+	}
+}
+
+void USDTitleWidget::BuildStory(UCanvasPanel* Root)
+{
+	// the left half: the character moving; the right: its name, how it fights, its story
+	StoryPicture = AddImage(Root, nullptr, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D(1.0, 1.0), FVector2D::ZeroVector);
+	if (UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(StoryPicture->Slot))
+	{
+		Slot->SetAnchors(FAnchors(0.f, 0.f, 0.5f, 1.f));
+		Slot->SetOffsets(FMargin(0.f));
+	}
+	StoryParts.Add(StoryPicture);
+	constexpr double X = 1040.0;
+	StoryName = AddText(Root, TEXT(""), MenuFont(64, true, 20), kWhite, kTopLeft, FVector2D(X, 300.0), kLeft);
+	StoryStyle = AddText(Root, TEXT(""), MenuFont(18, true, 200), kRed, kTopLeft, FVector2D(X, 362.0), kLeft);
+	UBorder* Line = AddBox(Root, kRed, kTopLeft, FVector2D(X, 394.0), FVector2D(80.0, 3.0), kLeft);
+	StoryText = AddText(Root, TEXT(""), MenuFont(21), FLinearColor(0.82f, 0.82f, 0.84f), kTopLeft, FVector2D(X, 424.0), FVector2D(0.0, 0.0));
+	StoryText->SetAutoWrapText(true);
+	StoryText->SetWrapTextAt(760.f);
+	StoryText->SetLineHeightPercentage(1.25f);
+	UTextBlock* Other = AddText(Root, TEXT("Up / Down   Other characters"), MenuFont(15), kGrey, kTopLeft, FVector2D(X, 760.0), kLeft);
+	StoryParts.Append({StoryName, StoryStyle, Line, StoryText, Other});
+}
+
+void USDTitleWidget::SetStoryPicture(UTexture* Picture)
+{
+	if (StoryPicture && Picture)
+	{
+		StoryPicture->SetBrushResourceObject(Picture);
+	}
+}
+
+void USDTitleWidget::ShowStory(int32 Card)
+{
+	if (!Cards.IsValidIndex(Card))
+	{
+		return;
+	}
+	ShowCard(Card);
+	SetText(StoryName, Cards[Card].Name);
+	SetText(StoryStyle, Cards[Card].Style.ToUpper());
+	SetText(StoryText, Cards[Card].Story);
+	ShowPage(EPage::Story);
+	if (ASDTitleGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDTitleGameMode>() : nullptr)
+	{
+		GM->ShowStory(Card);
 	}
 }
 
@@ -281,9 +348,9 @@ void USDTitleWidget::BuildHelp(UCanvasPanel* Root)
 	}
 }
 
-void USDTitleWidget::AddCharacterCard(const FString& Name, const FString& Intro, UTexture* Portrait)
+void USDTitleWidget::AddCharacterCard(const FString& Name, const FString& Intro, const FString& Style, const FString& Story, UTexture* Portrait)
 {
-	Cards.Add({Name, Intro, Portrait});
+	Cards.Add({Name, Intro, Style, Story, Portrait});
 	// one dot per card under it
 	if (Canvas)
 	{
@@ -300,18 +367,8 @@ void USDTitleWidget::AddCharacterCard(const FString& Name, const FString& Intro,
 			}
 		}
 	}
-	if (CardShown < 0)
-	{
-		for (UWidget* W : CardParts)
-		{
-			W->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		ShowCard(0);
-	}
-	else
-	{
-		ShowCard(CardShown);
-	}
+	ShowCard(CardShown < 0 ? 0 : CardShown);
+	ShowPage(Page);   // (the card shows once there is one)
 }
 
 void USDTitleWidget::ShowCard(int32 Card)
@@ -342,8 +399,10 @@ void USDTitleWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	{
 		RootPanel->SetRenderOpacity(FMath::Clamp(Time / kFadeIn, 0.f, 1.f));
 	}
+	UpdateClock();
+	// the cards take turns, except while the cursor is on the card or a page is open
 	CardTime += DeltaTime;
-	if (Cards.Num() > 1 && CardTime > kCardSeconds)
+	if (Cards.Num() > 1 && CardTime > kCardSeconds && !bOnCard && Page == EPage::Menu)
 	{
 		ShowCard((CardShown + 1) % Cards.Num());
 	}
@@ -356,19 +415,28 @@ void USDTitleWidget::ShowTab(int32 InTab)
 	Refresh();
 }
 
-void USDTitleWidget::ShowHelp(bool bShow)
+void USDTitleWidget::ShowPage(EPage InPage)
 {
-	bHelp = bShow;
-	SetText(Heading, bShow ? TEXT("How to Play") : TEXT("SilhouetteDuel"));
-	const ESlateVisibility Menu = bShow ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible;
-	TabRow->SetVisibility(Menu);
-	for (UTextBlock* T : Items) T->SetVisibility(Menu);
-	for (UTextBlock* T : IconGlyphs) T->SetVisibility(Menu);
-	for (UTextBlock* T : IconLabels) T->SetVisibility(Menu);
-	for (UBorder* B : IconBacks) B->SetVisibility(Menu);
-	for (UWidget* W : Help)
+	Page = InPage;
+	SetText(Heading, Page == EPage::Help ? TEXT("How to Play") : Page == EPage::Story ? TEXT("Characters") : TEXT("SilhouetteDuel"));
+	auto Show = [](UWidget* W, bool bShow) { if (W) W->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden); };
+	const bool bMenu = Page == EPage::Menu;
+	Show(TabRow, bMenu);
+	for (UTextBlock* T : Items) Show(T, bMenu);
+	for (UTextBlock* T : IconGlyphs) Show(T, bMenu);
+	for (UTextBlock* T : IconLabels) Show(T, bMenu);
+	for (UBorder* B : IconBacks) Show(B, bMenu);
+	for (UWidget* W : CardParts) Show(W, bMenu && Cards.Num() > 0);
+	for (UBorder* B : CardDots) Show(B, bMenu);
+	Show(About, Page != EPage::Story);
+	for (UWidget* W : Help) Show(W, Page == EPage::Help);
+	for (UWidget* W : StoryParts) Show(W, Page == EPage::Story);
+	if (Page != EPage::Story)
 	{
-		W->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+		if (ASDTitleGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDTitleGameMode>() : nullptr)
+		{
+			GM->ShowStory(-1);
+		}
 	}
 	Refresh();
 }
@@ -385,17 +453,22 @@ void USDTitleWidget::Refresh()
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		SetText(Items[i], Mine.IsValidIndex(i) ? FString(Mine[i].Get<0>()) : FString());
-		SetTextColor(Items[i], !bOnIcons && i == Item ? kRed : kWhite);
+		SetTextColor(Items[i], !bOnIcons && !bOnCard && i == Item ? kRed : kWhite);
+	}
+	if (CardFrame)
+	{
+		CardFrame->SetBrushColor(bOnCard ? kRed : FLinearColor::Transparent);
 	}
 	for (int32 i = 0; i < kIconCount; ++i)
 	{
-		const bool bChosen = bOnIcons && i == Icon;
+		const bool bChosen = bOnIcons && !bOnCard && i == Icon;
 		IconBacks[i]->SetBrushColor(bChosen ? kRed : FLinearColor::Transparent);
 		SetTextColor(IconGlyphs[i], kWhite);
 		SetTextColor(IconLabels[i], bChosen ? kRed : kWhite);
 	}
 	FString Line;
-	if (bHelp) Line = TEXT("Back: the main menu.");
+	if (Page == EPage::Help) Line = TEXT("Back: the main menu.");
+	else if (bOnCard && Cards.IsValidIndex(CardShown)) Line = FString::Printf(TEXT("%s: who they are and how they fight."), *Cards[CardShown].Name);
 	else if (bOnIcons) Line = Icon == 0 ? TEXT("The buttons and what they do.") : TEXT("Close the game.");
 	else if (Mine.IsValidIndex(Item)) Line = Mine[Item].Get<1>();
 	SetText(About, Line);
@@ -407,14 +480,44 @@ bool USDTitleWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 	{
 		return false;
 	}
-	if (bHelp)
+	if (Page == EPage::Help)
 	{
 		if (Input == ESDMenuInput::Back || Input == ESDMenuInput::Confirm)
 		{
-			ShowHelp(false);
+			ShowPage(EPage::Menu);
 			return true;
 		}
 		return false;
+	}
+	if (Page == EPage::Story)
+	{
+		// up / down (or left / right): the other characters; back: the menu, the cursor still on the card
+		const int32 N = Cards.Num();
+		switch (Input)
+		{
+		case ESDMenuInput::Back: ShowPage(EPage::Menu); return true;
+		case ESDMenuInput::Up:
+		case ESDMenuInput::Left: ShowStory((CardShown + N - 1) % N); return true;
+		case ESDMenuInput::Down:
+		case ESDMenuInput::Right: ShowStory((CardShown + 1) % N); return true;
+		default: return false;
+		}
+	}
+	if (bOnCard)
+	{
+		// on the card: left to the icons, up to the list, right to the next character, confirm opens its page
+		switch (Input)
+		{
+		case ESDMenuInput::Left: bOnCard = false; bOnIcons = true; Icon = kIconCount - 1; break;
+		case ESDMenuInput::Up: bOnCard = false; bOnIcons = false; break;
+		case ESDMenuInput::Right: if (Cards.Num() > 0) ShowCard((CardShown + 1) % Cards.Num()); break;
+		case ESDMenuInput::Confirm: ShowStory(CardShown); return true;
+		case ESDMenuInput::PrevTab: bOnCard = false; bOnIcons = false; ShowTab(Tab - 1); return true;
+		case ESDMenuInput::NextTab: bOnCard = false; bOnIcons = false; ShowTab(Tab + 1); return true;
+		default: return false;
+		}
+		Refresh();
+		return true;
 	}
 	const int32 Count = TabEntries()[Tab].Num();
 	switch (Input)
@@ -422,11 +525,13 @@ bool USDTitleWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 	case ESDMenuInput::PrevTab: bOnIcons = false; ShowTab(Tab - 1); return true;
 	case ESDMenuInput::NextTab: bOnIcons = false; ShowTab(Tab + 1); return true;
 	case ESDMenuInput::Left:
-		if (bOnIcons) Icon = (Icon + kIconCount - 1) % kIconCount;
+		if (bOnIcons) Icon = FMath::Max(Icon - 1, 0);
 		else { ShowTab(Tab - 1); return true; }
 		break;
 	case ESDMenuInput::Right:
-		if (bOnIcons) Icon = (Icon + 1) % kIconCount;
+		// right of the last icon: the character card
+		if (bOnIcons && Icon == kIconCount - 1 && Cards.Num() > 0) bOnCard = true;
+		else if (bOnIcons) Icon = Icon + 1;
 		else { ShowTab(Tab + 1); return true; }
 		break;
 	case ESDMenuInput::Up:
@@ -455,7 +560,7 @@ void USDTitleWidget::Run(EAction Action)
 	case EAction::Versus: if (GM) GM->StartSelect(false); break;
 	case EAction::VersusCpu: if (GM) GM->StartSelect(true); break;
 	case EAction::Training: if (GM) GM->StartSelect(true, true); break;
-	case EAction::HowToPlay: ShowHelp(true); break;
+	case EAction::HowToPlay: ShowPage(EPage::Help); break;
 	case EAction::Quit: if (GM) GM->QuitGame(); break;
 	default: break;
 	}

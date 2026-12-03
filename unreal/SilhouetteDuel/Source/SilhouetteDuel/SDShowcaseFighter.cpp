@@ -29,6 +29,8 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 {
 	CharacterId = Info.Id;
 	IdleClip = Info.IdleClip;
+	Moves.Reset();
+	LastMove.Empty();
 	SetFacing(bFaceRight, TurnToCamera);
 
 	// the clips: index the character's anim folder by clip name
@@ -169,6 +171,46 @@ float ASDShowcaseFighter::PlayClip(const FString& Name, float From)
 	Mesh->SetPosition(From, false);
 	TauntLeft = FMath::Max(Clip->GetPlayLength() - From, 0.01f);
 	return TauntLeft;
+}
+
+float ASDShowcaseFighter::PlayRandomMove()
+{
+	if (Moves.Num() == 0)
+	{
+		// data/kombat.json: characters.<id>.attacks.<name>.clip
+		FString Text;
+		TSharedPtr<FJsonObject> Json;
+		const FString Path = FString(UTF8_TO_TCHAR(SD_REPO_DIR)) / TEXT("data/kombat.json");
+		const TSharedPtr<FJsonObject>* Chars = nullptr;
+		const TSharedPtr<FJsonObject>* Char = nullptr;
+		const TSharedPtr<FJsonObject>* Attacks = nullptr;
+		if (FFileHelper::LoadFileToString(Text, *Path) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) && Json
+			&& Json->TryGetObjectField(TEXT("characters"), Chars) && (*Chars)->TryGetObjectField(CharacterId, Char)
+			&& (*Char)->TryGetObjectField(TEXT("attacks"), Attacks))
+		{
+			for (const auto& Pair : (*Attacks)->Values)
+			{
+				const TSharedPtr<FJsonObject>* Attack = nullptr;
+				FString Clip;
+				if (Pair.Value->TryGetObject(Attack) && (*Attack)->TryGetStringField(TEXT("clip"), Clip) && ClipPaths.Contains(Clip))
+				{
+					Moves.AddUnique(Clip);
+				}
+			}
+		}
+	}
+	if (Moves.Num() == 0)
+	{
+		return PlayTaunt();
+	}
+	// never the same one twice in a row
+	FString Pick = Moves[FMath::RandRange(0, Moves.Num() - 1)];
+	if (Pick == LastMove && Moves.Num() > 1)
+	{
+		Pick = Moves[(Moves.IndexOfByKey(Pick) + 1) % Moves.Num()];
+	}
+	LastMove = Pick;
+	return PlayClip(Pick);
 }
 
 void ASDShowcaseFighter::MoveTo(const FVector& Target, float Seconds)
