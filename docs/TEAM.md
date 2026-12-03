@@ -1,0 +1,136 @@
+# Team and Work Split
+
+## Game flow
+
+```
+Title -> Select -> Arena (one or more rounds) -> Result
+           ^                                       |
+           +---------- rematch / back to select ---+
+```
+
+Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are changed with
+`USDGameInstance::OpenScreen(...)`.
+
+## Areas
+
+| Area | Owner | Scope | Files and maps | Design |
+|---|---|---|---|---|
+| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*`, `SDFighterActor.*`, `SDAnimInstance.*`, map `Arena` | State pattern for fighter states; data-driven moves |
+| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDResultGameMode.*`, `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select`, `Result` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
+| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundManager.*`, `SDAnnouncer.*` | Observer pattern via `ISDFightObserver` |
+| CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
+
+Every file and map has one owner. The shared interfaces below are changed only when all three agree.
+
+## Shared interfaces
+
+### USDGameInstance (`Source/SilhouetteDuel/SDGameInstance.h`)
+
+Survives map changes and carries data between screens: the match setup from Select to Arena, and the
+match result from Arena to Result.
+
+```cpp
+USDGameInstance* GI = USDGameInstance::Get(this);
+
+// Select
+for (const FSDCharacterInfo& C : GI->GetRoster()) { /* C.Id, C.Name */ }
+FSDMatchSetup Setup;
+Setup.Characters[0] = TEXT("frank");
+Setup.Characters[1] = TEXT("frank");
+GI->SetMatchSetup(Setup);
+GI->OpenScreen(ESDScreen::Fight);
+
+// Result
+const FSDMatchResult& R = GI->GetMatchResult();   // Winner, RoundsWon[2], Finish, MaxCombo[2]
+```
+
+The fight reads the setup when it starts. Opened directly from the editor, Arena uses Frank vs Frank.
+Only `frank` is currently playable in Unreal; `boxer` and `blade` come from the earlier browser version.
+
+### ISDFightHost / ISDFightObserver (`Source/SilhouetteDuel/SDFightInterfaces.h`)
+
+`ASDFightGameMode` implements `ISDFightHost`: current status (health, meter, combo), start a round,
+pause, end the match. Anything that needs fight events implements `ISDFightObserver` and registers
+with the host.
+
+```cpp
+UCLASS()
+class USDFightHUDWidget : public UUserWidget, public ISDFightObserver
+{
+	GENERATED_BODY()
+protected:
+	virtual void NativeConstruct() override
+	{
+		Super::NativeConstruct();
+		if (ISDFightHost* Host = ISDFightHost::Get(this)) Host->AddFightObserver(this);
+	}
+	virtual void NativeDestruct() override   // must unregister: the host holds a raw pointer
+	{
+		if (ISDFightHost* Host = ISDFightHost::Get(this)) Host->RemoveFightObserver(this);
+		Super::NativeDestruct();
+	}
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override
+	{
+		Super::NativeTick(Geometry, DeltaTime);
+		if (ISDFightHost* Host = ISDFightHost::Get(this))
+		{
+			const FSDFightStatus S = Host->GetFightStatus();   // S.Fighters[i].HealthFraction(), ...
+		}
+	}
+	virtual void OnFightEvent(const FSDFightEvent& E, const FSDFightStatus& S) override
+	{
+		// E.Type: Hit, Block, Launch, Knockdown, Throw, FatalBlow, Armor, FinishHim, Fatality, KO
+	}
+};
+```
+
+Round flow (`USDRoundManager`):
+
+1. On start, call `Host->SetAutoRestart(false)`. Without a round manager the host restarts the fight 7 s after a KO.
+2. Round intro: `SetFightPaused(true)`, show ROUND n / FIGHT, then `SetFightPaused(false)`.
+3. A `KO` or `Fatality` event gives the round to the attacker.
+4. If nobody has `RoundsToWin` yet, call `Host->StartRound()` after a short delay (meter carries over).
+5. Otherwise fill an `FSDMatchResult` and call `Host->EndMatch(Result)`; this opens the Result screen.
+6. On time-out the higher health wins, with `Finish = ESDFinishKind::TimeOver`.
+
+The pause menu uses `SetFightPaused` as well.
+
+### InputSource (`src/fight/InputSource.h`)
+
+Plain C++, no Unreal needed. Returns one fighter's input for each frame (1/60 s).
+
+```cpp
+class CpuEasy : public sd::fight::InputSource {
+public:
+    sd::fight::FrameInput nextInput(const sd::fight::Fight& fight, int self) override;
+};
+```
+
+Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it replaces the training dummy
+(`DummyInput`) in the fight GameMode.
+
+## Placeholders
+
+- `SDHUD.cpp` draws the bars and text with `DrawText`; it is replaced by the HUD widgets.
+- The `Banner` (FINISH HIM, K.O.) and `Call` (KOUNTER) strings in `SDFightGameMode` go away once `USDAnnouncer` exists.
+- The game starts in Arena; `GameDefaultMap` in `Config/DefaultEngine.ini` moves to Title once it exists.
+
+## Fonts
+
+The Chinese title and character names need a font with Chinese glyphs; the engine fonts have none.
+Noto Serif TC or Noto Sans TC (Google Fonts, OFL) are fine for this. Fonts live in `Content/SD/Fonts/`
+and are shared by all screens.
+
+## Working on the repository
+
+- Commits are made on this computer under each author's own name:
+  ```
+  git -c user.name="<name>" -c user.email="<GitHub email>" commit -m "..."
+  ```
+  The email must be a verified email of the author's GitHub account (or its noreply address).
+- Before committing: `build_tests.bat` passes, and the Unreal project compiles.
+- Unreal classes go in `unreal/SilhouetteDuel/Source/SilhouetteDuel/`. Core C++ goes in `src/fight/`
+  and its `.cpp` files are added to `CMakeLists.txt` and `build_tests.bat`.
+- Maps (`.umap`) cannot be merged; only the owner saves a map.
+- Animation packs, `*.fbx` and downloaded archives are git-ignored and stay out of the repository.
+- Code, comments and in-game English text are in English; Chinese is used only for on-screen names and the title.
