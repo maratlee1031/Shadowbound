@@ -4,8 +4,8 @@
 
 namespace
 {
-	constexpr float kBarHeight = 16.f;
-	constexpr float kGap = 6.f;
+	constexpr float kBarHeight = 9.f;
+	constexpr float kGap = 5.f;
 	constexpr float kTop = 30.f;   // room above the bars for "FATAL BLOW"
 }
 
@@ -43,10 +43,11 @@ void USDMeterBar::Draw(const FSDHudCanvas& C) const
 	{
 		const float X = FromOuter(C, b * (BarW + kGap), BarW);
 		const float Part = FMath::Clamp(Shown - b, 0.f, 1.f);
-		C.Box(FVector2D(X - 2.f, kTop - 2.f), FVector2D(BarW + 4.f, kBarHeight + 4.f), FLinearColor(0.f, 0.f, 0.f, 0.85f));
-		C.Box(FVector2D(X, kTop), FVector2D(BarW, kBarHeight), FLinearColor(0.05f, 0.07f, 0.12f, 0.9f));
+		C.Box(FVector2D(X - 3.f, kTop - 3.f), FVector2D(BarW + 6.f, kBarHeight + 6.f), Srgb(156, 122, 85, 0.85f));
+		C.Box(FVector2D(X - 2.f, kTop - 2.f), FVector2D(BarW + 4.f, kBarHeight + 4.f), Srgb(26, 15, 8, 0.92f));
+		C.Box(FVector2D(X, kTop), FVector2D(BarW, kBarHeight), Srgb(46, 28, 20, 0.9f));
 		const bool bFull = Part >= 1.f;
-		FLinearColor Color = bFull ? FLinearColor(0.25f, 0.65f, 1.f) : FLinearColor(0.12f, 0.3f, 0.55f);
+		FLinearColor Color = bFull ? Srgb(240, 168, 64) : Srgb(154, 100, 40);
 		Color = FMath::Lerp(Color, FLinearColor::White, Glow[b] * 0.8f);
 		Color.A = 1.f;
 		const float Len = BarW * Part;
@@ -55,7 +56,7 @@ void USDMeterBar::Draw(const FSDHudCanvas& C) const
 	if (bFatalBlow)
 	{
 		const float Blink = 0.55f + 0.45f * FMath::Abs(FMath::Sin(Time * 5.f));
-		C.ShadowText(TEXT("FATAL BLOW"), Font(22), FVector2D(Side == 0 ? 0.f : W, 0.f), FLinearColor(1.f, 0.18f, 0.08f, Blink),
+		C.ShadowText(TEXT("FATAL BLOW"), Font(24), FVector2D(Side == 0 ? 0.f : W, 0.f), FLinearColor(1.f, 0.18f, 0.08f, Blink),
 			FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
 	}
 }

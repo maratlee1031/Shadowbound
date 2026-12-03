@@ -10,10 +10,11 @@ class USDFightHUDWidget;
 
 // Runs a match as rounds (best of three by default), MK style:
 //   ROUND n ... FIGHT: the fight is frozen for the words, then goes.
-//   The clock runs down while both fighters can still fight; it stops at FINISH HIM.
+//   The clock runs down while both fighters can still fight; it stops at SEAL THEIR FATE.
 //   A knockout wins the round. In a round that would not end the match, a fighter brought to no health
-//   is simply knocked out; in the round that would, the announcer calls FINISH HIM and the round ends
-//   with the finishing blow (K.O.) or a fatality (FATALITY, once the kill has played).
+//   is simply knocked out; in the round that would, the announcer calls SEAL THEIR FATE and the round
+//   ends with the finishing blow or a fatality (FATALITY, once the kill has played). A round's end shows
+//   who won it ("FRANK WINS").
 //   Time over: the fighter with more health wins the round (equal health: nobody, the round is replayed).
 //   When a fighter has won enough rounds: "<NAME> WINS", then the result screen (or, while there is no
 //   result screen yet, a new match).
@@ -40,6 +41,8 @@ private:
 	void EndRound(int32 RoundWinner, ESDFinishKind Kind, float Wait);
 	void ShowRounds();
 	void Say(const FString& Word, const FLinearColor& Color, float Seconds, const FString& Voice);
+	// "<NAME> WINS" for fighter Winner (nothing for -1, a drawn round)
+	void SayWinner(int32 Winner, const FSDFightStatus& Status, float Seconds);
 
 	ISDFightHost* Host = nullptr;
 	UPROPERTY(Transient)
@@ -56,7 +59,9 @@ private:
 	int32 LastFrame = 0;        // the fight frame the clock last counted to
 	bool bSaidFight = false;
 	bool bStarting = false;     // inside our own StartRound call
-	bool bFinishing = false;    // FINISH HIM was called: waiting for the finishing blow
+	bool bFinishing = false;    // SEAL THEIR FATE was called: waiting for the finishing blow
+	bool bSaidWinner = false;   // this round's winner has been shown
+	float MatchHold = 3.5f;     // seconds the match's end stays up before the result
 	int32 FatalityFrame = -1;   // the fight frame a fatality began, until its word is said
 	int32 FatalityBy = 0;
 	ESDFinishKind LastFinish = ESDFinishKind::KO;

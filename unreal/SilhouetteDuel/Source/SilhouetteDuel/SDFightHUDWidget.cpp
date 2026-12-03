@@ -11,9 +11,9 @@
 
 namespace
 {
-	constexpr float kEdge = 70.f;        // from the screen's sides to the bars
-	constexpr float kBarWidth = 780.f;   // each health bar (the clock fills the gap between them)
-	constexpr float kTop = 40.f;
+	constexpr float kEdge = 40.f;        // from the screen's sides to the bars
+	constexpr float kBarWidth = 850.f;   // each health bar (the clock fills the gap between them)
+	constexpr float kTop = 48.f;         // the bars' top; the clock's ring is centred on them
 }
 
 template <class T>
@@ -43,12 +43,12 @@ TSharedRef<SWidget> USDFightHUDWidget::RebuildWidget()
 			const FVector2D Top(bLeft ? 0.f : 1.f, 0.f);
 			const FVector2D Bottom(bLeft ? 0.f : 1.f, 1.f);
 			const float Out = bLeft ? kEdge : -kEdge;
-			Health[s] = AddPart<USDHealthBar>(s, Top, FVector2D(Out, kTop), FVector2D(kBarWidth, 80.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
+			Health[s] = AddPart<USDHealthBar>(s, Top, FVector2D(Out, kTop), FVector2D(kBarWidth, 70.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
 			// the meters above the controls' band along the bottom
-			Meter[s] = AddPart<USDMeterBar>(s, Bottom, FVector2D(Out, -112.f), FVector2D(420.f, 50.f), FVector2D(bLeft ? 0.f : 1.f, 1.f));
-			Combo[s] = AddPart<USDComboCounter>(s, Top, FVector2D(bLeft ? 90.f : -90.f, 230.f), FVector2D(460.f, 180.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
+			Meter[s] = AddPart<USDMeterBar>(s, Bottom, FVector2D(Out, -112.f), FVector2D(520.f, 50.f), FVector2D(bLeft ? 0.f : 1.f, 1.f));
+			Combo[s] = AddPart<USDComboCounter>(s, Top, FVector2D(bLeft ? 60.f : -60.f, 190.f), FVector2D(460.f, 200.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
 		}
-		Clock = AddPart<USDRoundClock>(0, FVector2D(0.5f, 0.f), FVector2D(0.f, kTop - 6.f), FVector2D(1920.f - 2.f * (kEdge + kBarWidth), 120.f), FVector2D(0.5f, 0.f));
+		Clock = AddPart<USDRoundClock>(0, FVector2D(0.5f, 0.f), FVector2D(0.f, kTop + 9.f - 48.f) /* the ring's middle on the bars' */, FVector2D(1920.f - 2.f * (kEdge + kBarWidth), 130.f), FVector2D(0.5f, 0.f));
 		Announcer = CreateWidget<USDAnnouncer>(this, USDAnnouncer::StaticClass());
 		UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Announcer);
 		Slot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
@@ -154,8 +154,6 @@ void USDFightHUDWidget::OnFightEvent(const FSDFightEvent& E, const FSDFightStatu
 	}
 	if (E.Combo >= 2)
 	{
-		const FSDFighterStatus& Victim = Status.Fighters[1 - E.Attacker];
-		const int32 Percent = FMath::RoundToInt(100.f * float(Status.Fighters[E.Attacker].ComboDamage) / float(FMath::Max(1, Victim.MaxHealth)));
-		C->Hit(E.Combo, Percent);
+		C->Hit(E.Combo, Status.Fighters[E.Attacker].ComboDamage);
 	}
 }

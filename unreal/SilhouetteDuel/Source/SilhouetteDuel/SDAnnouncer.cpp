@@ -45,8 +45,16 @@ void USDAnnouncer::Draw(const FSDHudCanvas& C) const
 	const float Out = FMath::Clamp(Left / kFadeOut, 0.f, 1.f);
 	// comes in at 1.4 times its size and settles
 	const float Scale = FMath::Lerp(1.4f, 1.f, FMath::SmoothStep(0.f, 1.f, In));
-	FLinearColor Shade = Color;
-	Shade.A = FMath::Min(In * 2.f, 1.f) * Out;
-	const FVector2D Middle(C.Size().X / 2.f, C.Size().Y * 0.4f);
-	C.ShadowText(Word, BigFont(int32(110.f * Scale)), Middle, Shade, FVector2D(0.5f, 0.5f), 5.f);
+	const float Alpha = FMath::Min(In * 2.f, 1.f) * Out;
+	// shaded like hot metal: darker at the top, lit in the middle
+	auto Shade = [&](const FLinearColor& Base, float Light)
+	{
+		FLinearColor Result = Base * Light;
+		Result.A = Alpha;
+		return Result;
+	};
+	FLinearColor Lit = FMath::Lerp(Color, FLinearColor(1.f, 0.9f, 0.55f), 0.6f);
+	Lit.A = Alpha;
+	const FVector2D Middle(C.Size().X / 2.f, C.Size().Y * 0.42f);
+	C.ShadedText(Word, Font(int32(150.f * Scale)), Middle, Shade(Color, 0.7f), Lit, Shade(Color, 0.9f), FVector2D(0.5f, 0.5f));
 }

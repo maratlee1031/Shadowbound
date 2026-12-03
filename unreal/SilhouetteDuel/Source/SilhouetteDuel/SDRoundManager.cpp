@@ -7,9 +7,9 @@ namespace
 {
 	constexpr float kRoundWordFor = 1.5f;    // "ROUND n" stays this long, then "FIGHT" and the fight goes
 	constexpr int32 kFatalityFrames = 150;   // the kill's length in fight frames (the host's cinematic)
-	const FLinearColor kWhite(1.f, 1.f, 1.f);
-	const FLinearColor kRed(0.95f, 0.1f, 0.05f);
-	const FLinearColor kGold(1.f, 0.8f, 0.2f);
+	const FLinearColor kWhite(0.96f, 0.88f, 0.72f);   // the words' cream
+	const FLinearColor kRed(0.92f, 0.22f, 0.04f);
+	const FLinearColor kGold(1.f, 0.78f, 0.25f);
 }
 
 void USDRoundManager::Begin(ISDFightHost* InHost, USDFightHUDWidget* InHud, const FSDMatchSetup& Setup)
@@ -45,6 +45,16 @@ void USDRoundManager::Say(const FString& Word, const FLinearColor& Color, float 
 	}
 }
 
+void USDRoundManager::SayWinner(int32 Winner, const FSDFightStatus& Status, float Seconds)
+{
+	if (Winner < 0 || Winner > 1)
+	{
+		return;
+	}
+	bSaidWinner = true;
+	Say(Status.Fighters[Winner].Id.ToUpper() + TEXT(" WINS"), kGold, Seconds, TEXT("Wins"));
+}
+
 void USDRoundManager::ShowRounds()
 {
 	if (Hud)
@@ -67,6 +77,7 @@ void USDRoundManager::StartIntro(bool bNewRound)
 	TimeLeft = RoundSeconds;
 	bSaidFight = false;
 	bFinishing = false;
+	bSaidWinner = false;
 	FatalityFrame = -1;
 	if (Hud)
 	{
@@ -161,7 +172,12 @@ void USDRoundManager::Tick(float DeltaSeconds)
 				MatchWinner = Leader;
 				Phase = EPhase::MatchOver;
 				PhaseTime = 0.f;
-				Say(S.Fighters[Leader].Id.ToUpper() + TEXT(" WINS"), kGold, 3.f, TEXT("Wins"));
+				// the winner shown already at the last blow: only a moment more
+				MatchHold = bSaidWinner ? 1.f : 3.5f;
+				if (!bSaidWinner)
+				{
+					SayWinner(Leader, S, 3.f);   // after a fatality or the time running out
+				}
 			}
 			else
 			{
@@ -172,7 +188,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		break;
 
 	case EPhase::MatchOver:
-		if (PhaseTime >= 3.5f)
+		if (PhaseTime >= MatchHold)
 		{
 			if (FPackageName::DoesPackageExist(USDGameInstance::MapOf(ESDScreen::Result)))
 			{
@@ -231,18 +247,18 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 		if (Won[E.Attacker] + 1 >= RoundsToWin)
 		{
 			bFinishing = true;
-			Say(TEXT("FINISH HIM"), kRed, 3.f, TEXT("FinishHim"));
+			Say(TEXT("SEAL THEIR FATE"), kRed, 3.f, TEXT("SealTheirFate"));
 		}
 		else
 		{
-			Say(TEXT("K.O."), kWhite, 2.5f, TEXT("KO"));
+			SayWinner(E.Attacker, Status, 2.5f);
 			EndRound(E.Attacker, ESDFinishKind::KO, 3.5f);
 		}
 		return;
 	}
 	if (E.Type == ESDFightEventType::KO)
 	{
-		Say(TEXT("K.O."), kWhite, 2.5f, TEXT("KO"));
+		SayWinner(E.Attacker, Status, 3.f);
 		EndRound(E.Attacker, ESDFinishKind::KO, 4.f);
 	}
 }

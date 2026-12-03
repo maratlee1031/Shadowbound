@@ -6,7 +6,7 @@
 
 struct FSDFighterStatus;
 
-// One fighter's health across the top of the screen, its name under it. The bar empties towards the
+// One fighter's health in a thin bar along the top of the screen, its name and points under it. The bar empties towards the
 // screen's edge (the left fighter's from the right end, the right fighter's from the left end). A blow
 // leaves a red stretch where the health was; it holds a moment, then drains away to the new health.
 UCLASS()
@@ -30,5 +30,7 @@ private:
 	float Flash = 0.f;      // 0..1: the bar flashes white for a moment when hit
 	float Time = 0.f;
 	bool bDazed = false;
+	int32 Points = 0;       // health points, for the numbers under the bar
+	int32 MaxPoints = 1;
 	bool bShown = false;     // false until the first Show: then the bar starts where the fighter is
 };

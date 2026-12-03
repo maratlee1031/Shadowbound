@@ -16,13 +16,22 @@ struct FSDHudCanvas
 	FVector2D Size() const { return Geometry.GetLocalSize(); }
 	// a filled rectangle
 	void Box(const FVector2D& At, const FVector2D& BoxSize, const FLinearColor& Color) const;
+	// a filled circle round `Centre`; LayerUp puts it over circles drawn with a lower one
+	void Circle(const FVector2D& Centre, float Diameter, const FLinearColor& Color, int32 LayerUp = 0) const;
 	// a line of text. Align: which point of the text sits on `At` (0, 0 its top left; 0.5, 0.5 its centre)
 	void Text(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Color,
 		const FVector2D& Align = FVector2D::ZeroVector) const;
 	// the same, with a dark copy a little down and right of it, so it reads over a bright stage
 	void ShadowText(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Color,
 		const FVector2D& Align = FVector2D::ZeroVector, float Shadow = 3.f) const;
+	// a big word: a dark edge round it, filled from Top through Middle (at mid-height) to Bottom
+	void ShadedText(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Top,
+		const FLinearColor& Middle, const FLinearColor& Bottom, const FVector2D& Align = FVector2D::ZeroVector) const;
+	// the size the line takes on screen (squeezed like the drawn text)
 	static FVector2D Measure(const FString& Line, const FSlateFontInfo& Font);
+
+private:
+	void DrawLine(const FString& Line, const FSlateFontInfo& Font, const FVector2D& TopLeft, const FLinearColor& Color, int32 LayerUp) const;
 };
 
 // The base of every piece of the fight HUD (a health bar, a meter, the combo counter, the clock, the
@@ -38,10 +47,13 @@ public:
 	void SetSide(int32 InSide) { Side = InSide; }
 	virtual void Advance(float DeltaSeconds) {}
 
-	// the HUD's fonts: numbers and names in Windows' Bahnschrift (condensed), big words in Road Rage
-	// (read from raw_assets/font/, personal-use licence, not in git); the engine's bold font without them
+	// the HUD's font: Trajan Pro (read from raw_assets/font/trajan/, not in git), drawn squeezed to
+	// TextSqueeze of its width so it stands tall and narrow. Without it: Windows' Bahnschrift Condensed,
+	// not squeezed
 	static FSlateFontInfo Font(int32 Size, bool bBold = true);
-	static FSlateFontInfo BigFont(int32 Size);
+	static float TextSqueeze();
+	// a colour given as on screen (0-255 sRGB, like a colour picker), turned into Slate's linear colour
+	static FLinearColor Srgb(uint8 R, uint8 G, uint8 B, float A = 1.f);
 
 protected:
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,

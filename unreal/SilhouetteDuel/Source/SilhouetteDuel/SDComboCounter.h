@@ -13,8 +13,8 @@ class USDComboCounter : public USDHudPart
 	GENERATED_BODY()
 
 public:
-	// a hit of the combo: Hits so far, the combo's damage as a percentage of the other's health
-	void Hit(int32 Hits, int32 DamagePercent);
+	// a hit of the combo: Hits so far, and the damage the combo has done (health points)
+	void Hit(int32 Hits, int32 ComboDamage);
 	void Call(const FString& Word);
 	void Clear();
 	virtual void Advance(float DeltaSeconds) override;

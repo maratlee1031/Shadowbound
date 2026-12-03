@@ -2,10 +2,9 @@
 
 namespace
 {
-	constexpr float kBoxWidth = 104.f;
-	constexpr float kBoxHeight = 78.f;
-	constexpr float kMark = 16.f;
-	constexpr float kMarkGap = 8.f;
+	constexpr float kRing = 96.f;     // the clock's ring, across
+	constexpr float kMark = 13.f;
+	constexpr float kMarkGap = 7.f;
 }
 
 void USDRoundClock::SetRounds(int32 Won0, int32 Won1, int32 InToWin)
@@ -18,28 +17,30 @@ void USDRoundClock::SetRounds(int32 Won0, int32 Won1, int32 InToWin)
 void USDRoundClock::Draw(const FSDHudCanvas& C) const
 {
 	const float W = float(C.Size().X);
-	const float BoxX = (W - kBoxWidth) / 2.f;
-	C.Box(FVector2D(BoxX, 0.f), FVector2D(kBoxWidth, kBoxHeight), FLinearColor(0.f, 0.f, 0.f, 0.85f));
-	C.Box(FVector2D(BoxX + 3.f, 3.f), FVector2D(kBoxWidth - 6.f, kBoxHeight - 6.f), FLinearColor(0.1f, 0.08f, 0.07f, 0.9f));
+	const FVector2D Centre(W / 2.f, kRing / 2.f);
+	// a light rim, a dark ring, a light inner line and the dark face
+	C.Circle(Centre, kRing + 2.f, Srgb(156, 122, 85, 0.95f), 0);
+	C.Circle(Centre, kRing - 2.f, Srgb(26, 15, 8, 0.95f), 1);
+	C.Circle(Centre, kRing - 14.f, Srgb(138, 104, 68, 0.95f), 2);
+	C.Circle(Centre, kRing - 18.f, Srgb(30, 18, 10, 0.92f), 3);
 	// the last ten seconds in red, blinking
-	FLinearColor Color = FLinearColor::White;
+	FLinearColor Color = Srgb(242, 212, 154);
 	if (Seconds >= 0 && Seconds <= 10)
 	{
-		Color = FLinearColor(1.f, 0.2f, 0.1f, 0.6f + 0.4f * FMath::Abs(FMath::Cos(Time * 3.14f)));
+		Color = FLinearColor(1.f, 0.25f, 0.1f, 0.6f + 0.4f * FMath::Abs(FMath::Cos(Time * 3.14f)));
 	}
 	const FString Text = Seconds >= 0 ? FString::Printf(TEXT("%02d"), Seconds) : FString(TEXT("--"));
-	C.ShadowText(Text, Font(54), FVector2D(W / 2.f, kBoxHeight / 2.f), Color, FVector2D(0.5f, 0.5f), 2.f);
-	// the round marks: under the box, the left side's going left from the middle, the right side's right
+	C.ShadowText(Text, Font(46), Centre + FVector2D(0.f, 3.f), Color, FVector2D(0.5f, 0.5f), 2.f);
+	// the round marks: under the ring, the left side's going left from the middle, the right side's right
 	for (int32 s = 0; s < 2; ++s)
 	{
 		for (int32 r = 0; r < ToWin; ++r)
 		{
 			const float Step = r * (kMark + kMarkGap);
-			const float X = s == 0 ? W / 2.f - 8.f - kMark - Step : W / 2.f + 8.f + Step;
-			const FVector2D At(X, kBoxHeight + 8.f);
-			C.Box(At - FVector2D(2.f, 2.f), FVector2D(kMark + 4.f, kMark + 4.f), FLinearColor(0.f, 0.f, 0.f, 0.85f));
-			const bool bLit = r < Won[s];
-			C.Box(At, FVector2D(kMark, kMark), bLit ? FLinearColor(0.96f, 0.74f, 0.16f) : FLinearColor(0.15f, 0.13f, 0.12f, 0.9f));
+			const float X = s == 0 ? W / 2.f - 6.f - kMark / 2.f - Step : W / 2.f + 6.f + kMark / 2.f + Step;
+			const FVector2D At(X, kRing + 14.f);
+			C.Circle(At, kMark + 4.f, Srgb(156, 122, 85, 0.9f), 0);
+			C.Circle(At, kMark, r < Won[s] ? Srgb(242, 190, 90) : Srgb(30, 18, 10, 0.92f), 1);
 		}
 	}
 }
