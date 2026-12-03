@@ -4,12 +4,14 @@
 #include "Blueprint/UserWidget.h"
 #include "SDScreenWidget.generated.h"
 
+struct FCompositeFont;
 class UBorder;
 class UCanvasPanel;
+class UImage;
 class UTextBlock;
 
 // The buttons a menu understands, the same on a pad and on the keyboard
-enum class ESDMenuInput : uint8 { Up, Down, Left, Right, Confirm, Back };
+enum class ESDMenuInput : uint8 { Up, Down, Left, Right, Confirm, Back, PrevTab, NextTab };
 
 // The base of every menu screen (title, select, result, pause). A screen builds its layout in C++
 // (BuildLayout) and reacts to the menu buttons of player 0 or 1 (OnMenuInput); the screen's GameMode
@@ -35,15 +37,29 @@ protected:
 	UTextBlock* AddText(UCanvasPanel* Parent, const FString& Text, int32 Size, const FLinearColor& Color,
 		const FVector2D& Anchor, const FVector2D& Offset, const FVector2D& Align = FVector2D(0.5, 0.5));
 
+	UTextBlock* AddText(UCanvasPanel* Parent, const FString& Text, const FSlateFontInfo& Font, const FLinearColor& Color,
+		const FVector2D& Anchor, const FVector2D& Offset, const FVector2D& Align = FVector2D(0.5, 0.5));
+
+	// a picture (a texture or a render target) of `Size` pixels
+	UImage* AddImage(UCanvasPanel* Parent, UObject* Picture, const FVector2D& Anchor, const FVector2D& Offset,
+		const FVector2D& Size, const FVector2D& Align = FVector2D(0.5, 0.5));
+
 	// a filled box, optionally with centred text inside it
 	UBorder* AddBox(UCanvasPanel* Parent, const FLinearColor& Color, const FVector2D& Anchor, const FVector2D& Offset,
 		const FVector2D& Size, const FVector2D& Align = FVector2D(0.5, 0.5));
 
-	// the game's fonts. Display: big words (the title, VS, names) in Road Rage, read straight from
+	// the game's fonts. Display: big words in Road Rage, read straight from
 	// raw_assets/font/ (licence: personal use only, so it stays out of git; without it the engine's
 	// bold font is used). Body: menus and hints, and any Chinese text, in the engine's bold font.
 	static FSlateFontInfo TitleFont(int32 Size);
 	static FSlateFontInfo BodyFont(int32 Size);
+	// the menus' font: a thin, narrow sans (Windows' Bahnschrift, condensed), light or semibold, with
+	// Spacing between letters (1/1000 of the size); the engine's sans if it is missing
+	static FSlateFontInfo MenuFont(int32 Size, bool bBold = false, int32 Spacing = 0);
+	// pictograms (a pad, a power button, a person) from Windows' Segoe Fluent Icons; the menu font without it
+	static FSlateFontInfo IconFont(int32 Size);
+	// a font from %WINDIR%/Fonts (null if it is missing); SubFace picks a face or a variable font's named style
+	static TSharedPtr<const FCompositeFont> LoadWindowsFont(const TCHAR* File, int32 SubFace = 0);
 
 	static void SetText(UTextBlock* Block, const FString& Text);
 	static void SetTextColor(UTextBlock* Block, const FLinearColor& Color);

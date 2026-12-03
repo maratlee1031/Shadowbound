@@ -2,11 +2,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraActor.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMeshActor.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
-#include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "SDGameInstance.h"
 #include "SDShowcaseFighter.h"
@@ -14,75 +10,75 @@
 
 namespace
 {
-	// the camera: low, in front, looking a little up at the two fighters
-	const FVector kCameraAt(0.0, 760.0, 70.0);
-	const FRotator kCameraLook(7.0, -90.0, 0.0);   // (pitch, yaw, roll)
-	const FLinearColor kSilhouette(0.012f, 0.012f, 0.014f);
+	// the camera drifts round the middle of the stage, never stopping
+	const FVector kCentre(0.0, 0.0, 0.0);
+	constexpr double kOrbit = 430.0;        // the camera's distance from the middle
+	constexpr double kCameraHeight = 140.0;
 }
 
 USDScreenWidget* ASDTitleGameMode::CreateScreen()
 {
-	return CreateWidget<USDTitleWidget>(GetWorld(), USDTitleWidget::StaticClass());
+	TitleScreen = CreateWidget<USDTitleWidget>(GetWorld(), USDTitleWidget::StaticClass());
+	return TitleScreen;
 }
 
 void ASDTitleGameMode::BeginPlay()
 {
 	BuildScene();
-	Super::BeginPlay();
-}
-
-void ASDTitleGameMode::BuildScene()
-{
-	// the backdrop: a glowing wall from the fighters' feet up and a sun sitting on that horizon; there is
-	// no floor, so below the horizon is black and the fighters stand on the line between glow and dark
-	SpawnShape(TEXT("Cube"), FVector(0.0, -700.0, 700.0), FVector(80.0, 0.5, 14.0), FLinearColor(0.9f, 0.32f, 0.08f));
-	SpawnShape(TEXT("Sphere"), FVector(0.0, -660.0, 210.0), FVector(4.2, 0.05, 4.2), FLinearColor(1.f, 0.85f, 0.5f));
-	// lit from the front so the backdrop glows; the fighters are near black, so they stay silhouettes
-	SpawnLight(FRotator(-15.0, -90.0, 0.0), 9.f, FLinearColor(1.f, 0.8f, 0.6f), false, 2);
-	// a cold rim from behind traces their edges
-	SpawnLight(FRotator(-25.0, 90.0, 0.0), 4.f, FLinearColor(0.6f, 0.75f, 1.f), false, 1);
-	SpawnExposure(0.f);
-	Camera = SpawnCamera(kCameraAt, kCameraLook, 60.f);
-
-	// the two fighters: the first two playable characters (the same one twice if there is only one)
-	TArray<FSDCharacterInfo> Playable;
-	if (USDGameInstance* GI = USDGameInstance::Get(this))
+	Super::BeginPlay();   // (creates the screen)
+	// the character cards: a live portrait and a sentence about each playable character
+	if (USDGameInstance* GI = USDGameInstance::Get(this); GI && TitleScreen)
 	{
 		for (const FSDCharacterInfo& C : GI->GetRoster())
 		{
 			if (C.IsPlayable())
 			{
-				Playable.Add(C);
+				TitleScreen->AddCharacterCard(C.DisplayName(), ASDShowcaseFighter::TextOf(C.Id, TEXT("intro")), AddPortrait(C, USDTitleWidget::CardPictureWidth, USDTitleWidget::CardPictureHeight, 40.f, 230.0));
 			}
 		}
 	}
-	if (Playable.Num() == 0)
-	{
-		return;
-	}
-	for (int32 i = 0; i < 2; ++i)
-	{
-		const FSDCharacterInfo& Info = Playable[FMath::Min(i, Playable.Num() - 1)];
-		ASDShowcaseFighter* F = GetWorld()->SpawnActor<ASDShowcaseFighter>(FVector(i == 0 ? -125.0 : 125.0, 0.0, 0.0), FRotator::ZeroRotator);
-		F->SetCharacter(Info, kSilhouette, i == 0, 12.f);
-		F->MakeSilhouette();
-		Fighters.Add(F);
-	}
+}
+
+void ASDTitleGameMode::BuildScene()
+{
+	// a stand-in stage until the real backdrop: a dark floor fading into haze
+	SpawnShape(TEXT("Plane"), FVector(0.0, 0.0, 0.0), FVector(80.0, 80.0, 1.0), FLinearColor(0.02f, 0.02f, 0.022f));
+	SpawnFog(FLinearColor(0.05f, 0.03f, 0.03f), 0.01f);
+	SpawnLight(FRotator(-30.0, -60.0, 0.0), 2.f, FLinearColor(0.75f, 0.8f, 0.95f), true, 2);
+	SpawnLight(FRotator(-20.0, 90.0, 0.0), 4.f, FLinearColor(1.f, 0.2f, 0.12f), false, 1);
+	SpawnLook(0.f, 0.55f);
+	Camera = SpawnCamera(kCentre + FVector(0.0, kOrbit, kCameraHeight), FRotator(0.0, -90.0, 0.0), 50.f);
+
+	UpdateCamera();
 }
 
 void ASDTitleGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Time += DeltaSeconds;
-	if (Camera)
-	{
-		// a slow drift, so the picture lives
-		const double Sway = FMath::Sin(Time * 0.25) * 25.0;
-		Camera->SetActorLocation(kCameraAt + FVector(Sway, -FMath::Min(Time, 8.f) * 6.0, 0.0));
-	}
+	UpdateCamera();
 }
 
-void ASDTitleGameMode::StartSelect(bool bVersusCpu)
+void ASDTitleGameMode::UpdateCamera()
+{
+	if (!Camera)
+	{
+		return;
+	}
+	// it never stops: a slow swing round the middle, moving in and out a little
+	const double Angle = FMath::DegreesToRadians(25.0 * FMath::Sin(Time * 0.11) - 8.0);
+	const double Range = kOrbit + 45.0 * FMath::Sin(Time * 0.23);
+	const FVector Pos = kCentre + FVector(FMath::Sin(Angle) * Range, FMath::Cos(Angle) * Range, kCameraHeight + 12.0 * FMath::Sin(Time * 0.17));
+	const FVector Look = kCentre + FVector(0.0, 0.0, 115.0);
+	Camera->SetActorLocationAndRotation(Pos, (Look - Pos).Rotation());
+}
+
+void ASDTitleGameMode::QuitGame()
+{
+	UKismetSystemLibrary::QuitGame(this, GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false);
+}
+
+void ASDTitleGameMode::StartSelect(bool bVersusCpu, bool bPractice)
 {
 	USDGameInstance* GI = USDGameInstance::Get(this);
 	if (!GI)
@@ -91,11 +87,7 @@ void ASDTitleGameMode::StartSelect(bool bVersusCpu)
 	}
 	FSDMatchSetup Setup = GI->GetMatchSetup();
 	Setup.bVersusCpu = bVersusCpu;
+	Setup.bPractice = bPractice;
 	GI->SetMatchSetup(Setup);
 	GI->OpenScreen(ESDScreen::Select);
-}
-
-void ASDTitleGameMode::QuitGame()
-{
-	UKismetSystemLibrary::QuitGame(this, GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false);
 }

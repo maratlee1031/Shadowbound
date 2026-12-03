@@ -1,19 +1,26 @@
 #include "SDSelectWidget.h"
 
 #include "Components/Border.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
 #include "Components/TextBlock.h"
 
 namespace
 {
-	const FLinearColor kSideColor[2] = {FLinearColor(0.95f, 0.2f, 0.12f), FLinearColor(0.2f, 0.45f, 1.f)};
-	const FLinearColor kBoth(0.75f, 0.3f, 0.9f);
-	const FLinearColor kTile(0.08f, 0.08f, 0.09f, 0.92f);
-	const FLinearColor kTileLocked(0.04f, 0.04f, 0.045f, 0.92f);
-	const FLinearColor kWhite(0.95f, 0.93f, 0.9f);
-	const FLinearColor kGrey(0.4f, 0.4f, 0.42f);
-	const FVector2D kTileSize(210.0, 120.0);
-	constexpr double kTileGap = 18.0;
-	constexpr double kFrame = 6.0;   // the outline's width
+	const FLinearColor kSideColor[2] = {FLinearColor(0.9f, 0.1f, 0.08f), FLinearColor(0.2f, 0.45f, 1.f)};
+	const FLinearColor kBoth(0.7f, 0.3f, 0.9f);
+	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
+	const FLinearColor kGrey(0.6f, 0.6f, 0.62f);
+	const FLinearColor kSlot(0.05f, 0.05f, 0.055f, 0.85f);
+
+	// the tiles: one column down the middle of the 1920 x 1080 frame, between the two fighters
+	constexpr int32 kColumns = 1;
+	constexpr int32 kMinRows = 5;
+	constexpr double kTile = 116.0;
+	constexpr double kGap = 12.0;
+	constexpr double kFrame = 4.0;      // the cursor's outline
+	constexpr double kGridTop = 130.0;
+	constexpr double kNamesY = -80.0;   // from the bottom
 }
 
 void USDSelectWidget::Init(const TArray<FSDCharacterInfo>& InRoster, bool bVersusCpu)
@@ -24,100 +31,115 @@ void USDSelectWidget::Init(const TArray<FSDCharacterInfo>& InRoster, bool bVersu
 
 void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 {
-	AddText(Root, TEXT("SELECT YOUR FIGHTER"), 54, kWhite, FVector2D(0.5, 0.0), FVector2D(0.0, 70.0))->SetFont(TitleFont(80));
-
-	// the tiles, in one row centred at the bottom
-	const int32 N = Roster.Num();
-	const double RowWidth = N * kTileSize.X + (N - 1) * kTileGap;
-	for (int32 i = 0; i < N; ++i)
-	{
-		const FVector2D At(-RowWidth / 2 + i * (kTileSize.X + kTileGap) + kTileSize.X / 2, -150.0);
-		Frames.Add(AddBox(Root, FLinearColor::Transparent, FVector2D(0.5, 1.0), At, kTileSize + FVector2D(2 * kFrame, 2 * kFrame)));
-		UBorder* Tile = AddBox(Root, Roster[i].IsPlayable() ? kTile : kTileLocked, FVector2D(0.5, 1.0), At, kTileSize);
-		UTextBlock* Label = AddText(Root, Roster[i].IsPlayable() ? Roster[i].DisplayName() : TEXT("?"), 30,
-			Roster[i].IsPlayable() ? kWhite : kGrey, FVector2D(0.5, 1.0), At);
-		(void)Label;
-		Tiles.Add(Tile);
-	}
-
-	// each side's name plate: left for side 0, right for side 1
+	// first (so behind everything): the two halves of the screen, each side's camera's picture
 	for (int32 s = 0; s < 2; ++s)
 	{
-		const FVector2D Anchor(s == 0 ? 0.05 : 0.95, 0.25);
-		const FVector2D Align(s == 0 ? 0.0 : 1.0, 0.5);
-		Tags[s] = AddText(Root, s == 0 ? TEXT("1P") : (bCpu ? TEXT("CPU") : TEXT("2P")), 34, kSideColor[s], Anchor, FVector2D(0.0, -62.0), Align);
-		Names[s] = AddText(Root, TEXT(""), 64, kWhite, Anchor, FVector2D(0.0, 0.0), Align);
-		Ready[s] = AddText(Root, TEXT("READY"), 34, kSideColor[s], Anchor, FVector2D(0.0, 62.0), Align);
-		Ready[s]->SetVisibility(ESlateVisibility::Hidden);
+		Halves[s] = AddImage(Root, nullptr, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D(1.0, 1.0), FVector2D::ZeroVector);
+		UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(Halves[s]->Slot);
+		Slot->SetAnchors(FAnchors(s * 0.5f, 0.f, 0.5f + s * 0.5f, 1.f));
+		Slot->SetOffsets(FMargin(0.f));
 	}
-	Versus = AddText(Root, TEXT("VS"), 180, kWhite, FVector2D(0.5, 0.42), FVector2D(0.0, 0.0));
-	Versus->SetFont(TitleFont(240));
-	Versus->SetVisibility(ESlateVisibility::Hidden);
-	AddText(Root, TEXT("MOVE  stick / arrows      CHOOSE  A / Enter      BACK  B / Esc"), 20, kGrey, FVector2D(0.5, 1.0), FVector2D(0.0, -40.0));
-	RefreshTiles();
+	AddText(Root, TEXT("SELECT YOUR FIGHTER"), MenuFont(20, true, 200), kGrey, FVector2D(0.5, 0.0), FVector2D(0.0, 60.0));
+
+	const int32 Count = FMath::Max(Roster.Num(), kColumns * kMinRows);
+	const double Width = kColumns * kTile + (kColumns - 1) * kGap;
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const FVector2D At(-Width / 2 + kTile / 2 + (i % kColumns) * (kTile + kGap), kGridTop + kTile / 2 + (i / kColumns) * (kTile + kGap));
+		Frames.Add(AddBox(Root, FLinearColor::Transparent, FVector2D(0.5, 0.0), At, FVector2D(kTile + 2 * kFrame, kTile + 2 * kFrame)));
+		AddBox(Root, kSlot, FVector2D(0.5, 0.0), At, FVector2D(kTile, kTile));
+		const bool bPlayable = Roster.IsValidIndex(i) && Roster[i].IsPlayable();
+		Portraits.Add(bPlayable ? AddImage(Root, nullptr, FVector2D(0.5, 0.0), At, FVector2D(kTile, kTile)) : nullptr);
+		if (!bPlayable)
+		{
+			AddText(Root, TEXT("?"), MenuFont(40, true), FLinearColor(0.25f, 0.25f, 0.27f), FVector2D(0.5, 0.0), At);
+		}
+	}
+
+	// FRANK  VS  BLADE
+	Names[0] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(-60.0, kNamesY), FVector2D(1.0, 0.5));
+	Names[1] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(60.0, kNamesY), FVector2D(0.0, 0.5));
+	Versus = AddText(Root, TEXT("VS"), MenuFont(26, true, 40), kWhite, FVector2D(0.5, 1.0), FVector2D(0.0, kNamesY));
+
+	AddText(Root, TEXT("A / ENTER   CONFIRM          B / ESC   BACK"), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
+		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
+	Refresh();
 }
 
-void USDSelectWidget::RefreshTiles()
+void USDSelectWidget::SetHalves(UTexture* Left, UTexture* Right)
 {
+	UTexture* Pictures[2] = {Left, Right};
+	for (int32 s = 0; s < 2; ++s)
+	{
+		if (Halves[s] && Pictures[s])
+		{
+			Halves[s]->SetBrushResourceObject(Pictures[s]);
+		}
+	}
+}
+
+void USDSelectWidget::SetPortrait(int32 Tile, UTexture* Picture)
+{
+	if (Portraits.IsValidIndex(Tile) && Portraits[Tile] && Picture)
+	{
+		Portraits[Tile]->SetBrushResourceObject(Picture);
+	}
+}
+
+void USDSelectWidget::Refresh()
+{
+	// in a game against the computer the computer's cursor shows only once the player has chosen
+	const bool bShowRight = !bCpu || bLocked[0];
 	for (int32 i = 0; i < Frames.Num(); ++i)
 	{
-		const bool bOn[2] = {Cursor[0] == i, Cursor[1] == i};
-		// in a game against the computer the computer's cursor shows only once the player has chosen
-		const bool bShowRight = !bCpu || bLocked[0];
-		FLinearColor C = FLinearColor::Transparent;
-		if (bOn[0] && bOn[1] && bShowRight) C = kBoth;
-		else if (bOn[0]) C = kSideColor[0];
-		else if (bOn[1] && bShowRight) C = kSideColor[1];
-		Frames[i]->SetBrushColor(C);
+		const bool bOn0 = Cursor[0] == i;
+		const bool bOn1 = Cursor[1] == i && bShowRight;
+		Frames[i]->SetBrushColor(bOn0 && bOn1 ? kBoth : bOn0 ? kSideColor[0] : bOn1 ? kSideColor[1] : FLinearColor::Transparent);
+		if (Portraits[i])
+		{
+			// the tiles under a cursor are lit, the others dimmed
+			const float V = bOn0 || bOn1 ? 1.f : 0.55f;
+			Portraits[i]->SetColorAndOpacity(FLinearColor(V, V, V));
+		}
 	}
 	for (int32 s = 0; s < 2; ++s)
 	{
-		if (!Names[s])
-		{
-			continue;
-		}
-		const bool bShown = s == 0 || !bCpu || bLocked[0];
-		const FSDCharacterInfo* Info = Roster.IsValidIndex(Cursor[s]) ? &Roster[Cursor[s]] : nullptr;
-		SetText(Names[s], !bShown || !Info ? FString() : Info->IsPlayable() ? Info->DisplayName() : FString(TEXT("COMING SOON")));
-		Ready[s]->SetVisibility(bLocked[s] ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+		const bool bShown = s == 0 || bShowRight;
+		const FSDCharacterInfo* Info = bShown && Roster.IsValidIndex(Cursor[s]) ? &Roster[Cursor[s]] : nullptr;
+		SetText(Names[s], !Info ? FString(TEXT("?")) : Info->IsPlayable() ? Info->DisplayName() : FString(TEXT("COMING SOON")));
+		// a chosen name is white, one still being chosen grey
+		SetTextColor(Names[s], bLocked[s] ? kWhite : kGrey);
 	}
 }
 
 void USDSelectWidget::ShowCursor(int32 Side, int32 Tile)
 {
 	Cursor[Side] = Tile;
-	RefreshTiles();
+	Refresh();
 }
 
 void USDSelectWidget::ShowLocked(int32 Side, bool bInLocked)
 {
 	bLocked[Side] = bInLocked;
-	RefreshTiles();
+	Refresh();
 }
 
 void USDSelectWidget::ShowVersus()
 {
 	bVersus = true;
 	VersusTime = 0.f;
-	Versus->SetVisibility(ESlateVisibility::HitTestInvisible);
+	SetTextColor(Versus, kSideColor[0]);
 }
 
 void USDSelectWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 {
 	Super::NativeTick(Geometry, DeltaTime);
 	Time += DeltaTime;
-	// the cursors' outlines pulse a little
-	for (UBorder* F : Frames)
-	{
-		F->SetRenderOpacity(0.75f + 0.25f * FMath::Cos(Time * 6.f));
-	}
 	if (bVersus)
 	{
-		// "VS" slams in: big, then settles
+		// both have chosen: "VS" swells once
 		VersusTime += DeltaTime;
-		const float U = FMath::Clamp(VersusTime / 0.25f, 0.f, 1.f);
-		const float Scale = FMath::Lerp(2.5f, 1.f, U);
-		Versus->SetRenderScale(FVector2D(Scale, Scale));
-		Versus->SetRenderOpacity(U);
+		const float U = FMath::Clamp(VersusTime / 0.3f, 0.f, 1.f);
+		Versus->SetRenderScale(FVector2D(1.f + 0.6f * FMath::Sin(U * PI)));
 	}
 }

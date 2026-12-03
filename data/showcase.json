@@ -1,5 +1,5 @@
 {
-  "frank": { "taunt": "Frank_FS3_Provoke" },
-  "blade": { "taunt": "ANIM_equip_equip01" },
-  "boxer": { "taunt": "taunt_01" }
+  "frank": { "taunt": "Frank_FS3_Provoke", "intro": "A street brawler who settles every argument with his fists." },
+  "blade": { "taunt": "ANIM_equip_equip01", "intro": "A swordsman who fights with a blade in each hand." },
+  "boxer": { "taunt": "taunt_01", "intro": "A boxer who never learned to stay down." }
 }

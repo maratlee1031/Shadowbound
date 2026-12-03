@@ -5,12 +5,14 @@
 #include "SDMenuGameMode.h"
 #include "SDSelectGameMode.generated.h"
 
+class ASceneCapture2D;
 class ASDShowcaseFighter;
 class USDSelectWidget;
 
-// The select screen (map /Game/SD/Maps/Select). Each side moves a cursor over the character tiles; the
-// character under it stands at the back of the stage. Choosing (locking) it brings it forward, the
-// camera closes in and it plays its taunt. When both sides have chosen, "VS", then the fight.
+// The select screen (map /Game/SD/Maps/Select). Each side moves a cursor up and down the column of
+// character tiles; the character under it fills that half of the screen, its face to the camera (each side
+// has its own stage and camera, so the two never overlap). Choosing (locking) it turns it to face the other
+// side and plays its taunt while its camera pulls back to the waist. When both sides have chosen, "VS", then the fight.
 // Against the computer, player 1 chooses both: first their own fighter, then the opponent.
 UCLASS()
 class ASDSelectGameMode : public ASDMenuGameMode
@@ -27,13 +29,16 @@ protected:
 
 private:
 	void BuildScene();
+	// each playable character's tile shows a live portrait of it
+	void BuildPortraits();
 	// the side a player's buttons steer right now (-1: none)
 	int32 SideOf(int32 Player) const;
 	void MoveCursor(int32 Side, int32 Step);
 	void Lock(int32 Side);
 	void Unlock(int32 Side);
 	void ShowHovered(int32 Side);
-	void UpdateCamera(float DeltaSeconds);
+	// each side's camera and the way its character turns
+	void UpdateViews(float DeltaSeconds);
 	void StartFight();
 
 	TArray<FSDCharacterInfo> Roster;
@@ -41,15 +46,27 @@ private:
 	int32 Cursor[2] = {0, 0};
 	bool bLocked[2] = {false, false};
 
-	// the close-up on a side that just chose: which side, and how long it lasts
+	// a side that just chose and is taunting: which side, and how long it lasts
 	int32 FocusSide = -1;
 	float FocusLeft = 0.f;
 	// both have chosen: time until the fight
 	bool bVersus = false;
 	float VersusLeft = 0.f;
 
+	// -sdlock=N (testing): side 0 (and with N=2 side 1) chooses by itself after a moment
+	int32 AutoLock = 0;
+	// each side's character's head, followed slowly by its camera (Z < 0: not known yet)
+	FVector Head[2] = {FVector(0.0, 0.0, -1.0), FVector(0.0, 0.0, -1.0)};
+	// how far each side's character is turned towards the camera
+	float Turn[2] = {0.f, 0.f};
+	float Time = 0.f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<ASDShowcaseFighter> Showcase[2];
+	// each side's camera: its picture fills that half of the screen
+	UPROPERTY(Transient)
+	TObjectPtr<ASceneCapture2D> Views[2];
+
 	UPROPERTY(Transient)
 	TObjectPtr<USDSelectWidget> SelectScreen;
 };

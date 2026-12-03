@@ -29,7 +29,7 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 {
 	CharacterId = Info.Id;
 	IdleClip = Info.IdleClip;
-	SetActorRotation(FRotator(0.0, bFaceRight ? TurnToCamera : 180.0 - TurnToCamera, 0.0));
+	SetFacing(bFaceRight, TurnToCamera);
 
 	// the clips: index the character's anim folder by clip name
 	ClipPaths.Reset();
@@ -131,6 +131,14 @@ void ASDShowcaseFighter::MakeSilhouette()
 	}
 }
 
+void ASDShowcaseFighter::SetFacing(bool bFaceRight, float TurnToCamera)
+{
+	// facing left is the mirror image of facing right (as in the fight): turning round would show the
+	// stance's back to the camera. The camera is on +Y; the models turn towards it with a negative yaw.
+	SetActorRotation(FRotator(0.0, bFaceRight ? -TurnToCamera : TurnToCamera, 0.0));
+	SetActorScale3D(FVector(bFaceRight ? 1.0 : -1.0, 1.0, 1.0));
+}
+
 UAnimSequence* ASDShowcaseFighter::FindClip(const FString& Name) const
 {
 	const FString* Path = ClipPaths.Find(Name);
@@ -147,13 +155,19 @@ void ASDShowcaseFighter::PlayIdle()
 
 float ASDShowcaseFighter::PlayTaunt()
 {
-	UAnimSequence* Taunt = FindClip(TauntOf(CharacterId));
-	if (!Taunt)
+	return PlayClip(TextOf(CharacterId, TEXT("taunt")));
+}
+
+float ASDShowcaseFighter::PlayClip(const FString& Name, float From)
+{
+	UAnimSequence* Clip = FindClip(Name);
+	if (!Clip)
 	{
 		return 0.f;
 	}
-	Mesh->PlayAnimation(Taunt, false);
-	TauntLeft = Taunt->GetPlayLength();
+	Mesh->PlayAnimation(Clip, false);
+	Mesh->SetPosition(From, false);
+	TauntLeft = FMath::Max(Clip->GetPlayLength() - From, 0.01f);
 	return TauntLeft;
 }
 
@@ -184,10 +198,10 @@ void ASDShowcaseFighter::Tick(float DeltaSeconds)
 	}
 }
 
-FString ASDShowcaseFighter::TauntOf(const FString& Id)
+FString ASDShowcaseFighter::TextOf(const FString& Id, const FString& Field)
 {
-	// data/showcase.json: { "frank": { "taunt": "Frank_FS3_Provoke" }, ... }, read once
-	static TMap<FString, FString> Taunts;
+	// data/showcase.json: { "frank": { "taunt": "Frank_FS3_Provoke", "intro": "..." }, ... }, read once
+	static TMap<FString, TMap<FString, FString>> Texts;
 	static bool bRead = false;
 	if (!bRead)
 	{
@@ -200,10 +214,18 @@ FString ASDShowcaseFighter::TauntOf(const FString& Id)
 			for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Json->Values)
 			{
 				const TSharedPtr<FJsonObject>* Entry = nullptr;
-				FString Taunt;
-				if (Pair.Value->TryGetObject(Entry) && (*Entry)->TryGetStringField(TEXT("taunt"), Taunt))
+				if (!Pair.Value->TryGetObject(Entry))
 				{
-					Taunts.Add(Pair.Key, Taunt);
+					continue;
+				}
+				TMap<FString, FString>& Fields = Texts.Add(Pair.Key);
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& F : (*Entry)->Values)
+				{
+					FString Value;
+					if (F.Value->TryGetString(Value))
+					{
+						Fields.Add(F.Key, Value);
+					}
 				}
 			}
 		}
@@ -212,6 +234,7 @@ FString ASDShowcaseFighter::TauntOf(const FString& Id)
 			UE_LOG(LogTemp, Warning, TEXT("[SD] cannot read %s"), *Path);
 		}
 	}
-	const FString* Found = Taunts.Find(Id);
+	const TMap<FString, FString>* Fields = Texts.Find(Id);
+	const FString* Found = Fields ? Fields->Find(Field) : nullptr;
 	return Found ? *Found : FString();
 }

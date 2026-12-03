@@ -6,18 +6,25 @@
 #include "SDSelectWidget.generated.h"
 
 class UBorder;
+class UImage;
+class UTexture;
 class UTextBlock;
 
-// What the select screen shows: a row of character tiles at the bottom with each side's cursor,
-// each side's name plate, and "VS" once both have chosen. It only shows; ASDSelectGameMode decides.
+// What the select screen shows: a column of square portraits down the middle with each side's cursor on it,
+// and at the bottom the two names, "FRANK  VS  BLADE". Behind it all, the two halves of the screen: each
+// side's character, as its own camera sees it. It only shows; ASDSelectGameMode decides.
 UCLASS()
 class USDSelectWidget : public USDScreenWidget
 {
 	GENERATED_BODY()
 
 public:
-	// before the screen is shown: the tiles, and what the right side is called ("2P" or "CPU")
+	// before the screen is shown: the tiles, and whether the right side is the computer
 	void Init(const TArray<FSDCharacterInfo>& InRoster, bool bVersusCpu);
+	// what each side's camera sees (render targets the GameMode keeps filling): the left and right halves of the screen
+	void SetHalves(UTexture* Left, UTexture* Right);
+	// a live picture of the character on a tile (a render target the GameMode keeps filling)
+	void SetPortrait(int32 Tile, UTexture* Picture);
 
 	void ShowCursor(int32 Side, int32 Tile);
 	void ShowLocked(int32 Side, bool bLocked);
@@ -28,7 +35,7 @@ protected:
 	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
 
 private:
-	void RefreshTiles();
+	void Refresh();
 
 	TArray<FSDCharacterInfo> Roster;
 	bool bCpu = true;
@@ -38,16 +45,15 @@ private:
 	float Time = 0.f;
 	float VersusTime = 0.f;
 
+	// the tiles: as many as the roster, at least five (the rest are empty slots)
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UBorder>> Frames;    // a tile's outline: the colour of the cursor(s) on it
+	TObjectPtr<UImage> Halves[2];
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UBorder>> Tiles;
+	TArray<TObjectPtr<UBorder>> Frames;     // the outline: the colour of the cursor(s) on the tile
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> Portraits;   // null for a slot without a playable character
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Names[2];
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Tags[2];       // "1P" / "2P" / "CPU"
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Ready[2];
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Versus;
 };

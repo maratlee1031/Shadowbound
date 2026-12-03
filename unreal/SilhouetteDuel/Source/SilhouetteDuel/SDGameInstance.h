@@ -24,6 +24,7 @@ struct FSDMatchSetup
 	FString Characters[2] = {TEXT("frank"), TEXT("frank")};   // character ids in data/kombat.json
 	FString Stage = TEXT("arena");
 	bool bVersusCpu = true;    // the right side is played by the computer
+	bool bPractice = false;    // training: the right side is a dummy that never runs out of health
 	int32 CpuLevel = 1;        // 0 easy, 1 normal, 2 hard
 	int32 RoundsToWin = 2;     // best of three
 	int32 RoundSeconds = 90;

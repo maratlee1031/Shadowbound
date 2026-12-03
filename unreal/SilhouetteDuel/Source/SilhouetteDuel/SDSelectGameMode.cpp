@@ -2,22 +2,41 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SceneCapture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Kismet/KismetRenderingLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SDShowcaseFighter.h"
 #include "SDSelectWidget.h"
 
 namespace
 {
-	// where each side's character stands: at the back while choosing, in front once chosen
-	const FVector kBack[2] = {FVector(-270.0, -260.0, 0.0), FVector(270.0, -260.0, 0.0)};
-	const FVector kFront[2] = {FVector(-150.0, 0.0, 0.0), FVector(150.0, 0.0, 0.0)};
-	const FLinearColor kTint[2] = {FLinearColor(0.8f, 0.75f, 0.7f), FLinearColor(0.15f, 0.15f, 0.18f)};
-	// the wide view of the whole stage
-	const FVector kWideAt(0.0, 660.0, 175.0);
-	const FVector kWideLook(0.0, -150.0, 120.0);
-	constexpr float kStep = 0.45f;          // seconds to walk forward or back
-	constexpr float kMinFocus = 1.4f;       // the close-up lasts at least this long
+	// each side's character stands on a stage of its own, far from the other, and has its own camera: its
+	// picture fills its half of the screen, so the two never overlap (the column of tiles hides the seam)
+	const FVector kStage[2] = {FVector(-400.0, 0.0, 0.0), FVector(400.0, 0.0, 0.0)};
+	constexpr int32 kHalfWidth = 960;       // each half's picture, in pixels
+	constexpr int32 kHalfHeight = 1080;
+	// muted, not black: faces and clothes still show
+	const FLinearColor kTint[2] = {FLinearColor(0.22f, 0.21f, 0.22f), FLinearColor(0.22f, 0.21f, 0.22f)};
+	const FLinearColor kSideLight[2] = {FLinearColor(1.f, 0.12f, 0.08f), FLinearColor(0.25f, 0.45f, 1.f)};
+	// a side still choosing: its face straight to the camera, close (head and shoulders). Once it has
+	// chosen: turned towards the other side (the two face off), further back, from the waist up, so its
+	// taunt has room. Framed by the height of the model's head.
+	constexpr float kFrontTurn = 42.f;
+	constexpr double kNearDistance = 120.0;
+	constexpr double kNearBelowHead = 6.0;    // the middle of the picture, below the head bone
+	constexpr float kNearFov = 30.f;
+	constexpr float kFaceOffTurn = -25.f;
+	constexpr double kFarDistance = 150.0;
+	constexpr double kFarBelowHead = 30.0;
+	constexpr float kFarFov = 40.f;
+	constexpr double kOutwards = 6.0;       // each character sits a little towards the outer edge of its half
+	constexpr float kMinTaunt = 1.4f;       // "VS" waits at least this long after a side chooses
 	constexpr float kVersusTime = 2.2f;
 }
 
@@ -50,27 +69,60 @@ void ASDSelectGameMode::BeginPlay()
 			break;
 		}
 	}
+	FParse::Value(FCommandLine::Get(), TEXT("sdlock="), AutoLock);
 	BuildScene();
-	Super::BeginPlay();
+	Super::BeginPlay();   // (creates the screen)
+	BuildPortraits();
+	SelectScreen->SetHalves(Views[0]->GetCaptureComponent2D()->TextureTarget, Views[1]->GetCaptureComponent2D()->TextureTarget);
 	SelectScreen->ShowCursor(0, Cursor[0]);
 	SelectScreen->ShowCursor(1, Cursor[1]);
 }
 
 void ASDSelectGameMode::BuildScene()
 {
-	SpawnShape(TEXT("Plane"), FVector(0.0, -200.0, 0.0), FVector(40.0, 20.0, 1.0), FLinearColor(0.f, 0.f, 0.f));
-	SpawnShape(TEXT("Cube"), FVector(0.0, -700.0, 500.0), FVector(60.0, 0.5, 10.0), FLinearColor(0.05f, 0.055f, 0.075f));
-	// a strip of light along the back wall's foot
-	SpawnShape(TEXT("Cube"), FVector(0.0, -670.0, 20.0), FVector(60.0, 0.2, 0.15), FLinearColor(0.9f, 0.5f, 0.2f));
-	SpawnLight(FRotator(-35.0, -70.0, 0.0), 6.f, FLinearColor::White, true, 2);
-	SpawnLight(FRotator(-20.0, 100.0, 0.0), 3.f, FLinearColor(0.6f, 0.7f, 1.f), false, 1);
-	SpawnLight(FRotator(-10.0, -90.0, 0.0), 1.2f, FLinearColor::White, false, 0);
-	SpawnExposure(0.f);
-	Camera = SpawnCamera(kWideAt, (kWideLook - kWideAt).Rotation(), 50.f);
+	// a stand-in stage until the real backdrop: a dark floor fading into haze
+	SpawnShape(TEXT("Plane"), FVector(0.0, 0.0, 0.0), FVector(80.0, 80.0, 1.0), FLinearColor(0.02f, 0.02f, 0.022f));
+	SpawnFog(FLinearColor(0.04f, 0.03f, 0.035f), 0.01f);
+
+	// a faint cold fill from the front; each side lit from behind in its own colour
+	SpawnLight(FRotator(-12.0, -95.0, 0.0), 1.5f, FLinearColor(0.75f, 0.8f, 0.95f), false, 2);
 	for (int32 s = 0; s < 2; ++s)
 	{
-		Showcase[s] = GetWorld()->SpawnActor<ASDShowcaseFighter>(kBack[s], FRotator::ZeroRotator);
+		const double X = s == 0 ? -1.0 : 1.0;
+		SpawnPointLight(kStage[s] + FVector(X * 150.0, -100.0, 230.0), 500.f, kSideLight[s], 380.f);
+		SpawnPointLight(kStage[s] + FVector(X * 40.0, 210.0, 230.0), 25.f, FLinearColor(0.9f, 0.9f, 1.f), 300.f);
+	}
+	SpawnLook(0.f, 0.55f);
+	// (the screen is covered by the two halves; this camera only has to exist)
+	Camera = SpawnCamera(FVector(0.0, 300.0, 150.0), FRotator(0.0, -90.0, 0.0), 50.f);
+	for (int32 s = 0; s < 2; ++s)
+	{
+		Showcase[s] = GetWorld()->SpawnActor<ASDShowcaseFighter>(kStage[s], FRotator::ZeroRotator);
+		Turn[s] = kFrontTurn;
 		ShowHovered(s);
+		// the side's camera, drawing into its half of the screen
+		Views[s] = GetWorld()->SpawnActor<ASceneCapture2D>(kStage[s] + FVector(0.0, kNearDistance, 150.0), FRotator(0.0, -90.0, 0.0));
+		USceneCaptureComponent2D* C = Views[s]->GetCaptureComponent2D();
+		C->TextureTarget = UKismetRenderingLibrary::CreateRenderTarget2D(this, kHalfWidth, kHalfHeight, RTF_RGBA8);
+		C->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+		C->FOVAngle = kNearFov;
+		C->bCaptureEveryFrame = true;
+	}
+	// (the stages are far apart, but in case a long taunt wanders: neither camera shows the other side)
+	for (int32 s = 0; s < 2; ++s)
+	{
+		Views[s]->GetCaptureComponent2D()->HiddenActors.Add(Showcase[1 - s]);
+	}
+}
+
+void ASDSelectGameMode::BuildPortraits()
+{
+	for (int32 i = 0; i < Roster.Num(); ++i)
+	{
+		if (Roster[i].IsPlayable())
+		{
+			SelectScreen->SetPortrait(i, AddPortrait(Roster[i], 256, 256, 30.f));
+		}
 	}
 }
 
@@ -97,7 +149,10 @@ void ASDSelectGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 	}
 	switch (Input)
 	{
+	// the tiles are one column: up / down move along it (left / right too)
+	case ESDMenuInput::Up:
 	case ESDMenuInput::Left: if (!bLocked[Side]) MoveCursor(Side, -1); break;
+	case ESDMenuInput::Down:
 	case ESDMenuInput::Right: if (!bLocked[Side]) MoveCursor(Side, +1); break;
 	case ESDMenuInput::Confirm: if (!bLocked[Side]) Lock(Side); break;
 	case ESDMenuInput::Back:
@@ -147,7 +202,8 @@ void ASDSelectGameMode::ShowHovered(int32 Side)
 	}
 	if (Info.Id != Showcase[Side]->GetCharacterId() || bHidden || !Showcase[Side]->Mesh->IsVisible())
 	{
-		Showcase[Side]->SetCharacter(Info, kTint[Side], Side == 0, 20.f);
+		// the left one faces right, the right one left (its mirror image), turned towards the camera
+		Showcase[Side]->SetCharacter(Info, kTint[Side], Side == 0, Turn[Side]);
 	}
 }
 
@@ -159,10 +215,9 @@ void ASDSelectGameMode::Lock(int32 Side)
 	}
 	bLocked[Side] = true;
 	SelectScreen->ShowLocked(Side, true);
-	Showcase[Side]->MoveTo(kFront[Side], kStep);
 	const float Taunt = Showcase[Side]->PlayTaunt();
 	FocusSide = Side;
-	FocusLeft = FMath::Max(kMinFocus, Taunt + 0.2f);
+	FocusLeft = FMath::Max(kMinTaunt, Taunt + 0.2f);
 	if (bVersusCpu && Side == 0)
 	{
 		ShowHovered(1);   // the computer's side appears
@@ -174,7 +229,6 @@ void ASDSelectGameMode::Unlock(int32 Side)
 {
 	bLocked[Side] = false;
 	SelectScreen->ShowLocked(Side, false);
-	Showcase[Side]->MoveTo(kBack[Side], kStep);
 	Showcase[Side]->PlayIdle();
 	if (FocusSide == Side)
 	{
@@ -189,6 +243,15 @@ void ASDSelectGameMode::Unlock(int32 Side)
 void ASDSelectGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	Time += DeltaSeconds;
+	if (AutoLock > 0 && Time > 1.5f && !bLocked[0])
+	{
+		Lock(0);
+	}
+	if (AutoLock > 1 && Time > 4.f && bLocked[0] && !bLocked[1])
+	{
+		Lock(1);
+	}
 	if (FocusLeft > 0.f)
 	{
 		FocusLeft -= DeltaSeconds;
@@ -197,7 +260,7 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 			FocusSide = -1;
 		}
 	}
-	// both chosen and the last close-up over: "VS", then the fight
+	// both chosen and the last taunt over: "VS", then the fight
 	if (!bVersus && bLocked[0] && bLocked[1] && FocusSide < 0)
 	{
 		bVersus = true;
@@ -214,26 +277,41 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 			StartFight();
 		}
 	}
-	UpdateCamera(DeltaSeconds);
+	UpdateViews(DeltaSeconds);
 }
 
-void ASDSelectGameMode::UpdateCamera(float DeltaSeconds)
+void ASDSelectGameMode::UpdateViews(float DeltaSeconds)
 {
-	if (!Camera)
+	for (int32 s = 0; s < 2; ++s)
 	{
-		return;
+		ASDShowcaseFighter* F = Showcase[s];
+		if (!F || !Views[s])
+		{
+			continue;
+		}
+		// chosen: turned to face the other side, from the waist up; still choosing: the face, close
+		const bool bChosen = bLocked[s] || bVersus;
+		Turn[s] = FMath::FInterpTo(Turn[s], bChosen ? kFaceOffTurn : kFrontTurn, DeltaSeconds, 4.f);
+		F->SetFacing(s == 0, Turn[s]);
+
+		// the head (followed slowly, so a taunt does not shake the picture)
+		if (F->Mesh->IsVisible() && F->Mesh->GetSkeletalMeshAsset())
+		{
+			const FVector Now = HeadOf(F);
+			Head[s] = Head[s].Z < 0.0 ? Now : FMath::VInterpTo(Head[s], Now, DeltaSeconds, 1.5f);
+		}
+		const FVector H = Head[s].Z < 0.0 ? kStage[s] + FVector(0.0, 0.0, 160.0) : Head[s];
+		const double Middle = H.Z - (bChosen ? kFarBelowHead : kNearBelowHead);
+		const double X = H.X + (s == 0 ? kOutwards : -kOutwards);
+		const FVector At(X, kStage[s].Y + (bChosen ? kFarDistance : kNearDistance), Middle + 6.0);
+		const FVector Look(X, kStage[s].Y, Middle);
+
+		USceneCaptureComponent2D* C = Views[s]->GetCaptureComponent2D();
+		const FVector Pos = FMath::VInterpTo(Views[s]->GetActorLocation(), At, DeltaSeconds, 4.f);
+		const FRotator Rot = FMath::RInterpTo(Views[s]->GetActorRotation(), (Look - Pos).Rotation(), DeltaSeconds, 6.f);
+		Views[s]->SetActorLocationAndRotation(Pos, Rot);
+		C->FOVAngle = FMath::FInterpTo(C->FOVAngle, bChosen ? kFarFov : kNearFov, DeltaSeconds, 4.f);
 	}
-	FVector At = kWideAt, Look = kWideLook;
-	if (FocusSide >= 0)
-	{
-		// close in on the chosen fighter, from a little to the side, at chest height
-		const FVector F = kFront[FocusSide];
-		At = FVector(F.X * 0.45, 300.0, 135.0);
-		Look = FVector(F.X, F.Y, 115.0);
-	}
-	const FVector Pos = FMath::VInterpTo(Camera->GetActorLocation(), At, DeltaSeconds, 4.f);
-	const FRotator Rot = FMath::RInterpTo(Camera->GetActorRotation(), (Look - Pos).Rotation(), DeltaSeconds, 6.f);
-	Camera->SetActorLocationAndRotation(Pos, Rot);
 }
 
 void ASDSelectGameMode::StartFight()
