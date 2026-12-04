@@ -19,16 +19,14 @@ namespace
 {
 	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	const FLinearColor kGrey(0.58f, 0.58f, 0.6f);
-	const FLinearColor kFaint(1.f, 1.f, 1.f, 0.25f);
 	const FLinearColor kRed(0.9f, 0.1f, 0.08f);
-	const FLinearColor kBlue(0.45f, 0.75f, 1.f);   // the line about what is chosen
 	const FVector2D kTopLeft(0.0, 0.0);
 	const FVector2D kLeft(0.0, 0.5);    // text aligned by its left edge
 	constexpr double kMargin = 90.0;
 	constexpr double kIndent = 56.0;     // the tabs and the list start a little right of the heading
 	constexpr double kItemsTop = 232.0;
 	constexpr double kItemStep = 45.0;
-	constexpr double kIconsY = 846.0;
+	constexpr double kIconsY = 880.0;
 	constexpr double kIconStep = 130.0;
 	constexpr double kIconBox = 70.0;    // the rounded square behind the chosen icon
 	constexpr float kFadeIn = 1.2f;
@@ -56,16 +54,21 @@ namespace
 		{TEXT("Throw"), TEXT("O"), TEXT("LB")},
 		{TEXT("Fatal Blow"), TEXT("P"), TEXT("LT + RT")},
 	};
+	// training: what the dummy does
+	const TCHAR* kDummyControls[][3] = {
+		{TEXT("Stand"), TEXT("7"), TEXT("-")},
+		{TEXT("Block"), TEXT("8"), TEXT("-")},
+		{TEXT("Crouch"), TEXT("9"), TEXT("-")},
+	};
 }
 
-// each tab's entries
-static TArray<TArray<TTuple<const TCHAR*, const TCHAR*, int32>>> TabEntries()
+// each tab's entries: the name, what it does (an EAction)
+static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 {
 	return {
-		{{TEXT("Player vs Player"), TEXT("Two players on one screen."), 0},
-		 {TEXT("Player vs CPU"), TEXT("Fight the computer."), 1}},
-		{{TEXT("Training"), TEXT("Try your moves on a dummy that never goes down. Keys 7 / 8 / 9: it stands, blocks, crouches."), 2}},
-		{{TEXT("How to Play"), TEXT("The buttons and what they do."), 3}},
+		{{TEXT("Player vs Player"), 0}, {TEXT("Player vs CPU"), 1}},
+		{{TEXT("Training"), 2}},
+		{{TEXT("How to Play"), 3}},
 	};
 }
 
@@ -89,9 +92,6 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 	BuildCard(Root);
 	BuildHelp(Root);
 
-	// what the chosen item does, in blue over a faint line; then the buttons
-	About = AddText(Root, TEXT(""), MenuFont(18), kBlue, FVector2D(0.0, 1.0), FVector2D(kMargin, -112.0), kLeft);
-	AddBox(Root, kFaint, FVector2D(0.0, 1.0), FVector2D(kMargin, -92.0), FVector2D(820.0, 1.0), FVector2D(0.0, 0.5));
 	BuildHints(Root);
 
 	ShowTab(0);
@@ -346,6 +346,16 @@ void USDTitleWidget::BuildHelp(UCanvasPanel* Root)
 			Help.Add(AddText(Root, kControls[r][c], MenuFont(19, c == 0), kWhite, kTopLeft, FVector2D(Columns[c], kItemsTop + 34.0 + r * 42.0), kLeft));
 		}
 	}
+	// under it, training only: what the dummy does (keyboard keys, no pad buttons)
+	const double Top = kItemsTop + 34.0 + UE_ARRAY_COUNT(kControls) * 42.0 + 30.0;
+	Help.Add(AddText(Root, TEXT("Training dummy"), MenuFont(16, true), kGrey, kTopLeft, FVector2D(Columns[0], Top), kLeft));
+	for (int32 r = 0; r < int32(UE_ARRAY_COUNT(kDummyControls)); ++r)
+	{
+		for (int32 c = 0; c < 3; ++c)
+		{
+			Help.Add(AddText(Root, kDummyControls[r][c], MenuFont(19, c == 0), kWhite, kTopLeft, FVector2D(Columns[c], Top + 44.0 + r * 42.0), kLeft));
+		}
+	}
 }
 
 void USDTitleWidget::AddCharacterCard(const FString& Name, const FString& Intro, const FString& Style, const FString& Story, UTexture* Portrait)
@@ -428,7 +438,6 @@ void USDTitleWidget::ShowPage(EPage InPage)
 	for (UBorder* B : IconBacks) Show(B, bMenu);
 	for (UWidget* W : CardParts) Show(W, bMenu && Cards.Num() > 0);
 	for (UBorder* B : CardDots) Show(B, bMenu);
-	Show(About, Page != EPage::Story);
 	for (UWidget* W : Help) Show(W, Page == EPage::Help);
 	for (UWidget* W : StoryParts) Show(W, Page == EPage::Story);
 	if (Page != EPage::Story)
@@ -466,12 +475,6 @@ void USDTitleWidget::Refresh()
 		SetTextColor(IconGlyphs[i], kWhite);
 		SetTextColor(IconLabels[i], bChosen ? kRed : kWhite);
 	}
-	FString Line;
-	if (Page == EPage::Help) Line = TEXT("Back: the main menu.");
-	else if (bOnCard && Cards.IsValidIndex(CardShown)) Line = FString::Printf(TEXT("%s: who they are and how they fight."), *Cards[CardShown].Name);
-	else if (bOnIcons) Line = Icon == 0 ? TEXT("The buttons and what they do.") : TEXT("Close the game.");
-	else if (Mine.IsValidIndex(Item)) Line = Mine[Item].Get<1>();
-	SetText(About, Line);
 }
 
 bool USDTitleWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
@@ -544,7 +547,7 @@ bool USDTitleWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 		else if (!bOnIcons) ++Item;
 		break;
 	case ESDMenuInput::Confirm:
-		Run(bOnIcons ? (Icon == 0 ? EAction::HowToPlay : EAction::Quit) : EAction(TabEntries()[Tab][Item].Get<2>()));
+		Run(bOnIcons ? (Icon == 0 ? EAction::HowToPlay : EAction::Quit) : EAction(TabEntries()[Tab][Item].Get<1>()));
 		return true;
 	default: return false;
 	}

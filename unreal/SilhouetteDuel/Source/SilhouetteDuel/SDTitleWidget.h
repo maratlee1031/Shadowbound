@@ -12,7 +12,7 @@ class UWidget;
 
 // The main menu, over the stage. Top left: the game's name, a row of tabs (Versus, Practice, Learn;
 // LB / RB or left / right switch them) and the chosen tab's items. Bottom left: a row of icons (Controls,
-// Quit), a line about what is chosen, and the buttons' hints. Top right: the date and time. Bottom right:
+// Quit) and the buttons' hints. Top right: the date and time. Bottom right:
 // a card introducing one character at a time; choosing it opens that character's page (the character
 // moving on the left, its story on the right). What is chosen is red.
 UCLASS()
@@ -90,8 +90,6 @@ private:
 	TArray<TObjectPtr<UTextBlock>> IconGlyphs;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> IconLabels;
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> About;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UWidget>> Help;         // the controls page
 	UPROPERTY(Transient)
