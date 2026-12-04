@@ -7,9 +7,8 @@ namespace
 {
 	constexpr float kRoundWordFor = 1.5f;    // "ROUND n" stays this long, then "FIGHT" and the fight goes
 	constexpr int32 kFatalityFrames = 150;   // the kill's length in fight frames (the host's cinematic)
-	const FLinearColor kWhite(0.96f, 0.88f, 0.72f);   // the words' cream
-	const FLinearColor kRed(0.92f, 0.22f, 0.04f);
-	const FLinearColor kGold(1.f, 0.78f, 0.25f);
+	// every word in white
+	const FLinearColor kWhite(1.f, 1.f, 1.f);
 }
 
 void USDRoundManager::Begin(ISDFightHost* InHost, USDFightHUDWidget* InHud, const FSDMatchSetup& Setup)
@@ -52,7 +51,7 @@ void USDRoundManager::SayWinner(int32 Winner, const FSDFightStatus& Status, floa
 		return;
 	}
 	bSaidWinner = true;
-	Say(Status.Fighters[Winner].Id.ToUpper() + TEXT(" WINS"), kGold, Seconds, TEXT("Wins"));
+	Say(Status.Fighters[Winner].Id.ToUpper() + TEXT(" WINS"), kWhite, Seconds, TEXT("Wins"));
 }
 
 void USDRoundManager::ShowRounds()
@@ -123,7 +122,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		if (PhaseTime >= kRoundWordFor && !bSaidFight)
 		{
 			bSaidFight = true;
-			Say(TEXT("FIGHT"), kRed, 0.9f, TEXT("Fight"));
+			Say(TEXT("FIGHT"), kWhite, 0.9f, TEXT("Fight"));
 			Host->SetFightPaused(false);
 			Phase = EPhase::Fight;
 			LastFrame = S.Frame;
@@ -149,7 +148,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		{
 			// the kill has played: its word, and the round (and the match) is over
 			FatalityFrame = -1;
-			Say(TEXT("FATALITY"), kRed, 3.f, TEXT("Fatality"));
+			Say(TEXT("FATALITY"), kWhite, 3.f, TEXT("Fatality"));
 			EndRound(FatalityBy, ESDFinishKind::Fatality, 3.5f);
 			break;
 		}
@@ -247,7 +246,7 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 		if (Won[E.Attacker] + 1 >= RoundsToWin)
 		{
 			bFinishing = true;
-			Say(TEXT("SEAL THEIR FATE"), kRed, 3.f, TEXT("SealTheirFate"));
+			Say(TEXT("SEAL THEIR FATE"), kWhite, 3.f, TEXT("SealTheirFate"));
 		}
 		else
 		{

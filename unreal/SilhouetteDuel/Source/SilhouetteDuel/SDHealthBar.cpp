@@ -84,9 +84,9 @@ void USDHealthBar::Draw(const FSDHudCanvas& C) const
 	Fill(Health, Under, kBarHeight - 3.f, 3.f);
 	// the name under it at the outer end (red while dazed), the health points at the inner end
 	const float Below = FrameH + 6.f;
-	const FLinearColor NameColor = bDazed ? Srgb(255, 90, 50) : Srgb(243, 232, 210);
-	C.ShadowText(Name, Font(30), FVector2D(Side == 0 ? 6.f : W - 6.f, Below), NameColor, FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
+	const FLinearColor NameColor = bDazed ? Srgb(255, 90, 50) : FLinearColor::White;
+	C.ShadowText(Name, Font(24), FVector2D(Side == 0 ? 6.f : W - 6.f, Below), NameColor, FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
 	const FString Numbers = FString::Printf(TEXT("%d / %d"), FMath::Max(0, Points), MaxPoints);
-	C.ShadowText(Numbers, Font(17, false), FVector2D(Side == 0 ? W - 6.f : 6.f, Below), Srgb(216, 203, 180, 0.9f),
+	C.ShadowText(Numbers, Font(14, false), FVector2D(Side == 0 ? W - 6.f : 6.f, Below), FLinearColor(1.f, 1.f, 1.f, 0.85f),
 		FVector2D(Side == 0 ? 1.f : 0.f, 0.f), 1.5f);
 }

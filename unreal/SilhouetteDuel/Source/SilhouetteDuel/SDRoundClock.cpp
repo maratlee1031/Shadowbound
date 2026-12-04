@@ -24,13 +24,13 @@ void USDRoundClock::Draw(const FSDHudCanvas& C) const
 	C.Circle(Centre, kRing - 14.f, Srgb(138, 104, 68, 0.95f), 2);
 	C.Circle(Centre, kRing - 18.f, Srgb(30, 18, 10, 0.92f), 3);
 	// the last ten seconds in red, blinking
-	FLinearColor Color = Srgb(242, 212, 154);
+	FLinearColor Color = FLinearColor::White;
 	if (Seconds >= 0 && Seconds <= 10)
 	{
 		Color = FLinearColor(1.f, 0.25f, 0.1f, 0.6f + 0.4f * FMath::Abs(FMath::Cos(Time * 3.14f)));
 	}
 	const FString Text = Seconds >= 0 ? FString::Printf(TEXT("%02d"), Seconds) : FString(TEXT("--"));
-	C.ShadowText(Text, Font(46), Centre + FVector2D(0.f, 3.f), Color, FVector2D(0.5f, 0.5f), 2.f);
+	C.ShadowText(Text, Font(38), Centre + FVector2D(0.f, 3.f), Color, FVector2D(0.5f, 0.5f), 2.f);
 	// the round marks: under the ring, the left side's going left from the middle, the right side's right
 	for (int32 s = 0; s < 2; ++s)
 	{

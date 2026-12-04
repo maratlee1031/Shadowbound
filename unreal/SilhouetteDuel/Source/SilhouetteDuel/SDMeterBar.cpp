@@ -56,7 +56,7 @@ void USDMeterBar::Draw(const FSDHudCanvas& C) const
 	if (bFatalBlow)
 	{
 		const float Blink = 0.55f + 0.45f * FMath::Abs(FMath::Sin(Time * 5.f));
-		C.ShadowText(TEXT("FATAL BLOW"), Font(24), FVector2D(Side == 0 ? 0.f : W, 0.f), FLinearColor(1.f, 0.18f, 0.08f, Blink),
+		C.ShadowText(TEXT("FATAL BLOW"), Font(19), FVector2D(Side == 0 ? 0.f : W, 8.f), FLinearColor(1.f, 1.f, 1.f, Blink),
 			FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
 	}
 }
