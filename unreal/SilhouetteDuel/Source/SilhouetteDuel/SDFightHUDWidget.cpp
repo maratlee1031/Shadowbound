@@ -44,8 +44,8 @@ TSharedRef<SWidget> USDFightHUDWidget::RebuildWidget()
 			const FVector2D Bottom(bLeft ? 0.f : 1.f, 1.f);
 			const float Out = bLeft ? kEdge : -kEdge;
 			Health[s] = AddPart<USDHealthBar>(s, Top, FVector2D(Out, kTop), FVector2D(kBarWidth, 70.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
-			// the meters above the controls' band along the bottom
-			Meter[s] = AddPart<USDMeterBar>(s, Bottom, FVector2D(Out, -112.f), FVector2D(520.f, 50.f), FVector2D(bLeft ? 0.f : 1.f, 1.f));
+			// the meters along the bottom
+			Meter[s] = AddPart<USDMeterBar>(s, Bottom, FVector2D(Out, -30.f), FVector2D(520.f, 50.f), FVector2D(bLeft ? 0.f : 1.f, 1.f));
 			Combo[s] = AddPart<USDComboCounter>(s, Top, FVector2D(bLeft ? 60.f : -60.f, 190.f), FVector2D(460.f, 200.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
 		}
 		Clock = AddPart<USDRoundClock>(0, FVector2D(0.5f, 0.f), FVector2D(0.f, kTop + 9.f - 48.f) /* the ring's middle on the bars' */, FVector2D(1920.f - 2.f * (kEdge + kBarWidth), 130.f), FVector2D(0.5f, 0.f));

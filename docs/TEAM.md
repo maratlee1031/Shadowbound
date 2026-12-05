@@ -113,7 +113,7 @@ Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it repla
 
 - The `Banner` (FINISH HIM, K.O.; the HUD now says SEAL THEIR FATE and "<NAME> WINS") and `Call` (KOUNTER) strings and `ShownCombo` / `ComboTime` in `SDFightGameMode` are
   no longer drawn: the HUD widgets and `USDAnnouncer` show these now, so they can be removed from the GameMode.
-- `SDHUD.cpp` still draws the developer's lines with `DrawText`: what the controls read and the controls band.
+- `SDHUD.cpp` still draws the developer's lines with `DrawText` (what the controls read, the controls band), only when the game is started with `-sddevhud`.
 - Sound: `USDAnnouncer` plays a voice clip for each word if one exists in `Content/SD/Sounds/Announcer/`
   (`Round1`, `Round2`, `Round3`, `Fight`, `SealTheirFate`, `Time`, `Wins`); there are no clips yet.
 - The game starts in Arena; `GameDefaultMap` in `Config/DefaultEngine.ini` moves to Title once it exists.

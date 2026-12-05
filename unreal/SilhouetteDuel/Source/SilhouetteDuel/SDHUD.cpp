@@ -91,6 +91,12 @@ void ASDHUD::DrawHUD()
 		DrawText(GM->PreviewLabel, FLinearColor(1.f, 0.4f, 0.3f), 20.f, 20.f, GEngine->GetLargeFont(), 1.5f);
 		return;
 	}
+	// the developer's lines (training note, what the controls read, the controls band) only with -sddevhud
+	static const bool bDevLines = FParse::Param(FCommandLine::Get(), TEXT("sddevhud"));
+	if (!bDevLines)
+	{
+		return;
+	}
 	const float W = Canvas->SizeX, H = Canvas->SizeY;
 	UFont* Font = GEngine->GetLargeFont();
 	if (GM->bTraining)
