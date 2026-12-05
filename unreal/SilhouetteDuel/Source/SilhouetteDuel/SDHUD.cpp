@@ -93,14 +93,6 @@ void ASDHUD::DrawHUD()
 	}
 	const float W = Canvas->SizeX, H = Canvas->SizeY;
 	UFont* Font = GEngine->GetLargeFont();
-	const sd::fight::Fight& F = *GM->GetFight();
-	for (int32 i = 0; i < 2; ++i)
-	{
-		if (F.fighter(1 - i).dazed() && F.fighter(i).data().fatality.valid())
-		{
-			DrawText(TEXT("FATALITY:  forward, down, forward + Y (2)"), FLinearColor(1.f, 0.3f, 0.2f), W * 0.36f, H * 0.66f, Font, 1.4f);
-		}
-	}
 	if (GM->bTraining)
 	{
 		DrawText(TEXT("TRAINING (T): the dummy refills"), FLinearColor(0.6f, 0.9f, 1.f), 20.f, H * 0.45f, Font, 1.f);

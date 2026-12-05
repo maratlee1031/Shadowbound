@@ -44,7 +44,7 @@ namespace
 	constexpr int32 kTextLayer = 4;   // text goes over the boxes and circles (layers 0 to 3)
 }
 
-void FSDHudCanvas::Box(const FVector2D& At, const FVector2D& BoxSize, const FLinearColor& Color) const
+void FSDHudCanvas::Box(const FVector2D& At, const FVector2D& BoxSize, const FLinearColor& Color, int32 LayerUp) const
 {
 	if (BoxSize.X <= 0.0 || BoxSize.Y <= 0.0)
 	{
@@ -52,7 +52,7 @@ void FSDHudCanvas::Box(const FVector2D& At, const FVector2D& BoxSize, const FLin
 	}
 	FLinearColor C = Color;
 	C.A *= Opacity;
-	FSlateDrawElement::MakeBox(Out, Layer, Geometry.ToPaintGeometry(BoxSize, FSlateLayoutTransform(At)),
+	FSlateDrawElement::MakeBox(Out, Layer + LayerUp, Geometry.ToPaintGeometry(BoxSize, FSlateLayoutTransform(At)),
 		FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, C);
 }
 
@@ -104,33 +104,50 @@ void FSDHudCanvas::ShadowText(const FString& Line, const FSlateFontInfo& Font, c
 	DrawLine(Line, Font, TopLeft, Color, kTextLayer + 1);
 }
 
-void FSDHudCanvas::ShadedText(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Top,
-	const FLinearColor& Middle, const FLinearColor& Bottom, const FVector2D& Align) const
+FSlateFontInfo FSDHudCanvas::Styled(const FSlateFontInfo& Font)
 {
+	FSlateFontInfo F = Font;
+	F.SkewAmount = 0.12f;        // a forward lean
+	F.LetterSpacing = 70;        // in thousandths of the size: room for the thicker strokes
+	return F;
+}
+
+void FSDHudCanvas::StyledText(const FString& Line, const FSlateFontInfo& InFont, const FVector2D& At, float Alpha,
+	const FVector2D& Align) const
+{
+	const FSlateFontInfo Font = Styled(InFont);
 	const FVector2D Size = Measure(Line, Font);
 	const FVector2D TopLeft = At - Size * Align;
-	const float Alpha = Middle.A;
-	// the dark edge: the word drawn dark a few pixels out all round, and a drop shadow under it
-	const float Edge = FMath::Max(2.f, Font.Size * 0.03f);
-	const FLinearColor Dark(0.1f, 0.02f, 0.f, 0.9f * Alpha);
-	DrawLine(Line, Font, TopLeft + FVector2D(Edge * 2.f, Edge * 2.5f), FLinearColor(0.f, 0.f, 0.f, 0.6f * Alpha), kTextLayer);
-	for (int32 i = 0; i < 8; ++i)
+	// bolder: the word is filled several times, side by side
+	const float Thick = FMath::Max(1.f, Font.Size * 0.018f);
+	const float Offsets[] = {-Thick, 0.f, Thick};
+	// the dark edge round the thickened word, and a drop shadow under it
+	const float Edge = Thick + FMath::Max(2.f, Font.Size * 0.025f);
+	DrawLine(Line, Font, TopLeft + FVector2D(Edge * 1.5f, Edge * 2.f), FLinearColor(0.f, 0.f, 0.f, 0.55f * Alpha), kTextLayer);
+	for (int32 i = 0; i < 12; ++i)
 	{
-		const float A = i * PI / 4.f;
-		DrawLine(Line, Font, TopLeft + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Edge, Dark, kTextLayer);
+		const float A = i * PI / 6.f;
+		DrawLine(Line, Font, TopLeft + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Edge, FLinearColor(0.01f, 0.01f, 0.015f, 0.95f * Alpha), kTextLayer);
 	}
-	// the fill, in bands from top to bottom, each band clipped to its own strip of the word
-	constexpr int32 kBands = 12;
+	// the steel: white fading a little down to a sharp line at 54%, then grey brightening to the foot
+	auto Steel = [](float T)
+	{
+		constexpr float kLine = 0.54f;
+		return T < kLine ? FMath::Lerp(1.f, 0.82f, T / kLine) : FMath::Lerp(0.42f, 0.9f, (T - kLine) / (1.f - kLine));
+	};
+	constexpr int32 kBands = 14;
 	for (int32 b = 0; b < kBands; ++b)
 	{
 		const float T0 = float(b) / kBands, T1 = float(b + 1) / kBands;
-		const float T = (T0 + T1) / 2.f;
-		FLinearColor C = T < 0.5f ? FMath::Lerp(Top, Middle, T * 2.f) : FMath::Lerp(Middle, Bottom, T * 2.f - 1.f);
-		C.A = Alpha;
-		const FVector2D StripAt(TopLeft.X - Edge * 2.f, TopLeft.Y + Size.Y * T0);
-		const FVector2D StripSize(Size.X + Edge * 4.f, Size.Y * (T1 - T0) + 1.f);
+		const float L = Steel((T0 + T1) / 2.f);
+		const FLinearColor C(L, L, L * 1.04f, Alpha);   // a touch cool
+		const FVector2D StripAt(TopLeft.X - Edge * 3.f, TopLeft.Y + Size.Y * T0);
+		const FVector2D StripSize(Size.X + Edge * 6.f, Size.Y * (T1 - T0) + 0.5f);
 		Out.PushClip(FSlateClippingZone(Geometry.ToPaintGeometry(StripSize, FSlateLayoutTransform(StripAt))));
-		DrawLine(Line, Font, TopLeft, C, kTextLayer + 1);
+		for (float X : Offsets)
+		{
+			DrawLine(Line, Font, TopLeft + FVector2D(X, 0.f), C, kTextLayer + 1);
+		}
 		Out.PopClip();
 	}
 }

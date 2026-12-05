@@ -58,10 +58,8 @@ void USDComboCounter::Draw(const FSDHudCanvas& C) const
 	const float Top = 32.f;
 	const FSlateFontInfo DamageFont = Font(46 + int32(9.f * Pop));
 	const FString DamageText = FString::FromInt(Damage);
-	const FVector2D DamageSize = FSDHudCanvas::Measure(DamageText, DamageFont);
-	FLinearColor Lit(1.f, 1.f, 1.f, Fade);
-	FLinearColor Deep(0.75f, 0.75f, 0.75f, Fade);
-	C.ShadedText(DamageText, DamageFont, FVector2D(X, Top), Deep, Lit, Deep, Align);
+	const FVector2D DamageSize = FSDHudCanvas::Measure(DamageText, FSDHudCanvas::Styled(DamageFont));
+	C.StyledText(DamageText, DamageFont, FVector2D(X, Top), Fade, Align);
 	// under it "28 HITS": the number, then the smaller word, the pair against the outer edge
 	const FSlateFontInfo NumberFont = Font(30);
 	const FSlateFontInfo WordFont = Font(20);

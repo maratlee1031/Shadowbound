@@ -13,7 +13,7 @@ class USDFightHUDWidget;
 //   The clock runs down while both fighters can still fight; it stops at SEAL THEIR FATE.
 //   A knockout wins the round. In a round that would not end the match, a fighter brought to no health
 //   is simply knocked out; in the round that would, the announcer calls SEAL THEIR FATE and the round
-//   ends with the finishing blow or a fatality (FATALITY, once the kill has played). A round's end shows
+//   ends with the finishing blow or a fatality (once the kill has played). A round's end shows
 //   who won it ("FRANK WINS").
 //   Time over: the fighter with more health wins the round (equal health: nobody, the round is replayed).
 //   When a fighter has won enough rounds: "<NAME> WINS", then the result screen (or, while there is no

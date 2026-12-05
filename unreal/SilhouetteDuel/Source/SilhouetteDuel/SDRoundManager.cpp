@@ -146,9 +146,9 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		}
 		if (FatalityFrame >= 0 && S.Frame - FatalityFrame >= kFatalityFrames)
 		{
-			// the kill has played: its word, and the round (and the match) is over
+			// the kill has played: the winner's name, and the round (and the match) is over
 			FatalityFrame = -1;
-			Say(TEXT("FATALITY"), kWhite, 3.f, TEXT("Fatality"));
+			SayWinner(FatalityBy, S, 3.f);
 			EndRound(FatalityBy, ESDFinishKind::Fatality, 3.5f);
 			break;
 		}

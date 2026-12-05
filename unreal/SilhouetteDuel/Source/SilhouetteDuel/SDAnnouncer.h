@@ -6,10 +6,10 @@
 
 class USoundBase;
 
-// The big words across the middle of the screen: ROUND 1, FIGHT, SEAL THEIR FATE, FATALITY, TIME,
+// The big words across the middle of the screen: ROUND 1, FIGHT, SEAL THEIR FATE, TIME,
 // FRANK WINS. A word is shaded from dark at its top to lit in its middle, comes in a little too big and
 // settles, stays, then fades. If a voice clip for it exists in Content/SD/Sounds/Announcer/ (named like
-// the word: Round1, Fight, SealTheirFate, Fatality, Time, Wins), it is played as the word appears;
+// the word: Round1, Fight, SealTheirFate, Time, Wins), it is played as the word appears;
 // without the clips the words come silently.
 UCLASS()
 class USDAnnouncer : public USDHudPart

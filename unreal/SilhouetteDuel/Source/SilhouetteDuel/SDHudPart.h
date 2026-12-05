@@ -15,7 +15,7 @@ struct FSDHudCanvas
 
 	FVector2D Size() const { return Geometry.GetLocalSize(); }
 	// a filled rectangle
-	void Box(const FVector2D& At, const FVector2D& BoxSize, const FLinearColor& Color) const;
+	void Box(const FVector2D& At, const FVector2D& BoxSize, const FLinearColor& Color, int32 LayerUp = 0) const;
 	// a filled circle round `Centre`; LayerUp puts it over circles drawn with a lower one
 	void Circle(const FVector2D& Centre, float Diameter, const FLinearColor& Color, int32 LayerUp = 0) const;
 	// a line of text. Align: which point of the text sits on `At` (0, 0 its top left; 0.5, 0.5 its centre)
@@ -24,9 +24,13 @@ struct FSDHudCanvas
 	// the same, with a dark copy a little down and right of it, so it reads over a bright stage
 	void ShadowText(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Color,
 		const FVector2D& Align = FVector2D::ZeroVector, float Shadow = 3.f) const;
-	// a big word: a dark edge round it, filled from Top through Middle (at mid-height) to Bottom
-	void ShadedText(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, const FLinearColor& Top,
-		const FLinearColor& Middle, const FLinearColor& Bottom, const FVector2D& Align = FVector2D::ZeroVector) const;
+	// a big word in the HUD's own style: the font made bolder, leaning forward and spaced out a little,
+	// with a dark edge round it and a polished-steel fill (white above a sharp line across its middle,
+	// grey below it brightening again to its foot)
+	void StyledText(const FString& Line, const FSlateFontInfo& Font, const FVector2D& At, float Alpha,
+		const FVector2D& Align = FVector2D::ZeroVector) const;
+	// the font as StyledText draws it (for measuring a styled word)
+	static FSlateFontInfo Styled(const FSlateFontInfo& Font);
 	// the size the line takes on screen (squeezed like the drawn text)
 	static FVector2D Measure(const FString& Line, const FSlateFontInfo& Font);
 

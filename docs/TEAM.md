@@ -115,7 +115,7 @@ Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it repla
   no longer drawn: the HUD widgets and `USDAnnouncer` show these now, so they can be removed from the GameMode.
 - `SDHUD.cpp` still draws the developer's lines with `DrawText`: what the controls read and the controls band.
 - Sound: `USDAnnouncer` plays a voice clip for each word if one exists in `Content/SD/Sounds/Announcer/`
-  (`Round1`, `Round2`, `Round3`, `Fight`, `SealTheirFate`, `Fatality`, `Time`, `Wins`); there are no clips yet.
+  (`Round1`, `Round2`, `Round3`, `Fight`, `SealTheirFate`, `Time`, `Wins`); there are no clips yet.
 - The game starts in Arena; `GameDefaultMap` in `Config/DefaultEngine.ini` moves to Title once it exists.
 
 ## Fonts
