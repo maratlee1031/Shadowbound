@@ -5,6 +5,7 @@
 #include "SDMenuGameMode.h"
 #include "SDTitleGameMode.generated.h"
 
+class ULightComponent;
 class ASDShowcaseFighter;
 class USDTitleWidget;
 
@@ -64,6 +65,11 @@ private:
 	float Blur = 0.f;                    // 0..1: how far the background has blurred
 	float Framed = 0.f;                  // 0..1: how far the camera has gone from its drift to the page's fighters
 	FVector PageAim = FVector::ZeroVector;   // the point the page camera keeps in the left half (smoothed)
+
+	// the page fighters' lights (SpawnFighterLights), and each one's full strength
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ULightComponent>> PageLights;
+	TArray<float> PageLightStrength;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ASDShowcaseFighter> StoryFighter;

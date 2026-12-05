@@ -9,6 +9,7 @@ class UBorder;
 class UCanvasPanel;
 class UImage;
 class UTextBlock;
+class UWidget;
 
 // The buttons a menu understands, the same on a pad and on the keyboard
 enum class ESDMenuInput : uint8 { Up, Down, Left, Right, Confirm, Back, PrevTab, NextTab };
@@ -43,6 +44,11 @@ protected:
 	// a picture (a texture or a render target) of `Size` pixels
 	UImage* AddImage(UCanvasPanel* Parent, UObject* Picture, const FVector2D& Anchor, const FVector2D& Offset,
 		const FVector2D& Size, const FVector2D& Align = FVector2D(0.5, 0.5));
+
+	// a soft dark shade over the right of the screen, from From (pixels from the left: clear) to the right
+	// edge, darkening over Fade pixels to MaxAlpha: words on the right stay readable over a busy stage
+	// (returns its widgets, to show and hide with a page)
+	TArray<UWidget*> AddRightShade(UCanvasPanel* Parent, double From, double Fade, float MaxAlpha);
 
 	// a filled box, optionally with centred text inside it
 	UBorder* AddBox(UCanvasPanel* Parent, const FLinearColor& Color, const FVector2D& Anchor, const FVector2D& Offset,

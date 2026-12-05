@@ -19,6 +19,8 @@
 
 namespace
 {
+	// the game's name as it shows (the project and its code keep the working name SilhouetteDuel)
+	const TCHAR* kGameName = TEXT("Shadowbound");
 	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	const FLinearColor kGrey(0.58f, 0.58f, 0.6f);
 	const FLinearColor kRed(0.9f, 0.1f, 0.08f);
@@ -122,7 +124,7 @@ static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 {
 	Canvas = Root;
-	Heading = AddText(Root, TEXT("SilhouetteDuel"), MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
+	Heading = AddText(Root, kGameName, MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
 	BuildTabs(Root);
 	int32 Longest = 0;
 	for (const auto& Entries : TabEntries())
@@ -344,8 +346,9 @@ void USDTitleWidget::BuildCard(UCanvasPanel* Root)
 void USDTitleWidget::BuildStory(UCanvasPanel* Root)
 {
 	// the left half: the character moving (on the stage, behind the menu); the right: its name, how it
-	// fights, its story
+	// fights, its story, over a shade
 	constexpr double X = 1040.0;
+	for (UWidget* W : AddRightShade(Root, 760.0, 420.0, 0.6f)) StoryParts.Add(W);
 	StoryName = AddText(Root, TEXT(""), MenuFont(64, true, 20), kWhite, kTopLeft, FVector2D(X, 300.0), kLeft);
 	StoryStyle = AddText(Root, TEXT(""), MenuFont(18, true, 200), kRed, kTopLeft, FVector2D(X, 362.0), kLeft);
 	UBorder* Line = AddBox(Root, kRed, kTopLeft, FVector2D(X, 394.0), FVector2D(80.0, 3.0), kLeft);
@@ -540,8 +543,9 @@ void USDTitleWidget::ShowControlView(int32 View)
 
 void USDTitleWidget::BuildRules(UCanvasPanel* Root)
 {
-	// the left half shows the demonstration (on the stage, behind the menu); the right: the rule
+	// the left half shows the demonstration (on the stage, behind the menu); the right: the rule, over a shade
 	constexpr double X = 1040.0;
+	for (UWidget* W : AddRightShade(Root, 760.0, 420.0, 0.6f)) RuleParts.Add(W);
 	RuleNumber = AddText(Root, TEXT(""), MenuFont(18, true, 100), kGrey, kTopLeft, FVector2D(X, 250.0), kLeft);
 	RuleTitle = AddText(Root, TEXT(""), MenuFont(56, true, 20), kWhite, kTopLeft, FVector2D(X, 304.0), kLeft);
 	UBorder* Line = AddBox(Root, kRed, kTopLeft, FVector2D(X, 352.0), FVector2D(80.0, 3.0), kLeft);
@@ -664,7 +668,7 @@ void USDTitleWidget::ShowPage(EPage InPage)
 {
 	Page = InPage;
 	SetText(Heading, Page == EPage::Controls ? TEXT("Controls") : Page == EPage::Rules ? TEXT("How to Play")
-		: Page == EPage::Story ? TEXT("Characters") : TEXT("SilhouetteDuel"));
+		: Page == EPage::Story ? TEXT("Characters") : kGameName);
 	auto Show = [](UWidget* W, bool bShow) { if (W) W->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden); };
 	const bool bMenu = Page == EPage::Menu;
 	Show(TabRow, bMenu);

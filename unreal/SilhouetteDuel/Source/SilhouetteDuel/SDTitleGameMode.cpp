@@ -9,6 +9,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Engine/Engine.h"
 #include "Engine/PostProcessVolume.h"
+#include "Components/LightComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -35,22 +36,11 @@ namespace
 	constexpr float kStoryPause = 0.9f;        // the stance between two moves
 	constexpr float kDemoTurn = -25.f;         // as the select screen's stand-off: side on, facing each other (their stance faces the camera)
 	constexpr float kSlowMotion = 0.6f;        // the pages' fighters move at this speed (they are not the point)
-	// the blur: depth of field, a wide-open lens on a big sensor; on the Controls page (no one to look at)
+	// the blur: depth of field, a fast lens on a full-frame sensor; on the Controls page (no one to look at)
 	// it focuses just in front of the camera, so the whole stage is soft
-	constexpr float kBlurFstop = 0.8f;
-	constexpr float kSensorWidth = 150.f;       // mm
+	constexpr float kBlurFstop = 1.0f;
+	constexpr float kSensorWidth = 36.f;        // mm: full frame (ASDMenuGameMode::Lens)
 	constexpr double kNearFocus = 100.0;        // cm
-
-	// the backdrop: the ASIAN_Cave pack (Fab; not in git), its cave and its night lights. It is loaded turned and
-	// moved so that kCaveSpot (a point on its floor, in the pack's own coordinates) is the middle of our stage and
-	// kCaveFacing (the direction, in the pack, the camera looks in) is the way our camera looks (-Y). Without it:
-	// a stand-in floor in haze.
-	const TCHAR* kCaveMaps[] = {TEXT("/Game/ASIAN_Cave/MAPS/Asian_Cave"), TEXT("/Game/ASIAN_Cave/MAPS/LIGHTING_NIGHT")};
-	const FVector kCaveSpot(-7270.0, 940.0, 20.0);   // in front of the pack's own cine camera
-	constexpr double kCaveFacing = -11.0;
-	// its pictures were taken with its cine cameras (f/2.8, its manual exposure +7.3 on top): the same light,
-	// fixed, whatever our lens does for its blur
-	constexpr float kCaveExposure = -1.58f;
 
 	// data/kombat.json, characters.<id> (read once)
 	TSharedPtr<FJsonObject> KombatOf(const FString& Id)
@@ -204,6 +194,13 @@ void ASDTitleGameMode::BuildStoryStage()
 		F->SetSpeed(kSlowMotion);
 		F->SetActorHiddenInGame(true);
 	}
+	// their own lights in the dark cave, coming up as the camera goes to them (UpdateCamera)
+	for (ULightComponent* L : SpawnFighterLights(Centre))
+	{
+		PageLights.Add(L);
+		PageLightStrength.Add(L->Intensity);
+		L->SetIntensity(0.f);
+	}
 }
 
 void ASDTitleGameMode::ShowStory(int32 Index)
@@ -300,23 +297,7 @@ void ASDTitleGameMode::RunDemoStep()
 
 void ASDTitleGameMode::BuildScene()
 {
-	if (LoadCave())
-	{
-		// the cave's own look (its post-process volume: colours, bloom), untouched: only the exposure fixed, and
-		// no motion blur
-		APostProcessVolume* Still = GetWorld()->SpawnActor<APostProcessVolume>();
-		Still->bUnbound = true;
-		Still->Priority = 10.f;
-		FPostProcessSettings& S = Still->Settings;
-		S.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-		S.AutoExposureApplyPhysicalCameraExposure = 0;
-		S.bOverride_AutoExposureBias = true;
-		S.AutoExposureBias = kCaveExposure;
-		FParse::Value(FCommandLine::Get(), TEXT("sdexposure="), S.AutoExposureBias);   // testing
-		S.bOverride_MotionBlurAmount = true;
-		S.MotionBlurAmount = 0.f;
-	}
-	else
+	if (!LoadCave())
 	{
 		// a stand-in stage: a dark floor fading into haze
 		SpawnShape(TEXT("Plane"), Centre, FVector(80.0, 80.0, 1.0), FLinearColor(0.02f, 0.02f, 0.022f));
@@ -331,24 +312,6 @@ void ASDTitleGameMode::BuildScene()
 
 bool ASDTitleGameMode::LoadCave()
 {
-	if (!FPackageName::DoesPackageExist(kCaveMaps[0]) || FParse::Param(FCommandLine::Get(), TEXT("sdnocave")))
-	{
-		return false;
-	}
-	// -sdcave=X,Y,Facing[,Z] (testing): another spot of the cave
-	FVector Spot = kCaveSpot;
-	double Facing = kCaveFacing;
-	FString Test;
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdcave="), Test, false))
-	{
-		TArray<FString> Parts;
-		Test.ParseIntoArray(Parts, TEXT(","));
-		if (Parts.Num() >= 3)
-		{
-			Spot = FVector(FCString::Atod(*Parts[0]), FCString::Atod(*Parts[1]), Parts.Num() > 3 ? FCString::Atod(*Parts[3]) : Spot.Z);
-			Facing = FCString::Atod(*Parts[2]);
-		}
-	}
 	// -sdview=Orbit,Height,Look,Fov (testing): another drifting camera
 	FString View;
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdview="), View, false))
@@ -363,42 +326,7 @@ bool ASDTitleGameMode::LoadCave()
 			DriftFov = FCString::Atof(*Parts[3]);
 		}
 	}
-	// turned so the pack's Facing becomes our -Y, moved so the spot comes to the middle
-	const FRotator Turn(0.0, -90.0 - Facing, 0.0);
-	const FVector Shift = -Turn.RotateVector(Spot);
-	for (const TCHAR* Map : kCaveMaps)
-	{
-		bool bOk = false;
-		ULevelStreamingDynamic::LoadLevelInstance(GetWorld(), Map, Shift, Turn, bOk);
-		if (!bOk)
-		{
-			return false;
-		}
-	}
-	GetWorld()->FlushLevelStreaming(EFlushLevelStreamingType::Full);
-	// its baked lighting was built where it stood; turned, the engine asks (in development builds only) for
-	// a rebuild on screen: not wanted over the menu
-	if (GEngine)
-	{
-		GEngine->bSuppressMapWarnings = true;
-	}
-	// the stage stands on the cave's floor just here: the first solid surface down from a little above
-	// where the spot should be (not the roof; not the pack's see-through fog sheets)
-	TArray<FHitResult> Hits;
-	GetWorld()->LineTraceMultiByChannel(Hits, FVector(0.0, 0.0, 400.0), FVector(0.0, 0.0, -2000.0), ECC_Visibility);
-	for (const FHitResult& Hit : Hits)
-	{
-		const UPrimitiveComponent* Part = Hit.GetComponent();
-		const UMaterialInterface* Look = Part ? Part->GetMaterial(0) : nullptr;
-		if (Look && Look->GetBlendMode() != BLEND_Opaque && Look->GetBlendMode() != BLEND_Masked)
-		{
-			continue;
-		}
-		Centre.Z = Hit.ImpactPoint.Z;
-		break;
-	}
-	UE_LOG(LogTemp, Log, TEXT("[SD] cave stage floor at z %.0f (%d hits)"), Centre.Z, Hits.Num());
-	return true;
+	return Super::LoadCave(Centre);
 }
 
 void ASDTitleGameMode::Tick(float DeltaSeconds)
@@ -476,6 +404,13 @@ void ASDTitleGameMode::UpdateCamera(float DeltaSeconds)
 		Focus = FMath::Lerp(kNearFocus, PageFocus, U);
 	}
 	Camera->SetActorLocationAndRotation(Pos, Rot);
+	for (int32 i = 0; i < PageLights.Num(); ++i)
+	{
+		if (PageLights[i])
+		{
+			PageLights[i]->SetIntensity(PageLightStrength[i] * Framed);
+		}
+	}
 	UCameraComponent* Lens = Camera->GetCameraComponent();
 	Lens->SetFieldOfView(Fov);
 
@@ -487,9 +422,12 @@ void ASDTitleGameMode::UpdateCamera(float DeltaSeconds)
 	S.bOverride_DepthOfFieldMinFstop = bBlur;
 	S.bOverride_DepthOfFieldSensorWidth = bBlur;
 	S.DepthOfFieldFocalDistance = float(Focus);
-	S.DepthOfFieldFstop = 1.f / FMath::Lerp(1.f / 64.f, 1.f / kBlurFstop, Blur);
-	S.DepthOfFieldMinFstop = kBlurFstop;
-	S.DepthOfFieldSensorWidth = kSensorWidth;
+	float Sensor = kSensorWidth;
+	float Open = kBlurFstop;
+	ASDMenuGameMode::Lens(Sensor, Open);
+	S.DepthOfFieldFstop = 1.f / FMath::Lerp(1.f / 64.f, 1.f / Open, Blur);
+	S.DepthOfFieldMinFstop = Open;
+	S.DepthOfFieldSensorWidth = Sensor;
 	Lens->PostProcessBlendWeight = 1.f;
 }
 

@@ -1,5 +1,8 @@
 #include "SDScreenWidget.h"
 
+#include "Engine/Texture2D.h"
+#include "TextureResource.h"
+
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -130,6 +133,29 @@ UBorder* USDScreenWidget::AddBox(UCanvasPanel* Parent, const FLinearColor& Color
 	Slot->SetPosition(Offset);
 	Slot->SetSize(Size);
 	return Box;
+}
+
+TArray<UWidget*> USDScreenWidget::AddRightShade(UCanvasPanel* Parent, double From, double Fade, float MaxAlpha)
+{
+	// one black picture from From to the right edge: clear at its left, MaxAlpha after Fade pixels (one
+	// picture, so no seam between the fade and the rest)
+	constexpr int32 kWidth = 256;
+	const double Width = 1920.0 - From;
+	const float FadePart = float(FMath::Clamp(Fade / Width, 0.01, 1.0));
+	UTexture2D* Ramp = UTexture2D::CreateTransient(kWidth, 1, PF_B8G8R8A8);
+	Ramp->Filter = TF_Bilinear;
+	Ramp->SRGB = false;
+	Ramp->AddressX = TA_Clamp;
+	Ramp->AddressY = TA_Clamp;
+	FColor* Texels = static_cast<FColor*>(Ramp->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE));
+	for (int32 i = 0; i < kWidth; ++i)
+	{
+		const float U = (i + 0.5f) / kWidth / FadePart;
+		Texels[i] = FColor(0, 0, 0, uint8(FMath::RoundToInt(255.f * MaxAlpha * FMath::SmoothStep(0.f, 1.f, U))));
+	}
+	Ramp->GetPlatformData()->Mips[0].BulkData.Unlock();
+	Ramp->UpdateResource();
+	return {AddImage(Parent, Ramp, FVector2D::ZeroVector, FVector2D(From, 0.0), FVector2D(Width, 1080.0), FVector2D::ZeroVector)};
 }
 
 void USDScreenWidget::SetText(UTextBlock* Block, const FString& Text)

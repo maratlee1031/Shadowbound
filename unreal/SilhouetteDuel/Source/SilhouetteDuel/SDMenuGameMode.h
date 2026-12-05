@@ -12,6 +12,7 @@ class UTexture;
 struct FSDCharacterInfo;
 class ADirectionalLight;
 class APointLight;
+class ULightComponent;
 class AStaticMeshActor;
 class UMaterialInstanceDynamic;
 
@@ -36,6 +37,8 @@ protected:
 
 	// a second local player, so a second pad can steer (the window is never split)
 	void EnsureSecondPlayer();
+	// the screen opens black (its words hidden, no input) until what it shows is loaded in full: false till then
+	bool IsWarmedUp() const { return bWarm; }
 
 	AStaticMeshActor* SpawnShape(const TCHAR* Shape, const FVector& At, const FVector& Scale, const FLinearColor& Color);
 	ADirectionalLight* SpawnLight(const FRotator& Direction, float Intensity, const FLinearColor& Color, bool bShadows, int32 Priority = 0);
@@ -44,6 +47,17 @@ protected:
 	void SpawnLook(float ExposureBias, float Saturation);
 	// a thin haze that thickens with distance
 	void SpawnFog(const FLinearColor& Color, float Density);
+	// the menus' backdrop: the ASIAN_Cave pack (Fab; not in git) and its night lights, turned and moved so a
+	// spot on its floor is the middle of the stage, with its own look (only the exposure fixed). Centre: that
+	// spot, on the floor. False when the pack is not there (or -sdnocave): the screen builds a stand-in
+	bool LoadCave(FVector& Centre);
+	// the blur behind a menu's fighter: a real camera's (a full-frame sensor, a fast lens). Much more blur
+	// (a bigger sensor, a wider aperture) makes people look like toys: that is how a close-up of a model looks.
+	// -sdlens=SensorWidth,Fstop (testing) overrides the screen's own
+	static void Lens(float& SensorWidth, float& Fstop);
+	// a menu fighter's own lights, as the cave is dark: a cold key from the front, a red rim from behind, a
+	// cold shaft from above (its feet at Feet)
+	TArray<ULightComponent*> SpawnFighterLights(const FVector& Feet);
 	// a live picture of a character from the shoulders up, Width x Height pixels: the character stands in
 	// a booth of its own far below the stage, filmed by its own camera every frame
 	// (Distance: how far the camera is from the head, in cm)
@@ -63,6 +77,11 @@ protected:
 private:
 	void ReadPlayer(int32 Player);
 	void UpdatePortraits();
+	void UpdateWarmUp(float DeltaSeconds);
+
+	bool bWarm = false;
+	float WarmTime = 0.f;    // seconds since the screen opened
+	float WarmShown = 0.f;   // seconds since it warmed up (its words fading in)
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ASDShowcaseFighter>> PortraitSitters;
