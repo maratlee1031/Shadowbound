@@ -152,6 +152,18 @@ void ASDShowcaseFighter::PlayIdle()
 	if (UAnimSequence* Idle = FindClip(IdleClip))
 	{
 		Mesh->PlayAnimation(Idle, true);
+		Mesh->SetPlayRate(1.f);
+	}
+}
+
+void ASDShowcaseFighter::HoldPose(const FString& Name, float At)
+{
+	if (UAnimSequence* Clip = FindClip(Name))
+	{
+		Mesh->PlayAnimation(Clip, false);
+		Mesh->SetPosition(FMath::Min(At, Clip->GetPlayLength()), false);
+		Mesh->SetPlayRate(0.f);
+		TauntLeft = 0.f;
 	}
 }
 
@@ -168,6 +180,7 @@ float ASDShowcaseFighter::PlayClip(const FString& Name, float From)
 		return 0.f;
 	}
 	Mesh->PlayAnimation(Clip, false);
+	Mesh->SetPlayRate(1.f);
 	Mesh->SetPosition(From, false);
 	TauntLeft = FMath::Max(Clip->GetPlayLength() - From, 0.01f);
 	return TauntLeft;

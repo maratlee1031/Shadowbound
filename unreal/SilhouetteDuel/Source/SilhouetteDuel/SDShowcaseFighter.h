@@ -43,6 +43,8 @@ public:
 	float PlayTaunt();
 	// plays a clip once from `From` seconds in, then the stance again; returns how long it plays (0 if it has none)
 	float PlayClip(const FString& Name, float From = 0.f);
+	// stops in a clip's pose `At` seconds in (a raised guard) until the next clip
+	void HoldPose(const FString& Name, float At);
 	// plays one of the character's attacks (data/kombat.json), picked at random, then the stance again;
 	// returns how long it plays (0 if it has none)
 	float PlayRandomMove();
