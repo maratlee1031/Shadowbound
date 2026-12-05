@@ -16,7 +16,7 @@ class UWidget;
 // Quit) and the buttons' hints. Controls opens the pad's buttons (and a Keyboard tab); How to Play, pages of rules
 // with a demonstration each. Top right: the date and time. Bottom right:
 // a card introducing one character at a time; choosing it opens that character's page (the character
-// moving on the left, its story on the right). What is chosen is red.
+// moving on the stage on the left, its story on the right; the stage behind a page is blurred). What is chosen is red.
 UCLASS()
 class USDTitleWidget : public USDScreenWidget
 {
@@ -29,8 +29,6 @@ public:
 	static constexpr int32 CardPictureHeight = 130;
 	// one more character for the card at the bottom right (the cards take turns)
 	void AddCharacterCard(const FString& Name, const FString& Intro, const FString& Style, const FString& Story, UTexture* Portrait);
-	// what the character page shows on its left: the character moving (a render target the GameMode fills)
-	void SetStoryPicture(UTexture* Picture);
 	// opens the character page of a card (its character moves on the stage the GameMode keeps for it)
 	void ShowStory(int32 Card);
 	// testing (-sdpage=): "controls", "controlskeys", or "rules" and a page number
@@ -146,8 +144,6 @@ private:
 	// the character page
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UWidget>> StoryParts;
-	UPROPERTY(Transient)
-	TObjectPtr<UImage> StoryPicture;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> StoryName;
 	UPROPERTY(Transient)

@@ -237,6 +237,13 @@ UTexture* ASDMenuGameMode::AddPortrait(const FSDCharacterInfo& Info, int32 Width
 	}
 	C->FOVAngle = Fov;
 	C->bCaptureEveryFrame = true;
+	// only the booth's own lights: not the stage's sun, sky or haze (a backdrop level brings its own, and
+	// its height fog is thick this far down)
+	C->ShowFlags.SetFog(false);
+	C->ShowFlags.SetVolumetricFog(false);
+	C->ShowFlags.SetAtmosphere(false);
+	C->ShowFlags.SetDirectionalLights(false);
+	C->ShowFlags.SetSkyLighting(false);
 	FPostProcessSettings& S = C->PostProcessSettings;
 	C->PostProcessBlendWeight = 1.f;
 	S.bOverride_AutoExposureMethod = true;

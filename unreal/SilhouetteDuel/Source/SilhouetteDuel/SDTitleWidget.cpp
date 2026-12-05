@@ -122,7 +122,6 @@ static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 {
 	Canvas = Root;
-	BuildStory(Root);   // first: its picture lies under the heading and the hints
 	Heading = AddText(Root, TEXT("SilhouetteDuel"), MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
 	BuildTabs(Root);
 	int32 Longest = 0;
@@ -139,6 +138,7 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 	BuildCard(Root);
 	BuildControls(Root);
 	BuildRules(Root);
+	BuildStory(Root);
 
 	BuildHints(Root);
 
@@ -343,13 +343,8 @@ void USDTitleWidget::BuildCard(UCanvasPanel* Root)
 
 void USDTitleWidget::BuildStory(UCanvasPanel* Root)
 {
-	// the left half: the character moving; the right: its name, how it fights, its story
-	StoryPicture = AddImage(Root, nullptr, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D(1.0, 1.0), FVector2D::ZeroVector);
-	if (UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(StoryPicture->Slot))
-	{
-		Slot->SetAnchors(FAnchors(0.f, 0.f, 0.5f, 1.f));
-		Slot->SetOffsets(FMargin(0.f));
-	}
+	// the left half: the character moving (on the stage, behind the menu); the right: its name, how it
+	// fights, its story
 	constexpr double X = 1040.0;
 	StoryName = AddText(Root, TEXT(""), MenuFont(64, true, 20), kWhite, kTopLeft, FVector2D(X, 300.0), kLeft);
 	StoryStyle = AddText(Root, TEXT(""), MenuFont(18, true, 200), kRed, kTopLeft, FVector2D(X, 362.0), kLeft);
@@ -360,14 +355,6 @@ void USDTitleWidget::BuildStory(UCanvasPanel* Root)
 	StoryText->SetLineHeightPercentage(1.25f);
 	UTextBlock* Other = AddText(Root, TEXT("Up / Down   Other characters"), MenuFont(15), kGrey, kTopLeft, FVector2D(X, 760.0), kLeft);
 	StoryParts.Append({StoryName, StoryStyle, Line, StoryText, Other});
-}
-
-void USDTitleWidget::SetStoryPicture(UTexture* Picture)
-{
-	if (StoryPicture && Picture)
-	{
-		StoryPicture->SetBrushResourceObject(Picture);
-	}
 }
 
 void USDTitleWidget::ShowStory(int32 Card)
@@ -553,7 +540,7 @@ void USDTitleWidget::ShowControlView(int32 View)
 
 void USDTitleWidget::BuildRules(UCanvasPanel* Root)
 {
-	// the left half shows the demonstration (the character page's picture); the right: the rule
+	// the left half shows the demonstration (on the stage, behind the menu); the right: the rule
 	constexpr double X = 1040.0;
 	RuleNumber = AddText(Root, TEXT(""), MenuFont(18, true, 100), kGrey, kTopLeft, FVector2D(X, 250.0), kLeft);
 	RuleTitle = AddText(Root, TEXT(""), MenuFont(56, true, 20), kWhite, kTopLeft, FVector2D(X, 304.0), kLeft);
@@ -692,11 +679,11 @@ void USDTitleWidget::ShowPage(EPage InPage)
 	for (UWidget* W : KeyParts) Show(W, Page == EPage::Controls && ControlView == 1);
 	for (UWidget* W : StoryParts) Show(W, Page == EPage::Story);
 	for (UWidget* W : RuleParts) Show(W, Page == EPage::Rules);
-	Show(StoryPicture, Page == EPage::Story || Page == EPage::Rules);
-	// the stage behind the picture films only while a page shows it
-	if (Page != EPage::Story && Page != EPage::Rules)
+	// behind a page the stage blurs; its fighters show only on the character page and How to Play
+	if (ASDTitleGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDTitleGameMode>() : nullptr)
 	{
-		if (ASDTitleGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDTitleGameMode>() : nullptr)
+		GM->SetPageOpen(Page != EPage::Menu);
+		if (Page != EPage::Story && Page != EPage::Rules)
 		{
 			GM->ShowStory(-1);
 		}

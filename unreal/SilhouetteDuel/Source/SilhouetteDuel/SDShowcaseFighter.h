@@ -38,6 +38,9 @@ public:
 	// faces right (or left: the mirror image), turned `TurnToCamera` degrees towards the camera
 	void SetFacing(bool bFaceRight, float TurnToCamera = 0.f);
 
+	// how fast its clips play (1: as made; less: slow motion); clip lengths returned below are in real seconds
+	void SetSpeed(float InSpeed) { Speed = FMath::Max(InSpeed, 0.05f); }
+
 	void PlayIdle();
 	// plays the taunt once, then the stance again; returns how long the taunt takes (0 if it has none)
 	float PlayTaunt();
@@ -65,6 +68,7 @@ private:
 	FString LastMove;
 	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under the character's anim folder
 	float TauntLeft = 0.f;
+	float Speed = 1.f;
 
 	FVector MoveFrom = FVector::ZeroVector;
 	FVector MoveTarget = FVector::ZeroVector;
