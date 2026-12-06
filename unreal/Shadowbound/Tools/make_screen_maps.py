@@ -6,6 +6,7 @@ import unreal
 SCREENS = [
     ('/Game/SD/Maps/Title', '/Script/Shadowbound.SDTitleGameMode'),
     ('/Game/SD/Maps/Select', '/Script/Shadowbound.SDSelectGameMode'),
+    ('/Game/SD/Maps/Result', '/Script/Shadowbound.SDResultGameMode'),
 ]
 
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
