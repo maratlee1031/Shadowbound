@@ -1,4 +1,5 @@
 #include "SDShowcaseFighter.h"
+#include "SDFighterActor.h"
 
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetData.h"
@@ -23,12 +24,16 @@ ASDShowcaseFighter::ASDShowcaseFighter()
 	Mesh->SetRelativeRotation(FRotator(0.0, -90.0, 0.0));
 	Mesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	// no cloth simulation: the model is mirrored (a negative scale) to face the other way, and the
+	// simulated cloth (a skirt, a loincloth) jitters and flickers between the legs then; it follows the body instead
+	Mesh->bDisableClothSimulation = true;
 }
 
 void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinearColor& Tint, bool bFaceRight, float TurnToCamera)
 {
 	CharacterId = Info.Id;
 	IdleClip = Info.IdleClip;
+	BodyScale = Info.Scale > 0.f ? Info.Scale : 1.f;
 	Moves.Reset();
 	LastMove.Empty();
 	SetFacing(bFaceRight, TurnToCamera);
@@ -54,6 +59,7 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 
 	USkeletalMesh* Model = Info.MeshPath.IsEmpty() ? nullptr : LoadObject<USkeletalMesh>(nullptr, *Info.MeshPath);
 	Mesh->SetSkeletalMeshAsset(Model);
+	ASDFighterActor::HideMaterialsOf(Mesh, Info.HideMaterials);
 	Mesh->SetVisibility(Model != nullptr);
 	if (Model)
 	{
@@ -138,7 +144,7 @@ void ASDShowcaseFighter::SetFacing(bool bFaceRight, float TurnToCamera)
 	// facing left is the mirror image of facing right (as in the fight): turning round would show the
 	// stance's back to the camera. The camera is on +Y; the models turn towards it with a negative yaw.
 	SetActorRotation(FRotator(0.0, bFaceRight ? -TurnToCamera : TurnToCamera, 0.0));
-	SetActorScale3D(FVector(bFaceRight ? 1.0 : -1.0, 1.0, 1.0));
+	SetActorScale3D(FVector(bFaceRight ? 1.0 : -1.0, 1.0, 1.0) * BodyScale);
 }
 
 UAnimSequence* ASDShowcaseFighter::FindClip(const FString& Name) const

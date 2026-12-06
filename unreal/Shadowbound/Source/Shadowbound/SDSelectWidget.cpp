@@ -13,14 +13,21 @@ namespace
 	const FLinearColor kGrey(0.6f, 0.6f, 0.62f);
 	const FLinearColor kSlot(0.05f, 0.05f, 0.055f, 0.85f);
 
-	// the tiles: one column down the middle of the 1920 x 1080 frame, between the two fighters
-	constexpr int32 kColumns = 1;
+	// the tiles: down the middle of the 1920 x 1080 frame, between the two fighters; one column, or
+	// two once the roster is longer than one column holds
 	constexpr int32 kMinRows = 5;
 	constexpr double kTile = 116.0;
 	constexpr double kGap = 12.0;
 	constexpr double kFrame = 4.0;      // the cursor's outline
-	constexpr double kGridTop = 130.0;
+	constexpr double kTitleY = 140.0;   // "SELECT YOUR FIGHTER"
+	constexpr double kGridTop = 210.0;
 	constexpr double kNamesY = -80.0;   // from the bottom
+	constexpr double kSkinY = -128.0;   // the look's name, above the character's
+}
+
+int32 USDSelectWidget::GetColumns() const
+{
+	return Roster.Num() > kMinRows ? 2 : 1;
 }
 
 void USDSelectWidget::Init(const TArray<FSDCharacterInfo>& InRoster, bool bVersusCpu)
@@ -39,9 +46,11 @@ void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 		Slot->SetAnchors(FAnchors(s * 0.5f, 0.f, 0.5f + s * 0.5f, 1.f));
 		Slot->SetOffsets(FMargin(0.f));
 	}
-	AddText(Root, TEXT("SELECT YOUR FIGHTER"), MenuFont(20, true, 200), kGrey, FVector2D(0.5, 0.0), FVector2D(0.0, 60.0));
+	AddText(Root, TEXT("SELECT YOUR FIGHTER"), MenuFont(20, true, 200), kGrey, FVector2D(0.5, 0.0), FVector2D(0.0, kTitleY));
 
-	const int32 Count = FMath::Max(Roster.Num(), kColumns * kMinRows);
+	const int32 kColumns = GetColumns();
+	// at least a column's worth of tiles, and whole rows
+	const int32 Count = FMath::DivideAndRoundUp(FMath::Max(Roster.Num(), kMinRows), kColumns) * kColumns;
 	const double Width = kColumns * kTile + (kColumns - 1) * kGap;
 	for (int32 i = 0; i < Count; ++i)
 	{
@@ -60,8 +69,10 @@ void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 	Names[0] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(-60.0, kNamesY), FVector2D(1.0, 0.5));
 	Names[1] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(60.0, kNamesY), FVector2D(0.0, 0.5));
 	Versus = AddText(Root, TEXT("VS"), MenuFont(26, true, 40), kWhite, FVector2D(0.5, 1.0), FVector2D(0.0, kNamesY));
+	SkinNames[0] = AddText(Root, TEXT(""), MenuFont(17, true, 120), kGrey, FVector2D(0.5, 1.0), FVector2D(-60.0, kSkinY), FVector2D(1.0, 0.5));
+	SkinNames[1] = AddText(Root, TEXT(""), MenuFont(17, true, 120), kGrey, FVector2D(0.5, 1.0), FVector2D(60.0, kSkinY), FVector2D(0.0, 0.5));
 
-	AddText(Root, TEXT("A / ENTER   CONFIRM          B / ESC   BACK"), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
+	AddText(Root, TEXT("A / ENTER   CONFIRM          B / ESC   BACK          LB RB / Q E   SKIN"), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
 		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
 	Refresh();
 }
@@ -109,12 +120,30 @@ void USDSelectWidget::Refresh()
 		SetText(Names[s], !Info ? FString(TEXT("?")) : Info->IsPlayable() ? Info->DisplayName() : FString(TEXT("COMING SOON")));
 		// a chosen name is white, one still being chosen grey
 		SetTextColor(Names[s], bLocked[s] ? kWhite : kGrey);
+		// its look, when it has more than one: arrows while it can still be changed
+		FString SkinText;
+		if (Info && Info->IsPlayable() && Info->SkinCount() > 1)
+		{
+			SkinText = FString::Printf(TEXT("%s  %d/%d"), *Info->SkinName(Skin[s]), Skin[s] + 1, Info->SkinCount());
+			if (!bLocked[s])
+			{
+				SkinText = FString::Printf(TEXT("<  %s  >"), *SkinText);
+			}
+		}
+		SetText(SkinNames[s], SkinText);
+		SetTextColor(SkinNames[s], bLocked[s] ? kWhite : kGrey);
 	}
 }
 
 void USDSelectWidget::ShowCursor(int32 Side, int32 Tile)
 {
 	Cursor[Side] = Tile;
+	Refresh();
+}
+
+void USDSelectWidget::ShowSkin(int32 Side, int32 InSkin)
+{
+	Skin[Side] = InSkin;
 	Refresh();
 }
 

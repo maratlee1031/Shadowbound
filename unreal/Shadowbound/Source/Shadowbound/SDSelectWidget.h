@@ -27,6 +27,10 @@ public:
 	void SetPortrait(int32 Tile, UTexture* Picture);
 
 	void ShowCursor(int32 Side, int32 Tile);
+	// which look of the hovered character a side is on (FSDCharacterInfo::WithSkin)
+	void ShowSkin(int32 Side, int32 Skin);
+	// how many tiles stand side by side (up / down moves the cursor this many tiles)
+	int32 GetColumns() const;
 	void ShowLocked(int32 Side, bool bLocked);
 	void ShowVersus();
 
@@ -40,6 +44,7 @@ private:
 	TArray<FSDCharacterInfo> Roster;
 	bool bCpu = true;
 	int32 Cursor[2] = {0, 0};
+	int32 Skin[2] = {0, 0};
 	bool bLocked[2] = {false, false};
 	bool bVersus = false;
 	float Time = 0.f;
@@ -54,6 +59,8 @@ private:
 	TArray<TObjectPtr<UImage>> Portraits;   // null for a slot without a playable character
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Names[2];
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> SkinNames[2];   // "< CRYPT GODDESS  2/3 >" above each name
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Versus;
 };

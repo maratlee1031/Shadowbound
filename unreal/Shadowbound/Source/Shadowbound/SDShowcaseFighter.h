@@ -64,6 +64,7 @@ private:
 
 	FString CharacterId;
 	FString IdleClip;
+	float BodyScale = 1.f;   // the character's model size (FSDCharacterInfo::Scale)
 	TArray<FString> Moves;              // its attacks' clips, for PlayRandomMove (read when first needed)
 	FString LastMove;
 	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under the character's anim folder

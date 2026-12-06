@@ -21,6 +21,7 @@ class ASDSelectGameMode : public ASDMenuGameMode
 
 public:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -34,6 +35,8 @@ private:
 	// the side a player's buttons steer right now (-1: none)
 	int32 SideOf(int32 Player) const;
 	void MoveCursor(int32 Side, int32 Step);
+	// the next (Step 1) or the one before (-1) of the hovered character's looks
+	void ChangeSkin(int32 Side, int32 Step);
 	void Lock(int32 Side);
 	void Unlock(int32 Side);
 	void ShowHovered(int32 Side);
@@ -44,6 +47,9 @@ private:
 	TArray<FSDCharacterInfo> Roster;
 	bool bVersusCpu = true;
 	int32 Cursor[2] = {0, 0};
+	// each side's look of the hovered character (0: its own; back to 0 when the cursor moves), and the one on show
+	int32 Skin[2] = {0, 0};
+	int32 ShownSkin[2] = {-1, -1};
 	bool bLocked[2] = {false, false};
 
 	// a side that just chose and is taunting: which side, and how long it lasts
@@ -60,6 +66,8 @@ private:
 	// how far each side's character is turned towards the camera
 	float Turn[2] = {0.f, 0.f};
 	float Time = 0.f;
+	// the anti-aliasing settings this screen changed, with their values before, put back when it ends
+	TArray<TPair<FString, FString>> SavedSettings;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ASDShowcaseFighter> Showcase[2];

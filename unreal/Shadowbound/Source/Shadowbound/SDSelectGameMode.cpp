@@ -8,6 +8,7 @@
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -19,8 +20,9 @@ namespace
 	// each side's character stands on a stage of its own, far from the other, and has its own camera: its
 	// picture fills its half of the screen, so the two never overlap (the column of tiles hides the seam)
 	const FVector kStage[2] = {FVector(-400.0, 0.0, 0.0), FVector(400.0, 0.0, 0.0)};
-	constexpr int32 kHalfWidth = 960;       // each half's picture, in pixels
-	constexpr int32 kHalfHeight = 1080;
+	// each half's picture, in pixels: drawn at twice the screen's size and shrunk, so hair and edges come out smooth
+	constexpr int32 kHalfWidth = 2 * 960;
+	constexpr int32 kHalfHeight = 2 * 1080;
 	// muted, not black: faces and clothes still show
 	const FLinearColor kTint[2] = {FLinearColor(0.22f, 0.21f, 0.22f), FLinearColor(0.22f, 0.21f, 0.22f)};
 	const FLinearColor kSideLight[2] = {FLinearColor(1.f, 0.12f, 0.08f), FLinearColor(0.25f, 0.45f, 1.f)};
@@ -38,6 +40,15 @@ namespace
 	constexpr double kOutwards = 6.0;       // each character sits a little towards the outer edge of its half
 	constexpr float kMinTaunt = 1.4f;       // "VS" waits at least this long after a side chooses
 	constexpr float kVersusTime = 2.2f;
+	// close-ups of faces and hair want the smoothest anti-aliasing there is, so while this screen is up:
+	// classic temporal AA gathering many frames (hair drawn as scattered dots blends into strands)
+	// instead of TSR, which left more of the dots. The fights keep the normal settings.
+	const TCHAR* const kCloseUpSettings[][2] = {
+		{TEXT("r.AntiAliasingMethod"), TEXT("2")},
+		{TEXT("r.TemporalAASamples"), TEXT("32")},
+		{TEXT("r.TemporalAACurrentFrameWeight"), TEXT("0.02")},
+		{TEXT("r.TemporalAAFilterSize"), TEXT("1.5")},
+	};
 }
 
 USDScreenWidget* ASDSelectGameMode::CreateScreen()
@@ -70,12 +81,54 @@ void ASDSelectGameMode::BeginPlay()
 		}
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("sdlock="), AutoLock);
+	// test switch: -sdhover=yin starts the left cursor on that character
+	FString Hover;
+	if (FParse::Value(FCommandLine::Get(), TEXT("sdhover="), Hover))
+	{
+		for (int32 i = 0; i < Roster.Num(); ++i)
+		{
+			if (Roster[i].Id.Equals(Hover, ESearchCase::IgnoreCase))
+			{
+				Cursor[0] = i;
+			}
+		}
+	}
+	// test switch: -sdskin=2 starts the left side in that look of its character
+	if (FParse::Value(FCommandLine::Get(), TEXT("sdskin="), Skin[0]) && Roster.IsValidIndex(Cursor[0]))
+	{
+		Skin[0] = FMath::Clamp(Skin[0], 0, Roster[Cursor[0]].SkinCount() - 1);
+	}
+	for (const auto& Setting : kCloseUpSettings)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Setting[0]))
+		{
+			SavedSettings.Emplace(Setting[0], Var->GetString());
+			Var->Set(Setting[1], ECVF_SetByCode);
+		}
+	}
 	BuildScene();
 	Super::BeginPlay();   // (creates the screen)
 	BuildPortraits();
 	SelectScreen->SetHalves(Views[0]->GetCaptureComponent2D()->TextureTarget, Views[1]->GetCaptureComponent2D()->TextureTarget);
 	SelectScreen->ShowCursor(0, Cursor[0]);
 	SelectScreen->ShowCursor(1, Cursor[1]);
+	SelectScreen->ShowSkin(0, Skin[0]);
+	SelectScreen->ShowSkin(1, Skin[1]);
+}
+
+void ASDSelectGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// the fight gets the anti-aliasing it had before
+	for (const TPair<FString, FString>& Saved : SavedSettings)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Saved.Key))
+		{
+			Var->Set(*Saved.Value, ECVF_SetByCode);
+			UE_LOG(LogTemp, Log, TEXT("[SD] %s back to %s"), *Saved.Key, *Var->GetString());
+		}
+	}
+	SavedSettings.Reset();
+	Super::EndPlay(Reason);
 }
 
 void ASDSelectGameMode::BuildScene()
@@ -107,6 +160,11 @@ void ASDSelectGameMode::BuildScene()
 		C->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 		C->FOVAngle = kNearFov;
 		C->bCaptureEveryFrame = true;
+		// temporal anti-aliasing (it needs the frames before): hair and fur are drawn as scattered dots
+		// that only blend into soft strands over several frames, and edges lose their jaggies
+		C->bAlwaysPersistRenderingState = true;
+		C->ShowFlags.SetAntiAliasing(true);
+		C->ShowFlags.SetTemporalAA(true);
 	}
 	// (the stages are far apart, but in case a long taunt wanders: neither camera shows the other side)
 	for (int32 s = 0; s < 2; ++s)
@@ -149,12 +207,15 @@ void ASDSelectGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 	}
 	switch (Input)
 	{
-	// the tiles are one column: up / down move along it (left / right too)
-	case ESDMenuInput::Up:
+	// the tiles run in reading order: left / right step one tile, up / down a whole row
+	case ESDMenuInput::Up: if (!bLocked[Side]) MoveCursor(Side, -SelectScreen->GetColumns()); break;
 	case ESDMenuInput::Left: if (!bLocked[Side]) MoveCursor(Side, -1); break;
-	case ESDMenuInput::Down:
+	case ESDMenuInput::Down: if (!bLocked[Side]) MoveCursor(Side, +SelectScreen->GetColumns()); break;
 	case ESDMenuInput::Right: if (!bLocked[Side]) MoveCursor(Side, +1); break;
 	case ESDMenuInput::Confirm: if (!bLocked[Side]) Lock(Side); break;
+	// the shoulder buttons (Q / E) go through the hovered character's looks
+	case ESDMenuInput::PrevTab: if (!bLocked[Side]) ChangeSkin(Side, -1); break;
+	case ESDMenuInput::NextTab: if (!bLocked[Side]) ChangeSkin(Side, +1); break;
 	case ESDMenuInput::Back:
 		if (bVersusCpu)
 		{
@@ -183,7 +244,25 @@ void ASDSelectGameMode::MoveCursor(int32 Side, int32 Step)
 		return;
 	}
 	Cursor[Side] = (Cursor[Side] + Step + Roster.Num()) % Roster.Num();
+	Skin[Side] = 0;
 	SelectScreen->ShowCursor(Side, Cursor[Side]);
+	SelectScreen->ShowSkin(Side, Skin[Side]);
+	ShowHovered(Side);
+}
+
+void ASDSelectGameMode::ChangeSkin(int32 Side, int32 Step)
+{
+	if (!Roster.IsValidIndex(Cursor[Side]) || !Roster[Cursor[Side]].IsPlayable())
+	{
+		return;
+	}
+	const int32 Count = Roster[Cursor[Side]].SkinCount();
+	if (Count < 2)
+	{
+		return;
+	}
+	Skin[Side] = (Skin[Side] + Step + Count) % Count;
+	SelectScreen->ShowSkin(Side, Skin[Side]);
 	ShowHovered(Side);
 }
 
@@ -195,15 +274,16 @@ void ASDSelectGameMode::ShowHovered(int32 Side)
 	}
 	// against the computer its side stays empty until the player has chosen
 	const bool bHidden = bVersusCpu && Side == 1 && !bLocked[0];
-	FSDCharacterInfo Info = Roster[Cursor[Side]];
+	FSDCharacterInfo Info = Roster[Cursor[Side]].WithSkin(Skin[Side]);
 	if (bHidden)
 	{
 		Info.MeshPath.Empty();
 	}
-	if (Info.Id != Showcase[Side]->GetCharacterId() || bHidden || !Showcase[Side]->Mesh->IsVisible())
+	if (Info.Id != Showcase[Side]->GetCharacterId() || Skin[Side] != ShownSkin[Side] || bHidden || !Showcase[Side]->Mesh->IsVisible())
 	{
 		// the left one faces right, the right one left (its mirror image), turned towards the camera
 		Showcase[Side]->SetCharacter(Info, kTint[Side], Side == 0, Turn[Side]);
+		ShownSkin[Side] = Skin[Side];
 	}
 }
 
@@ -325,6 +405,8 @@ void ASDSelectGameMode::StartFight()
 	Setup.bVersusCpu = bVersusCpu;
 	Setup.Characters[0] = Roster[Cursor[0]].Id;
 	Setup.Characters[1] = Roster[Cursor[1]].Id;
+	Setup.Skins[0] = Skin[0];
+	Setup.Skins[1] = Skin[1];
 	GI->SetMatchSetup(Setup);
 	GI->OpenScreen(ESDScreen::Fight);
 }
