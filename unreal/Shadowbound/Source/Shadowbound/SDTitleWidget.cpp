@@ -19,7 +19,7 @@
 
 namespace
 {
-	// the game's name as it shows (the project and its code keep the working name SilhouetteDuel)
+	// the game's name as it shows
 	const TCHAR* kGameName = TEXT("Shadowbound");
 	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	const FLinearColor kGrey(0.58f, 0.58f, 0.6f);

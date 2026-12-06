@@ -1,5 +1,5 @@
 {
-  "about": "Silhouette Duel move library. Times are seconds of clip time; distances (reach, knockback, pushback, pairing.distance, speed) are in body heights, so they fit any character size. rate is playback speed. Clip files live in raw_assets/ (not in git).",
+  "about": "Shadowbound move library. Times are seconds of clip time; distances (reach, knockback, pushback, pairing.distance, speed) are in body heights, so they fit any character size. rate is playback speed. Clip files live in raw_assets/ (not in git).",
   "version": 4,
 
   "clips": {

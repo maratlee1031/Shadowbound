@@ -9,7 +9,7 @@ namespace sd { class JsonValue; }
 namespace sd::fight {
 
 // What the fight needs to know about one animation clip, measured from the clip itself
-// (unreal/SilhouetteDuel/Tools/measure_clips.py, then make_kombat_clips.py): its length, how far
+// (unreal/Shadowbound/Tools/measure_clips.py, then make_kombat_clips.py): its length, how far
 // the body travels forward, and how far each striking limb is ahead of the body, every frame.
 class ClipInfo {
 public:

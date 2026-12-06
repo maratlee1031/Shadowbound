@@ -24,7 +24,7 @@ Every file and map has one owner. The shared interfaces below are changed only w
 
 ## Shared interfaces
 
-### USDGameInstance (`Source/SilhouetteDuel/SDGameInstance.h`)
+### USDGameInstance (`Source/Shadowbound/SDGameInstance.h`)
 
 Survives map changes and carries data between screens: the match setup from Select to Arena, and the
 match result from Arena to Result.
@@ -47,7 +47,7 @@ const FSDMatchResult& R = GI->GetMatchResult();   // Winner, RoundsWon[2], Finis
 The fight reads the setup when it starts. Opened directly from the editor, Arena uses Frank vs Frank.
 Only `frank` is currently playable in Unreal; `boxer` and `blade` come from the earlier browser version.
 
-### ISDFightHost / ISDFightObserver (`Source/SilhouetteDuel/SDFightInterfaces.h`)
+### ISDFightHost / ISDFightObserver (`Source/Shadowbound/SDFightInterfaces.h`)
 
 `ASDFightGameMode` implements `ISDFightHost`: current status (health, meter, combo), start a round,
 pause, end the match. Anything that needs fight events implements `ISDFightObserver` and registers
@@ -143,7 +143,7 @@ No font files are kept in the repository.
   ```
   The email must be a verified email of the author's GitHub account (or its noreply address).
 - Before committing: `build_tests.bat` passes, and the Unreal project compiles.
-- Unreal classes go in `unreal/SilhouetteDuel/Source/SilhouetteDuel/`. Core C++ goes in `src/fight/`
+- Unreal classes go in `unreal/Shadowbound/Source/Shadowbound/`. Core C++ goes in `src/fight/`
   and its `.cpp` files are added to `CMakeLists.txt` and `build_tests.bat`.
 - Maps (`.umap`) cannot be merged; only the owner saves a map.
 - Animation packs, `*.fbx` and downloaded archives are git-ignored and stay out of the repository.

@@ -88,7 +88,7 @@ export function initPlay(api){
   const root = document.createElement('div'); root.className = 'play'; root.style.display = 'none';
   root.innerHTML = `
     <div class="scr title dim" id="pTitle">
-      <div class="logo">剪影對決<small>SILHOUETTE DUEL</small></div>
+      <div class="logo">SHADOWBOUND</div>
       <div class="join"><div id="pQr"></div><div><div><b>用手機當手把</b></div><div class="hint">手機和這台電腦連同一個 Wi-Fi，掃 QR code 或打開：</div>
         <div class="url" id="pUrl">…</div><div class="pads" id="pPads" style="margin-top:6px"></div></div></div>
       <div class="menu" id="pMenu"></div>

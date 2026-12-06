@@ -1,11 +1,11 @@
 # Creates the menu screens' maps and gives each its GameMode. The maps stay empty: every screen
 # spawns its own backdrop, characters and camera when it starts.
-#   UnrealEditor-Cmd SilhouetteDuel.uproject -run=pythonscript -script=Tools/make_screen_maps.py -unattended -nullrhi
+#   UnrealEditor-Cmd Shadowbound.uproject -run=pythonscript -script=Tools/make_screen_maps.py -unattended -nullrhi
 import unreal
 
 SCREENS = [
-    ('/Game/SD/Maps/Title', '/Script/SilhouetteDuel.SDTitleGameMode'),
-    ('/Game/SD/Maps/Select', '/Script/SilhouetteDuel.SDSelectGameMode'),
+    ('/Game/SD/Maps/Title', '/Script/Shadowbound.SDTitleGameMode'),
+    ('/Game/SD/Maps/Select', '/Script/Shadowbound.SDSelectGameMode'),
 ]
 
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)

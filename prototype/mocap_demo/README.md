@@ -2,7 +2,7 @@
 
 A browser prototype that plays real motion-capture fighting clips on a 3D character
 and renders it from the side as a rim-lit silhouette. It checks the art direction for
-Silhouette Duel before the C++17 / SFML 3 implementation.
+Shadowbound before the C++17 / SFML 3 implementation.
 
 - Each frame, the mocap skeleton's pose is retargeted onto the character in world space.
 - An orthographic side camera renders the character in black with a rim light.

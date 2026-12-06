@@ -1,4 +1,4 @@
-"""Silhouette Duel prototype server: serves the browser prototypes and relays the phone controller.
+"""Shadowbound prototype server: serves the browser prototypes and relays the phone controller.
 
     python prototype/server.py            (or double-click prototype/run_game.bat)
 
@@ -258,7 +258,7 @@ def main():
     server.daemon_threads = True
     ip = lan_address()
     sys.stdout.reconfigure(line_buffering=True)
-    print("Silhouette Duel prototype server")
+    print("Shadowbound prototype server")
     print(f"  Game (this PC):   http://localhost:{port}/prototype/move_tester/?play")
     print(f"  Phone controller: http://{ip}:{port}{PHONE_PREFIX}  (same Wi-Fi; the game shows a QR code)")
     print("  If Windows Firewall asks, allow Python on private networks.  Ctrl+C to stop.")

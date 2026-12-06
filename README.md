@@ -1,34 +1,52 @@
-# Silhouette Duel
+# Shadowbound
 
-*A 2D silhouette fighting game with smartphone-based control*
+*A 3D one-on-one fighting game in Unreal Engine 5, driven by a plain C++ fight core*
 
 Final project for **Advanced Object-Oriented Programming (AOOP)**, Group 3.
 
 ## Abstract
 
-Silhouette Duel is a real-time 2D fighting game in which the player battles computer-controlled opponents using a smartphone as the controller. By scanning a QR code displayed by the game, the player opens a browser-based gamepad (virtual joystick and action buttons) on the phone. The gamepad streams input to the game over WebSocket, so no extra hardware or app installation is needed. The project focuses on applying object-oriented design principles to a system made of loosely coupled subsystems: input handling, character state management, combat resolution, skeletal animation, AI decision-making, and visual and audio feedback.
+Shadowbound is a one-on-one fighting game in the style of modern arcade fighters. Two fighters meet on a
+dark cave stage and fight best-of-three rounds with strings, specials, throws, juggles, a once-a-match
+fatal blow and a fatality to end the match. Each character can be shown in several skins.
 
-## Objectives
+The game is split into two parts. The **fight core** (`src/fight/`) is standard C++17 with no engine
+code: it steps the fight 60 times a second, decides every hit, block, juggle and knockdown, and is
+unit-tested on its own. The **Unreal presenter** (`unreal/Shadowbound/`) only shows what the core
+decides. It plays each fighter's animation, moves the camera, draws the HUD and runs the menu screens.
+All characters, moves and timings are data in JSON files, so content changes need no recompiling.
 
-1. **Single-player versus AI (core).** A campaign mode in which the player faces three AI opponents with distinct behavioural profiles: aggressive, defensive, and counter-attacking.
-2. **Smartphone as controller.** A browser-based gamepad connected over a local network, with keyboard input kept as a fallback.
-3. **Responsive combat feedback.** Hit stop, knockback and hit stun, screen shake, particle effects, and sound effects.
-4. **Original game mechanic: *Stamina & Opening*.** Attacking, dashing, and guarding consume stamina. Running out of stamina leaves the character temporarily vulnerable (an *opening*). Guarding within 0.1 s before impact (a *perfect guard*) fully negates the damage and creates an opening for the opponent. As a result, matches reward reading the opponent's rhythm rather than pressing buttons faster.
-5. **Extensible architecture.** New characters, moves, AI opponents, and effects can be added without modifying core classes.
-6. **Extension goal.** Local two-player matches using two smartphones.
+## Features
 
-## System Architecture
+- **Fight core:** frame data per move (wind-up, active, recovery), hit stop, block and hit stun,
+  push-back, combo scaling, strings and special cancels, stick-motion specials, a meter for enhanced
+  specials, throws, jumps and air attacks, juggles with wall and ground bounces, knockdowns and wake-up
+  attacks.
+- **Finishers:** a fatal blow when low on health, and FINISH HIM / fatality at the end of a match.
+- **Roster:** seven characters. Five hero models borrow another character's move set (`"base"` in
+  `data/kombat.json`) in their own body, size and skins.
+- **Presentation:** paired throw and fatality animations, cinematic close-ups, the round-intro camera
+  on the fighters' faces, hit effects (blood and dust; placeholders for now), and a dark stage for the
+  final calls.
+- **HUD:** health and meter bars, round clock, combo counter, live portraits and announcer calls.
+- **Screens:** a press-any-button start, a title menu (Versus, Practice, Learn: controls, how to play,
+  character pages), a character select screen with skins, and a result screen.
+- **Input:** keyboard or gamepad for each player. The computer opponent (in progress) plugs into the
+  core's `InputSource` interface.
 
-The system follows a four-layer architecture:
-
-- **Application layer:** game loop and scene management.
-- **Game logic layer:** control and AI, characters, and combat.
-- **Presentation layer:** animation, hit feedback, and UI.
-- **Infrastructure layer:** networking, resource management, configuration data, SFML, and the event bus.
-
-Each layer depends only on the layers beneath it. Combat outcomes reach the presentation layer as events, following the Observer pattern.
+## Architecture
 
 ![Module diagram](docs/diagrams/module_diagram.png)
+
+The project has four layers. Each layer only depends on the layers below it:
+
+- **Screens (Unreal):** one map and GameMode per screen. They hand data to each other through
+  `USDGameInstance`.
+- **Fight presentation (Unreal):** `ASDFightGameMode` steps the core and shows the result:
+  fighter actors, camera, effects and the HUD.
+- **Fight core (plain C++):** `Fight`, `Fighter` and its states, the character data and the input
+  sources.
+- **Data and infrastructure:** the JSON files, the JSON reader, the unit tests and the art packs.
 
 ![Class diagram](docs/diagrams/class_diagram.png)
 
@@ -38,40 +56,41 @@ Each layer depends only on the layers beneath it. Combat outcomes reach the pres
 
 | Principle / Pattern | Application | Benefit |
 |---|---|---|
-| Single Responsibility | `Fighter`, `CombatSystem`, `NetworkServer`, `HUD`, … | Each class has one reason to change |
-| Encapsulation | Health and stamina are private; cross-thread input passes through `InputQueue` | Prevents invalid states and race conditions |
-| Dependency Inversion | `Fighter` depends only on the `IController` interface | Keyboard, phone, and AI controllers are interchangeable |
-| State | `FighterState` subclasses | Replaces conditional logic; new states are new classes |
-| Strategy | `IController`, `IAIStrategy` | Control source and AI behaviour can be swapped at runtime |
-| Observer | `EventBus` + `IHitListener` | Decouples combat logic from effects and UI |
-| Producer–Consumer | `NetworkServer` → `InputQueue` → `PhoneController` | Network latency never blocks the game loop |
-| Composite | `Skeleton` / `Bone` hierarchy | Parent transforms propagate to child bones |
-| Factory + Data-driven | `FighterFactory`, `MoveSet` loaded from JSON | Content changes require no recompilation |
+| Separation of concerns | The core (`src/fight/`) never includes Unreal; the presenter never decides a hit | Rules can be unit-tested; the look can change without touching them |
+| State | `Fighter` holds one `FighterState`: `NeutralState`, `AttackState`, `JuggleState`, ... (15 states) | No large switch statement; a new kind of move is a new state class |
+| Strategy | `InputSource` (`nextInput(fight, self)`) for players and the computer opponent | The fight does not care where a fighter's controls come from |
+| Observer | `FightListener` in the core, `ISDFightObserver` in Unreal (HUD, round manager) | Hits reach the HUD, the effects and the announcer without the fight knowing them |
+| Interface segregation | `ISDFightHost`: the narrow face of the fight that the HUD and the rounds see | HUD code cannot reach the fight's internals |
+| Template method | `ASDMenuGameMode` and `USDScreenWidget` run the screen; subclasses fill in `CreateScreen`, `BuildLayout` and `OnMenuInput` | Each new screen only writes what is different |
+| Composite | `USDFightHUDWidget` holds `USDHudPart`s (bars, clock, counter, portraits, announcer) | Every part is drawn and updated the same way |
+| Data-driven / Factory | `KombatLibrary::load` builds `CharacterData` from `data/kombat.json` | New characters, moves and skins need no code |
+| Encapsulation | A fighter's health, meter and state change only through `Fighter`'s methods | No other class can leave a fighter in an invalid state |
 
 ## Technology Stack
 
 | Component | Technology |
 |---|---|
-| Language | C++17 |
-| Graphics, audio, input | SFML 3 |
-| WebSocket server | Crow |
-| Data format | JSON (nlohmann/json) |
-| Phone controller | HTML / CSS / JavaScript |
-| Build system | CMake, Visual Studio 2022 |
+| Fight core | C++17, no dependencies (own JSON reader in `src/util/`) |
+| Engine | Unreal Engine 5.8: C++ GameModes, actors, animation instances and UMG widgets |
+| Data | JSON: `data/kombat.json` (characters, moves), `data/kombat_clips.json` (measured clips), `data/showcase.json` (menu texts) |
+| Tests | Own test runner, `tests/` (`build_tests.bat` with g++, or CMake) |
+| Tools | Python scripts in `unreal/Shadowbound/Tools/` and `tools/` (clip measuring, maps, diagrams) |
 
-## Scope
+Art and animation packs (Fab and Paragon assets) live in the Unreal project's `Content/` folder and are
+not in the repository.
 
-| Category | Content |
-|---|---|
-| Core | Single-player campaign against three AI opponents; two playable characters; one or two stages; smartphone and keyboard control; Stamina & Opening system; complete hit feedback; menu, connection, character-select, and result screens |
-| Extension | Two-player matches using two smartphones; AI difficulty levels; additional characters and weapons; automatic reconnection |
+## Building
+
+- **Core tests:** run `build_tests.bat` (g++ from MSYS2) or build the `core_tests` target with CMake.
+- **Game:** open `unreal/Shadowbound/Shadowbound.uproject` in Unreal Engine 5.8 and build the
+  `ShadowboundEditor` target. The game starts on the Title map.
 
 ## Team and Responsibilities
 
-Development proceeds in sequential phases, each building on the previous one.
-
-| Member | Phase | Responsibilities |
+| Member | Area | Scope |
 |---|---|---|
-| 李允翔 | Phase 1: core architecture and playable prototype | Interfaces and CMake setup; game loop, scene management, and event bus; fighter, state machine, combat, and stamina systems; networking and smartphone controller; AI opponents and campaign mode |
-| 鄭宇辰 | Phase 2: animation, effects, and interface | Skeletal animation, motion and move data, hit feedback, audio, artwork, HUD, and menus |
-| 黃雋諺 | Phase 3: balancing, testing, and delivery | Parameter balancing and AI tuning; integration testing and bug fixing; documentation; demo video |
+| 李允翔 | Fight core | Moves, hit detection, supers, finishers, cinematic camera, effects (`src/fight/`, `SDFightGameMode`, `SDFighterActor`, `SDAnimInstance`, map Arena) |
+| 鄭宇辰 | Screens and CPU opponent | Title, character select, result and pause screens (`SDTitleGameMode`, `SDSelectGameMode`, `SDResultGameMode`, `SDScreenWidget`); easy / normal / hard computer opponents (`InputSource`) |
+| 黃雋諺 | Fight HUD | Health and meter bars, combo counter, rounds and timer, portraits, announcer and sound (`SDHUD`, `SDHudPart` and its parts, `SDRoundManager`, `SDAnnouncer`) |
+
+More details are in [docs/TEAM.md](docs/TEAM.md).

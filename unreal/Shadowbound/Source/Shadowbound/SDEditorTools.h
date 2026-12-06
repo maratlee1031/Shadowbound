@@ -16,20 +16,20 @@ class USDEditorTools : public UBlueprintFunctionLibrary
 public:
 	// Moves an animation (a copy made by the caller) onto another skeleton with the same bone names,
 	// so a pack recorded on another mannequin plays on our fighter's mesh. Editor only.
-	UFUNCTION(BlueprintCallable, Category = "SilhouetteDuel")
+	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static bool ReplaceAnimSkeleton(UAnimSequence* Anim, USkeleton* Skeleton);
 
 	// The skeleton's bone names, comma separated (to compare two skeletons)
-	UFUNCTION(BlueprintCallable, Category = "SilhouetteDuel")
+	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static FString BoneNames(USkeleton* Skeleton);
 
 	// Clips from another body (a mannequin pack) keep only their rotations on this skeleton: every
 	// bone takes its length from the skeleton, but the root, the hips and the IK bones, which move.
 	// Returns how many bones were set. Editor only (the caller saves the skeleton).
-	UFUNCTION(BlueprintCallable, Category = "SilhouetteDuel")
+	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static int32 UseSkeletonBoneLengths(USkeleton* Skeleton);
 
 	// Every bone back to the animation's own translations (the import default)
-	UFUNCTION(BlueprintCallable, Category = "SilhouetteDuel")
+	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static int32 UseAnimationBoneLengths(USkeleton* Skeleton);
 };

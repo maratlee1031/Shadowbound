@@ -2,10 +2,10 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "",
-	"Description": "Silhouette Duel: a two-player fighting game. The fight rules live in the plain C++ combat core (repo src/); this project only shows the fight.",
+	"Description": "Shadowbound: a two-player fighting game. The fight rules live in the plain C++ combat core (repo src/); this project only shows the fight.",
 	"Modules": [
 		{
-			"Name": "SilhouetteDuel",
+			"Name": "Shadowbound",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
 			"AdditionalDependencies": [
