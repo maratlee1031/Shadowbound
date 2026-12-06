@@ -199,3 +199,27 @@ TEST("fight: a blow that lands freezes both fighters for its hit stop") {
     s.wait(1);
     CHECK(s.fight.fighter(0).anim().time > t);                    // moving again
 }
+
+TEST("fight: a character with a base borrows the base's moves in its own body") {
+    const CharacterData& frank = kombat().character("frank");
+    const CharacterData& yin = kombat().character("yin");
+    CHECK(yin.base == "frank" && frank.base.empty());
+    CHECK(yin.attacks.size() == frank.attacks.size() && yin.buttons == frank.buttons);
+    CHECK(yin.animFolder == frank.animFolder && yin.idle.clip == frank.idle.clip);
+    CHECK(yin.mesh != frank.mesh && yin.meshScale == 1.0);
+    CHECK(kombat().character("revenant").meshScale < 1.0);
+    // its own weapon is left out of the model (the borrowed moves are bare-handed); the base's own list is not borrowed
+    CHECK(kombat().character("countess").hideMaterials == std::vector<std::string>{"Sword"});
+    CHECK((frank.hideMaterials == std::vector<std::string>{"Weapon", "Gun"}));
+    CHECK((kombat().character("aurora").hideMaterials == std::vector<std::string>{"m13_sword", "M13_Weapons"}));
+    // other looks: a model each, with more parts left out where its weapon is named differently
+    CHECK(yin.skins.size() == 2);
+    CHECK(yin.skins[0].name == "Crypt Goddess");
+    CHECK(yin.skins[0].mesh.find("Yin_CryptGoddess") != std::string::npos);
+    CHECK((yin.skins[0].hideMaterials == std::vector<std::string>{"M06_Weapon", "Decos", "badagebelt"}));
+    CHECK(yin.skins[1].hideMaterials.empty());
+    CHECK(frank.skins.size() == 7 && kombat().character("boxer").skins.empty());
+    Fight f(kombat(), "yin", "aurora", 200);   // fights like Frank against Frank
+    for (int i = 0; i < 30; ++i) f.step(FrameInput{}, FrameInput{});
+    CHECK(f.fighter(0).health() == frank.health);
+}

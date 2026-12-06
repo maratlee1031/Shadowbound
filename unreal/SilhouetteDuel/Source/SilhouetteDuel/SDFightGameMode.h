@@ -75,6 +75,7 @@ private:
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
 	std::string CharacterIds[2] = {"frank", "frank"};
+	int32 Skins[2] = {0, 0};   // each one's look (FSDMatchSetup::Skins)
 	TUniquePtr<sd::fight::Fight> Fight;
 	FEvents Events;
 

@@ -141,6 +141,26 @@ int numpad(const std::string& dir) {
     throw std::invalid_argument("unknown direction \"" + dir + "\" in a special's motion");
 }
 
+// a list of words ([] when missing)
+static std::vector<std::string> strings(const JsonValue* v) {
+    std::vector<std::string> out;
+    if (v) for (const JsonValue& s : v->asArray()) out.push_back(s.asString());
+    return out;
+}
+
+// a character's other looks ([] when missing)
+static std::vector<CharacterData::Skin> skins(const JsonValue* v) {
+    std::vector<CharacterData::Skin> out;
+    if (v) for (const JsonValue& j : v->asArray()) {
+        CharacterData::Skin skin;
+        skin.mesh = j.at("mesh").asString();
+        skin.name = j.string("name", "");
+        skin.hideMaterials = strings(j.find("hideMaterials"));
+        out.push_back(skin);
+    }
+    return out;
+}
+
 KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clipsJson) {
     KombatLibrary lib;
     const JsonValue& clipObj = clipsJson.at("clips");
@@ -157,13 +177,21 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
     }
 
     const JsonValue& chars = kombat.at("characters");
+    std::vector<std::size_t> borrowers;   // characters with "base": read once every base is in
     for (std::size_t i = 0; i < chars.keys().size(); ++i) {
         const JsonValue& j = chars.valueAt(i);
+        if (j.find("base")) {
+            borrowers.push_back(i);
+            continue;
+        }
         CharacterData ch;
         ch.id = chars.keys()[i];
         ch.name = j.string("name", ch.id);
         ch.animFolder = j.string("animFolder", "");
         ch.mesh = j.string("mesh", "");
+        ch.meshScale = j.number("meshScale", 1.0);
+        ch.hideMaterials = strings(j.find("hideMaterials"));
+        ch.skins = skins(j.find("skins"));
         if (const JsonValue* ps = j.find("props")) {
             for (const JsonValue& p : ps->asArray()) {
                 CharacterData::Prop prop;
@@ -423,6 +451,25 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         if (const JsonValue* ac = j.find("airChain"))
             for (std::size_t k = 0; k < ac->keys().size(); ++k) ch.airChain[ac->keys()[k]] = ac->valueAt(k).asString();
 
+        lib.characters_[ch.id] = std::move(ch);
+    }
+    // another body on a base character's moves (a hero model playing Frank's clips): a copy of the
+    // base with its own id, name, model and size
+    for (std::size_t i : borrowers) {
+        const JsonValue& j = chars.valueAt(i);
+        const std::string baseId = j.at("base").asString();
+        auto base = lib.characters_.find(baseId);
+        if (base == lib.characters_.end() || !base->second.base.empty())
+            throw std::invalid_argument("character \"" + chars.keys()[i] + "\": no base character \"" + baseId + "\"");
+        CharacterData ch = base->second;
+        ch.id = chars.keys()[i];
+        ch.base = baseId;
+        ch.name = j.string("name", ch.id);
+        ch.mesh = j.string("mesh", ch.mesh);
+        ch.meshScale = j.number("meshScale", 1.0);
+        ch.hideMaterials = strings(j.find("hideMaterials"));
+        ch.skins = skins(j.find("skins"));
+        ch.props.clear();   // the base's props were placed on the base's body
         lib.characters_[ch.id] = std::move(ch);
     }
     return lib;

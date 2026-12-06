@@ -64,6 +64,7 @@ void ASDFightGameMode::BeginPlay()
 			if (Library->characters().count(Id) > 0)
 			{
 				CharacterIds[i] = Id;
+				Skins[i] = GI->GetMatchSetup().Skins[i];
 			}
 		}
 		// 1P vs 2P: the second pad plays the right side
@@ -77,15 +78,27 @@ void ASDFightGameMode::BeginPlay()
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdchars="), Chars, false))
 	{
 		FString L, R;
-		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); }
+		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); Skins[0] = Skins[1] = 0; }
 	}
 	BuildStage();
 	for (int32 i = 0; i < 2; ++i)
 	{
 		ASDFighterActor* A = GetWorld()->SpawnActor<ASDFighterActor>();
 		const CharacterData& Ch = Library->character(CharacterIds[i]);
-		A->Setup(UTF8_TO_TCHAR(Ch.animFolder.c_str()), UTF8_TO_TCHAR(Ch.mesh.c_str()),
-			i == 0 ? FLinearColor(0.8f, 0.75f, 0.7f) : FLinearColor(0.15f, 0.15f, 0.18f));
+		// the look picked on the select screen: another model, with more of its parts left out
+		const CharacterData::Skin* Look = Skins[i] >= 1 && Skins[i] <= int32(Ch.skins.size()) ? &Ch.skins[Skins[i] - 1] : nullptr;
+		A->Setup(UTF8_TO_TCHAR(Ch.animFolder.c_str()), UTF8_TO_TCHAR((Look ? Look->mesh : Ch.mesh).c_str()),
+			i == 0 ? FLinearColor(0.8f, 0.75f, 0.7f) : FLinearColor(0.15f, 0.15f, 0.18f), Ch.meshScale);
+		TArray<FString> Hidden;
+		for (const std::string& Word : Ch.hideMaterials)
+		{
+			Hidden.Add(UTF8_TO_TCHAR(Word.c_str()));
+		}
+		for (const std::string& Word : Look ? Look->hideMaterials : std::vector<std::string>())
+		{
+			Hidden.Add(UTF8_TO_TCHAR(Word.c_str()));
+		}
+		A->HideMaterials(Hidden);
 		for (const CharacterData::Prop& P : Ch.props)
 		{
 			A->AddProp(UTF8_TO_TCHAR(P.mesh.c_str()), FName(UTF8_TO_TCHAR(P.socket.c_str())),

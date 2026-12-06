@@ -26,6 +26,9 @@ ASDFighterActor::ASDFighterActor()
 	Mesh->SetAnimInstanceClass(USDAnimInstance::StaticClass());
 	Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	// no cloth simulation: the model is mirrored (a negative scale) to face the other way, and the
+	// simulated cloth (a skirt, a loincloth) jitters and flickers between the legs then; it follows the body instead
+	Mesh->bDisableClothSimulation = true;
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mannequin(TEXT("/Game/Unleashed_Boxer/Demo/UEmannequin/Skeleton/SK_Mannequin.SK_Mannequin"));
 	if (Mannequin.Succeeded())
 	{
@@ -52,9 +55,10 @@ ASDFighterActor::ASDFighterActor()
 	}
 }
 
-void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath, const FLinearColor& Tint)
+void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath, const FLinearColor& Tint, double InBodyScale)
 {
 	AnimFolder = InAnimFolder;
+	BodyScale = InBodyScale > 0.0 ? InBodyScale : 1.0;
 	// a pack keeps its clips in sub-folders (Punches/, Damages/, ...): index them by name
 	IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 	FString Root = AnimFolder;
@@ -88,6 +92,34 @@ void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath
 		{
 			M->SetVectorParameterValue(TEXT("BodyColor"), Tint);
 			M->SetVectorParameterValue(TEXT("Color"), Tint);
+		}
+	}
+}
+
+void ASDFighterActor::HideMaterialsOf(USkeletalMeshComponent* Body, const TArray<FString>& Words)
+{
+	const USkeletalMesh* Model = Body ? Body->GetSkeletalMeshAsset() : nullptr;
+	if (!Model)
+	{
+		return;
+	}
+	const TArray<FSkeletalMaterial>& Materials = Model->GetMaterials();
+	for (int32 Lod = 0; Lod < Body->GetNumLODs(); ++Lod)
+	{
+		Body->ShowAllMaterialSections(Lod);
+		for (int32 i = 0; i < Materials.Num(); ++i)
+		{
+			// by the slot's name or its material's (a hero's skins name the same weapon a little differently)
+			const FString Slot = Materials[i].MaterialSlotName.ToString();
+			const FString Material = Materials[i].MaterialInterface ? Materials[i].MaterialInterface->GetName() : FString();
+			for (const FString& Word : Words)
+			{
+				if (Slot.Contains(Word) || Material.Contains(Word))
+				{
+					Body->ShowMaterialSection(i, INDEX_NONE, false, Lod);
+					break;
+				}
+			}
 		}
 	}
 }
@@ -236,7 +268,7 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	PlaceTurned(CurLoc, CurPivot, CurTurn);
 	// (the root is the mesh, whose own +Y is the way the mannequin faces: flipping Y turns it
 	// round and mirrors it in one go)
-	SetActorScale3D(FVector(1.0, F.facing() > 0 ? 1.0 : -1.0, 1.0));
+	SetActorScale3D(FVector(1.0, F.facing() > 0 ? 1.0 : -1.0, 1.0) * BodyScale);
 	const sd::fight::AnimFrame& A = F.anim();
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{

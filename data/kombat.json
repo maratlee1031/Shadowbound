@@ -465,7 +465,18 @@
     "frank": {
       "name": "Frank",
       "animFolder": "/Game/Frank_Fighting_Set3/Animations/",
-      "mesh": "/Game/Frank_Fighting_Set3/Skeletal_Meshes/Frank_Fighting_Set3_SK_Meshes.Frank_Fighting_Set3_SK_Meshes",
+      "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Meshes/Murdock.Murdock",
+      "meshScale": 0.95,
+      "hideMaterials": ["Weapon", "Gun"],
+      "skins": [
+        {"name": "Executioner", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/A_Executioner/Mesh/Murdock_Executioner.Murdock_Executioner"},
+        {"name": "Magma", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/CS_Magma/Mesh/Murdock_Magma.Murdock_Magma"},
+        {"name": "Matte Black", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/CS_MatteBlack/Mesh/Murdock_SF.Murdock_SF"},
+        {"name": "Corrupt", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/Tier2/Corrupt/Meshes/Murdock_Corrupt.Murdock_Corrupt"},
+        {"name": "Merc", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/Tier2/Merc/Meshes/Murdock_Merc.Murdock_Merc"},
+        {"name": "Shogun", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/Tier_1_5/Shogun/Meshes/Murdock_Shogun_GDC.Murdock_Shogun_GDC"},
+        {"name": "Wasteland", "mesh": "/Game/ParagonMurdock/Characters/Heroes/Murdock/Skins/Tier_1_5/Wasteland/Mesh/Murdock_Wasteland_GDC.Murdock_Wasteland_GDC"}
+      ],
       "health": 1000,
       "width": 46,
       "hurt": 40,
@@ -2767,7 +2778,14 @@
     "blade": {
       "name": "雙刀",
       "animFolder": "/Game/Orientalism_Dual_Blade_Anim_Set/Animation/",
-      "mesh": "/Game/Orientalism_Dual_Blade_Anim_Set/Animation/Skeleton/SK_Mannequin.SK_Mannequin",
+      "mesh": "/Game/ParagonTwinblast/Characters/Heroes/TwinBlast/Meshes/TwinBlast.TwinBlast",
+      "meshScale": 0.965,
+      "hideMaterials": ["Pistol", "Grenade"],
+      "skins": [
+        {"name": "Action Hero", "mesh": "/Game/ParagonTwinblast/Characters/Heroes/TwinBlast/Skins/Tier2/ActionMovie/Meshes/TwinBlast_ActionHero.TwinBlast_ActionHero"},
+        {"name": "Shadow Ops", "mesh": "/Game/ParagonTwinblast/Characters/Heroes/TwinBlast/Skins/Tier2/ShadowOps/Meshes/TwinBlast_ShadowOps.TwinBlast_ShadowOps"},
+        {"name": "Summer Time", "mesh": "/Game/ParagonTwinblast/Characters/Heroes/TwinBlast/Skins/Tier2/SummerTime/Meshes/TwinBlast_SummerTime.TwinBlast_SummerTime"}
+      ],
       "props": [
         {
           "mesh": "/Game/Orientalism_Dual_Blade_Anim_Set/mesh/SM_weapon.SM_weapon",
@@ -3610,6 +3628,64 @@
           "frames": 16
         }
       }
+    },
+    "countess": {
+      "base": "frank",
+      "name": "Countess",
+      "mesh": "/Game/ParagonCountess/Characters/Heroes/Countess/Meshes/SM_Countess.SM_Countess",
+      "hideMaterials": ["Sword"],
+      "skins": [
+        {"name": "Carnivale", "mesh": "/Game/ParagonCountess/Characters/Heroes/Countess/Skins/Tier1/Count_Carnivale/Meshes/SM_Countess_Carnivale.SM_Countess_Carnivale"},
+        {"name": "Gilded", "mesh": "/Game/ParagonCountess/Characters/Heroes/Countess/Skins/Tier1/Count_Gold/Meshes/SM_CountessGilded.SM_CountessGilded"},
+        {"name": "Red Revolution", "mesh": "/Game/ParagonCountess/Characters/Heroes/Countess/Skins/Tier1/Count_RedRevo/Meshes/SM_Countess_RedRevo.SM_Countess_RedRevo"},
+        {"name": "Shogun", "mesh": "/Game/ParagonCountess/Characters/Heroes/Countess/Skins/Tier2/Shogun/Meshes/SM_Countess_Shogun.SM_Countess_Shogun"}
+      ]
+    },
+    "gideon": {
+      "base": "frank",
+      "name": "Gideon",
+      "mesh": "/Game/ParagonGideon/Characters/Heroes/Gideon/Meshes/Gideon.Gideon",
+      "hideMaterials": ["Ring", "Wheel"],
+      "skins": [
+        {"name": "Inquisitor", "mesh": "/Game/ParagonGideon/Characters/Heroes/Gideon/Skins/Inquisitor/Meshes/Gideon_Inquisitor.Gideon_Inquisitor"},
+        {"name": "Mephisto", "mesh": "/Game/ParagonGideon/Characters/Heroes/Gideon/Skins/Mephisto/Meshes/Gideon_Mephisto.Gideon_Mephisto"},
+        {"name": "Tough", "mesh": "/Game/ParagonGideon/Characters/Heroes/Gideon/Skins/Tough/Meshes/Gideon_Tough.Gideon_Tough"},
+        {"name": "Undertow", "mesh": "/Game/ParagonGideon/Characters/Heroes/Gideon/Skins/Undertow/Meshes/Gideon_Undertow.Gideon_Undertow"}
+      ]
+    },
+    "revenant": {
+      "base": "frank",
+      "name": "Revenant",
+      "mesh": "/Game/ParagonRevenant/Characters/Heroes/Revenant/Meshes/Revenant.Revenant",
+      "meshScale": 0.86,
+      "hideMaterials": ["Gun"],
+      "skins": [
+        {"name": "Chrono Boss", "mesh": "/Game/ParagonRevenant/Characters/Heroes/Revenant/Skins/ChronoBoss/Meshes/Revenant_ChronoBoss.Revenant_ChronoBoss"},
+        {"name": "Frost King", "mesh": "/Game/ParagonRevenant/Characters/Heroes/Revenant/Skins/FrostKing/Meshes/Revenant_FrostKing.Revenant_FrostKing"},
+        {"name": "Raven Quill", "mesh": "/Game/ParagonRevenant/Characters/Heroes/Revenant/Skins/RavenQuill/Meshes/Revenant_RavenQuill.Revenant_RavenQuill"}
+      ]
+    },
+    "yin": {
+      "base": "frank",
+      "name": "Yin",
+      "mesh": "/Game/ParagonYin/Characters/Heroes/Yin/Meshes/Yin.Yin",
+      "hideMaterials": ["Whip", "Rope", "Dangles"],
+      "skins": [
+        {"name": "Crypt Goddess", "mesh": "/Game/ParagonYin/Characters/Heroes/Yin/Skins/CryptGoddess/Meshes/Yin_CryptGoddess.Yin_CryptGoddess", "hideMaterials": ["M06_Weapon", "Decos", "badagebelt"]},
+        {"name": "Wind Gauntlet", "mesh": "/Game/ParagonYin/Characters/Heroes/Yin/Skins/WindGauntlet/Meshes/Yin_WindGauntlet.Yin_WindGauntlet"}
+      ]
+    },
+    "aurora": {
+      "base": "frank",
+      "name": "Aurora",
+      "mesh": "/Game/ParagonAurora/Characters/Heroes/Aurora/Meshes/Aurora.Aurora",
+      "hideMaterials": ["m13_sword", "M13_Weapons"],
+      "skins": [
+        {"name": "Frozen Hearth", "mesh": "/Game/ParagonAurora/Characters/Heroes/Aurora/Skins/FrozenHearth/Meshes/Aurora_FrozenHearth.Aurora_FrozenHearth"},
+        {"name": "Glacial Empress", "mesh": "/Game/ParagonAurora/Characters/Heroes/Aurora/Skins/GlacialEmpress/Meshes/Aurora_GlacialEmpress.Aurora_GlacialEmpress"},
+        {"name": "Moon Crystal", "mesh": "/Game/ParagonAurora/Characters/Heroes/Aurora/Skins/MoonCrystal/Meshes/Aurora_MoonCrystal.Aurora_MoonCrystal"},
+        {"name": "Spring Ceremony", "mesh": "/Game/ParagonAurora/Characters/Heroes/Aurora/Skins/SpringCeremony/Meshes/Aurora_SpringCeremony.Aurora_SpringCeremony"}
+      ]
     }
   }
 }

@@ -21,7 +21,8 @@ public:
 	ASDFighterActor();
 
 	// `AnimFolder` is where the fighter's clips live (e.g. /Game/Unleashed_Boxer/Animation/)
-	void Setup(const FString& InAnimFolder, const FString& MeshPath, const FLinearColor& Tint);
+	// `InBodyScale`: the model drawn this much bigger or smaller (the fight itself ignores it)
+	void Setup(const FString& InAnimFolder, const FString& MeshPath, const FLinearColor& Tint, double InBodyScale = 1.0);
 	// shows `Clip` at `Time` directly (the clip preview mode), blending when `Serial` changes
 	void ShowClip(const FString& ClipName, float Time, uint32 Serial);
 	float ClipLength(const FString& ClipName);
@@ -35,6 +36,10 @@ public:
 	TObjectPtr<USkeletalMeshComponent> Mesh;
 	// attaches a prop (a sword) at a socket of the mesh
 	void AddProp(const FString& MeshPath, const FName& Socket, const FVector& Loc, const FRotator& Rot, double Scale);
+	// leaves out the parts of the model whose material name contains any of `Words` (its own weapon)
+	void HideMaterials(const TArray<FString>& Words) { HideMaterialsOf(Mesh, Words); }
+	// the same for any character model (the menus' showcase too); with no words it shows every part
+	static void HideMaterialsOf(USkeletalMeshComponent* Body, const TArray<FString>& Words);
 
 	// a small see-through round guard that flashes where a blow was blocked (high, mid or low),
 	// just to show the block
@@ -67,6 +72,7 @@ private:
 	UAnimSequence* Clip(const FString& Name);
 
 	FString AnimFolder;
+	double BodyScale = 1.0;
 	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under AnimFolder
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UAnimSequence>> Clips;

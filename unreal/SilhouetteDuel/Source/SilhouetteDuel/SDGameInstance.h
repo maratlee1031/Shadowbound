@@ -22,6 +22,7 @@ enum class ESDFinishKind : uint8 { KO, Fatality, TimeOver };
 struct FSDMatchSetup
 {
 	FString Characters[2] = {TEXT("frank"), TEXT("frank")};   // character ids in data/kombat.json
+	int32 Skins[2] = {0, 0};   // each one's look (FSDCharacterInfo::WithSkin; 0: its own)
 	FString Stage = TEXT("arena");
 	bool bVersusCpu = true;    // the right side is played by the computer
 	bool bPractice = false;    // training: the right side is a dummy that never runs out of health
@@ -51,6 +52,14 @@ struct FSDPropInfo
 	float Scale = 1.f;
 };
 
+// Another look of a character: another model on the same skeleton
+struct FSDSkinInfo
+{
+	FString Name;          // "Crypt Goddess"
+	FString MeshPath;
+	TArray<FString> HideMaterials;   // more parts left out, on top of the character's own
+};
+
 // A character the select screen can offer, and what the menus need to show it
 struct FSDCharacterInfo
 {
@@ -59,11 +68,29 @@ struct FSDCharacterInfo
 	FString MeshPath;     // its model (empty: not playable in Unreal yet)
 	FString AnimFolder;   // where its clips are
 	FString IdleClip;     // its fighting stance
+	float Scale = 1.f;    // its model drawn this much bigger or smaller (a giant hero brought to fighting size)
 	TArray<FSDPropInfo> Props;
+	TArray<FString> HideMaterials;   // parts of its model left out (its own weapon): material name words
+	TArray<FSDSkinInfo> Skins;       // its other looks (data/kombat.json "skins")
 
 	bool IsPlayable() const { return !MeshPath.IsEmpty(); }
 	// the name the menus show: the id in capitals ("FRANK"); the game shows no Chinese
 	FString DisplayName() const { return Id.ToUpper(); }
+	// how many looks it has: its own (0) and its skins (1, 2, ...)
+	int32 SkinCount() const { return Skins.Num() + 1; }
+	// the name of a look, in capitals ("CLASSIC" for its own)
+	FString SkinName(int32 Skin) const { return Skins.IsValidIndex(Skin - 1) ? Skins[Skin - 1].Name.ToUpper() : FString(TEXT("CLASSIC")); }
+	// the character in look `Skin`: that model, and its parts left out
+	FSDCharacterInfo WithSkin(int32 Skin) const
+	{
+		FSDCharacterInfo Out = *this;
+		if (Skins.IsValidIndex(Skin - 1))
+		{
+			Out.MeshPath = Skins[Skin - 1].MeshPath;
+			Out.HideMaterials.Append(Skins[Skin - 1].HideMaterials);
+		}
+		return Out;
+	}
 };
 
 // Lives for the whole run of the game, across map changes, so the screens hand each other data

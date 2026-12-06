@@ -26,6 +26,22 @@ const TArray<FSDCharacterInfo>& USDGameInstance::GetRoster()
 				Info.MeshPath = UTF8_TO_TCHAR(Character.mesh.c_str());
 				Info.AnimFolder = UTF8_TO_TCHAR(Character.animFolder.c_str());
 				Info.IdleClip = UTF8_TO_TCHAR(Character.idle.clip.c_str());
+				Info.Scale = float(Character.meshScale);
+				for (const std::string& Word : Character.hideMaterials)
+				{
+					Info.HideMaterials.Add(UTF8_TO_TCHAR(Word.c_str()));
+				}
+				for (const sd::fight::CharacterData::Skin& S : Character.skins)
+				{
+					FSDSkinInfo Skin;
+					Skin.Name = UTF8_TO_TCHAR(S.name.c_str());
+					Skin.MeshPath = UTF8_TO_TCHAR(S.mesh.c_str());
+					for (const std::string& Word : S.hideMaterials)
+					{
+						Skin.HideMaterials.Add(UTF8_TO_TCHAR(Word.c_str()));
+					}
+					Info.Skins.Add(Skin);
+				}
 				for (const sd::fight::CharacterData::Prop& P : Character.props)
 				{
 					FSDPropInfo Prop;

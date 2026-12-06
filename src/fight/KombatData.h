@@ -220,6 +220,19 @@ public:
     std::string name;
     std::string animFolder;       // where the presenter finds the clips (e.g. /Game/Unleashed_Boxer/Animation/)
     std::string mesh;             // the presenter's character model
+    double meshScale = 1.0;       // the presenter draws the model this much bigger or smaller (the fight ignores it)
+    std::string base;             // the character whose moves this one borrows ("" = its own moves)
+    // parts of the model the presenter leaves out: material names containing any of these words (a
+    // hero's own weapon, which the moves it borrows don't use)
+    std::vector<std::string> hideMaterials;
+    // other looks of the character to pick from (the presenter's; the fight ignores them): another
+    // model on the same skeleton, and more of its parts to leave out (its weapon has another name there)
+    struct Skin {
+        std::string name;
+        std::string mesh;
+        std::vector<std::string> hideMaterials;   // on top of the character's own
+    };
+    std::vector<Skin> skins;
     // a model the presenter attaches to the character (a sword in each hand): at a socket of its
     // mesh, with an offset (cm), a turn (pitch, yaw, roll) and a scale
     struct Prop {
