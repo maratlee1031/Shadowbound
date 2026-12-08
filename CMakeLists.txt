@@ -30,11 +30,12 @@ add_library(sd_core
   src/fight/Fighter.cpp
   src/fight/FighterStates.cpp
   src/fight/Fight.cpp
+  src/fight/CpuController.cpp
 )
 target_include_directories(sd_core PUBLIC src)
 
 enable_testing()
-add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_moves.cpp tests/test_controls.cpp tests/test_weapons.cpp tests/test_energy.cpp tests/test_fight.cpp tests/test_fight_systems.cpp)
+add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_moves.cpp tests/test_controls.cpp tests/test_weapons.cpp tests/test_energy.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp)
 target_link_libraries(core_tests PRIVATE sd_core)
 target_compile_definitions(core_tests PRIVATE SD_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(NAME core_tests COMMAND core_tests)

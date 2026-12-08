@@ -1,0 +1,503 @@
+#include "fight/CpuController.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+#include "fight/Fight.h"
+#include "fight/Fighter.h"
+
+namespace sd::fight {
+
+// ---------------------------------------------------------------- profiles
+
+CpuProfile CpuProfile::easy() {
+    CpuProfile p;
+    p.name = "easy";
+    p.reactFrames = 28;
+    p.thinkFrames = 30;
+    p.blockChance = 0.2;
+    p.readLowChance = 0.1;
+    p.punishChance = 0.15;
+    p.antiAirChance = 0.1;
+    p.stringChance = 0.2;
+    p.specialChance = 0.05;
+    p.throwChance = 0.05;
+    p.wakeupChance = 0.05;
+    p.fatalBlowChance = 0.2;
+    p.fatalityChance = 0.2;
+    p.aggression = 0.35;
+    return p;
+}
+
+CpuProfile CpuProfile::normal() {
+    CpuProfile p;
+    p.name = "normal";
+    p.reactFrames = 16;
+    p.thinkFrames = 18;
+    p.blockChance = 0.5;
+    p.readLowChance = 0.4;
+    p.punishChance = 0.45;
+    p.antiAirChance = 0.35;
+    p.stringChance = 0.55;
+    p.specialChance = 0.15;
+    p.throwChance = 0.25;
+    p.wakeupChance = 0.2;
+    p.fatalBlowChance = 0.4;
+    p.fatalityChance = 0.6;
+    p.aggression = 0.5;
+    return p;
+}
+
+CpuProfile CpuProfile::hard() {
+    CpuProfile p;
+    p.name = "hard";
+    p.reactFrames = 8;
+    p.thinkFrames = 10;
+    p.blockChance = 0.85;
+    p.readLowChance = 0.8;
+    p.punishChance = 0.85;
+    p.antiAirChance = 0.7;
+    p.stringChance = 0.9;
+    p.specialChance = 0.25;
+    p.throwChance = 0.5;
+    p.wakeupChance = 0.4;
+    p.fatalBlowChance = 0.8;
+    p.fatalityChance = 1.0;
+    p.aggression = 0.65;
+    return p;
+}
+
+CpuProfile CpuProfile::forLevel(int level) {
+    if (level <= 0) return easy();
+    if (level == 1) return normal();
+    return hard();
+}
+
+// ---------------------------------------------------------------- the moves it knows
+
+namespace {
+
+std::uint8_t buttonBit(char digit) {
+    switch (digit) {
+        case '1': return kButton1;
+        case '2': return kButton2;
+        case '3': return kButton3;
+        case '4': return kButton4;
+        default: return 0;
+    }
+}
+
+// the stick for a numpad direction relative to the facing (6 forward, 2 down, 3 down-forward ...)
+FrameInput stick(int numpad, int facing) {
+    FrameInput in;
+    in.x = ((numpad - 1) % 3 - 1) * facing;
+    in.y = (numpad - 1) / 3 - 1;
+    return in;
+}
+
+// cm from the attacker's centre to the blow's furthest point: the limb's reach at contact plus the
+// ground the attack covers on the way there
+double reachOf(const Fighter& self, const AttackData& a) {
+    double travel = 0.0;
+    try {
+        travel = self.lib().clipTravel(a.anim, a.windupStart(), a.hit.time) * a.travelScale;
+    } catch (const std::exception&) {
+        travel = 0.0;   // a clip that wasn't measured: no travel known
+    }
+    return a.hit.reach + std::max(0.0, travel);
+}
+
+}  // namespace
+
+std::vector<CpuController::Option> CpuController::optionsFor(const Fighter& self) {
+    const CharacterData& d = self.data();
+    std::vector<Option> out;
+    for (const auto& [input, id] : d.buttons) {
+        const AttackData* a = d.attack(id);
+        if (!a || a->air) continue;
+        Option o;
+        o.input = input;
+        o.attack = a;
+        o.reach = reachOf(self, *a);
+        for (const KomboString& s : d.strings)
+            if (s.steps.size() > 1 && s.steps.front().input == input) o.strings.push_back(&s);
+        out.push_back(o);
+    }
+    for (const Special& s : d.specials) {
+        const AttackData* a = d.attack(s.attack);
+        if (!a || a->air) continue;
+        Option o;
+        o.special = &s;
+        o.attack = a;
+        o.reach = reachOf(self, *a);
+        out.push_back(o);
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- each frame
+
+CpuController::CpuController(CpuProfile profile, std::uint32_t seed)
+    : profile_(std::move(profile)), rng_(seed) {}
+
+void CpuController::reset() {
+    seen_.clear();
+    lastDistance_ = -1.0;
+    plan_.clear();
+    soft_ = false;
+    follow_.clear();
+    lastPhase_ = 0;
+    answered_ = 0;
+    wait_ = 0;
+    knockdownFrames_ = -1;
+    wakeup_ = false;
+    doing_.clear();
+}
+
+CpuView CpuController::look(const Fight& fight, int self) {
+    const Fighter& me = fight.fighter(self);
+    const Fighter& other = fight.fighter(1 - self);
+    CpuView v;
+    v.distance = std::abs(other.x() - me.x());
+    v.toward = other.x() >= me.x() ? 1 : -1;
+    v.roomBehind = v.toward > 0 ? me.x() + fight.stageHalfWidth() : fight.stageHalfWidth() - me.x();
+    v.free = me.canAct() && !me.airborne();
+    v.action = other.anim().serial;
+    v.attack = other.currentAttack();
+    v.phase = other.attackPhase();
+    v.state = other.stateName();
+    v.airborne = other.airborne();
+    v.blocking = other.blocking();
+    v.lying = other.lying();
+    v.dazed = other.dazed();
+    v.reeling = other.inCombo();
+    v.closing = lastDistance_ < 0.0 ? 0.0 : lastDistance_ - v.distance;
+    lastDistance_ = v.distance;
+    return v;
+}
+
+FrameInput CpuController::nextInput(const Fight& fight, int self) {
+    const Fighter& me = fight.fighter(self);
+    if (optionsOf_ != me.data().id) {
+        options_ = optionsFor(me);
+        optionsOf_ = me.data().id;
+    }
+
+    // what it sees: the other fighter as it was reactFrames ago; itself and the spacing as they are
+    CpuView now = look(fight, self);
+    seen_.push_back(now);
+    while (static_cast<int>(seen_.size()) > profile_.reactFrames + 1) seen_.pop_front();
+    CpuView v = seen_.front();
+    v.distance = now.distance;
+    v.toward = now.toward;
+    v.roomBehind = now.roomBehind;
+    v.free = now.free;
+
+    if (fight.winner() >= 0 || me.finished()) {
+        plan_.clear();
+        return {};
+    }
+
+    // hit or thrown: nothing to do till it is free again (whatever was planned is off)
+    const std::string state = me.stateName();
+    if (state == "hitstun" || state == "juggle" || state == "paired_victim" || state == "dazed") {
+        plan_.clear();
+        follow_.clear();
+        lastPhase_ = 0;
+        return {};
+    }
+
+    // knocked down: once a fall, it decides whether to get up with an attack, and if so keeps
+    // tapping a kick till the attack comes out
+    if (state == "knockdown") {
+        plan_.clear();
+        follow_.clear();
+        if (knockdownFrames_ < 0) {
+            knockdownFrames_ = 0;
+            wakeup_ = roll(profile_.wakeupChance);
+            if (wakeup_) doing_ = "wakeup";
+        }
+        ++knockdownFrames_;
+        FrameInput in;
+        if (wakeup_ && knockdownFrames_ % 4 == 0) in.held = kButton3;
+        return in;
+    }
+    knockdownFrames_ = -1;
+
+    // the string it started: the next input goes in as each blow comes out (the fighter keeps it
+    // till the string can go on)
+    const int phase = me.attackPhase();
+    if (!follow_.empty() && phase == 2 && lastPhase_ != 2) {
+        press(follow_.front(), me.facing());
+        follow_.erase(follow_.begin());
+    }
+    if (phase == 0 && plan_.empty()) follow_.clear();
+    lastPhase_ = phase;
+
+    // walking or waiting is cut short when the other fighter starts something to answer
+    const bool alert = v.phase > 0 || v.airborne || v.state == "whiff" || v.state == "landing";
+    if (soft_ && v.free && alert && v.action != answered_) {
+        plan_.clear();
+        soft_ = false;
+    }
+    if (wait_ > 0) --wait_;
+    if (plan_.empty() && v.free) decide(fight, self, v);
+
+    if (plan_.empty()) return {};
+    FrameInput out = plan_.front();
+    plan_.pop_front();
+    return out;
+}
+
+// ---------------------------------------------------------------- deciding
+
+void CpuController::decide(const Fight& fight, int self, const CpuView& v) {
+    if (answer(fight, self, v)) return;
+    if (wait_ > 0) return;
+    play(fight, self, v);
+    wait_ = profile_.thinkFrames;
+}
+
+// What the other fighter just did calls for an answer. Each of its actions is rolled for once.
+bool CpuController::answer(const Fight& fight, int self, const CpuView& v) {
+    if (v.action == answered_) return false;
+    answered_ = v.action;
+    const Fighter& me = fight.fighter(self);
+    const Fighter& other = fight.fighter(1 - self);
+    const double hurt = other.data().hurt;
+
+    // a blow coming that can reach it: block, crouching for a low one
+    if (v.attack && (v.phase == 1 || v.phase == 2) && !v.airborne) {
+        double reach = reachOf(other, *v.attack) + me.data().hurt + 30.0;
+        if (v.distance <= reach && roll(profile_.blockChance)) {
+            FrameInput in;
+            in.held = kBlock;
+            if (v.attack->hit.height == Height::Low && roll(profile_.readLowChance)) in.y = -1;
+            int frames = v.attack->startup + v.attack->active + v.attack->hit.blockstun / 2;
+            hold(in, std::max(10, frames));
+            soft_ = false;
+            doing_ = "block";
+            return true;
+        }
+        return false;
+    }
+
+    // its attack is over and it can't block yet (a miss, or the recovery after a block): punish
+    if (v.phase == 3 || v.state == "whiff" || v.state == "landing") {
+        if (const Option* o = fastest(inReach(v.distance, hurt)); o && roll(profile_.punishChance)) {
+            attackWith(*o, me.facing(), "punish");
+            return true;
+        }
+        return false;
+    }
+
+    // jumping in: meet it with a launcher or an uppercut
+    if (v.airborne && !v.reeling && v.state != "juggle" && v.closing > 0.0 && v.distance < 260.0) {
+        std::vector<const Option*> up;
+        for (const Option& o : options_)
+            if (!o.special && (o.attack->hit.launch > 0.0 || o.input == "D2")) up.push_back(&o);
+        if (const Option* o = fastest(up); o && roll(profile_.antiAirChance)) {
+            attackWith(*o, me.facing(), "anti-air");
+            return true;
+        }
+    }
+    return false;
+}
+
+// Nothing to answer: finish the other fighter off, throw it, attack it, or move.
+void CpuController::play(const Fight& fight, int self, const CpuView& v) {
+    const Fighter& me = fight.fighter(self);
+    const Fighter& other = fight.fighter(1 - self);
+    const CharacterData& d = me.data();
+    const int facing = me.facing();
+    const double hurt = other.data().hurt;
+    std::vector<const Option*> inRange = inReach(v.distance, hurt);
+    double longest = 0.0;
+    for (const Option& o : options_) longest = std::max(longest, o.reach + hurt);
+
+    FrameInput forward;
+    forward.x = v.toward;
+    FrameInput back;
+    back.x = -v.toward;
+
+    // EXECUTION: waits out the delay, then the fatality's button (from anywhere)
+    if (other.awaitingExecution() && d.fatality.valid()) {
+        if (other.executionOpen() && roll(profile_.fatalityChance)) {
+            if (d.fatalityMotion.empty()) press(d.fatalityButton, facing);   // (the button alone)
+            else motion(d.fatalityMotion, d.fatalityButton, facing);
+            doing_ = "fatality";
+        } else {
+            hold({}, 6);
+            soft_ = true;
+            doing_ = "wait";
+        }
+        return;
+    }
+    // "Finish him" with no EXECUTION: the fatality when it is near enough, otherwise any blow
+    if (v.dazed) {
+        if (d.fatality.valid() && v.distance <= d.fatality.range && roll(profile_.fatalityChance)) {
+            motion(d.fatalityMotion, d.fatalityButton, facing);
+            doing_ = "fatality";
+        } else if (const Option* o = fastest(inRange)) {
+            attackWith(*o, facing, "finish");
+        } else {
+            hold(forward, 6);
+            soft_ = true;
+            doing_ = "approach";
+        }
+        return;
+    }
+
+    // the other fighter is down: walk up to it and wait for it to get up
+    if (v.lying) {
+        if (v.distance > longest * 0.8) {
+            hold(forward, profile_.thinkFrames);
+            doing_ = "approach";
+        } else {
+            hold({}, profile_.thinkFrames);
+            doing_ = "wait";
+        }
+        soft_ = true;
+        return;
+    }
+
+    // the fatal blow (both triggers at once) when it can and the other is in range
+    if (me.fatalBlowReady() && v.distance <= d.fatalBlow.range && roll(profile_.fatalBlowChance)) {
+        FrameInput in;
+        in.held = kStance | kBlock;
+        hold(in, 1);
+        hold({}, 1);
+        soft_ = false;
+        doing_ = "fatal blow";
+        return;
+    }
+
+    // a fighter that blocks up close: throw it
+    if (v.blocking && d.throwForward.valid() && v.distance <= d.throwForward.range && roll(profile_.throwChance)) {
+        FrameInput in;
+        in.held = kThrow;
+        hold(in, 1);
+        hold({}, 1);
+        soft_ = false;
+        doing_ = "throw";
+        return;
+    }
+
+    // in reach: attack (more often the more aggressive it is)
+    if (!inRange.empty() && roll(profile_.aggression)) {
+        std::vector<const Option*> specials;
+        std::vector<const Option*> normals;
+        for (const Option* o : inRange) (o->special ? specials : normals).push_back(o);
+        const Option* o = !specials.empty() && roll(profile_.specialChance) ? any(specials) : any(normals);
+        if (!o) o = any(inRange);
+        attackWith(*o, facing, "attack");
+        return;
+    }
+
+    // too far for anything: come in, walking or with a dash
+    if (inRange.empty() && v.distance > longest) {
+        if (!d.move.dash.clip.empty() && roll(profile_.aggression * 0.4)) {
+            hold(forward, 1);
+            hold({}, 1);
+            hold(forward, 1);
+            hold({}, 2);
+            soft_ = false;
+            doing_ = "dash";
+        } else {
+            hold(forward, profile_.thinkFrames);
+            soft_ = true;
+            doing_ = "approach";
+        }
+        return;
+    }
+
+    // close but not attacking: step back, keep a guard up, or edge in
+    if (roll((1.0 - profile_.aggression) * 0.5) && v.roomBehind > 120.0) {
+        hold(back, profile_.thinkFrames);
+        doing_ = "back off";
+    } else if (roll(profile_.blockChance * 0.6)) {
+        FrameInput in;
+        in.held = kBlock;
+        hold(in, profile_.thinkFrames);
+        doing_ = "guard";
+    } else {
+        hold(forward, profile_.thinkFrames / 2);
+        doing_ = "approach";
+    }
+    soft_ = true;
+}
+
+// ---------------------------------------------------------------- the plan
+
+void CpuController::press(const std::string& input, int facing) {
+    if (input.empty()) return;
+    FrameInput in;
+    for (char c : input.substr(0, input.size() - 1)) {
+        if (c == 'D') in.y = -1;
+        else if (c == 'U') in.y = 1;
+        else if (c == 'F') in.x = facing;
+        else if (c == 'B') in.x = -facing;
+    }
+    if (in.x != 0 || in.y != 0) hold(in, 1);   // the direction a frame before the button
+    in.held = buttonBit(input.back());
+    hold(in, 1);
+    hold({}, 1);                                 // let go, so the next press is a new one
+}
+
+void CpuController::motion(const std::vector<int>& numpad, const std::string& button, int facing) {
+    if (numpad.empty() || button.empty()) return;
+    for (int n : numpad) hold(stick(n, facing), 2);
+    FrameInput in = stick(numpad.back(), facing);
+    in.held = buttonBit(button[0]);
+    hold(in, 1);
+    hold({}, 1);
+    soft_ = false;
+}
+
+void CpuController::hold(const FrameInput& in, int frames) {
+    for (int i = 0; i < frames; ++i) plan_.push_back(in);
+}
+
+void CpuController::attackWith(const Option& o, int facing, const char* why) {
+    if (o.special) motion(o.special->motion, o.special->button, facing);
+    else press(o.input, facing);
+    follow_.clear();
+    if (!o.strings.empty() && roll(profile_.stringChance)) {
+        std::uniform_int_distribution<std::size_t> pickOne(0, o.strings.size() - 1);
+        const KomboString* s = o.strings[pickOne(rng_)];
+        for (std::size_t i = 1; i < s->steps.size(); ++i) follow_.push_back(s->steps[i].input);
+    }
+    soft_ = false;
+    doing_ = why;
+}
+
+// ---------------------------------------------------------------- choosing
+
+std::vector<const CpuController::Option*> CpuController::inReach(double distance, double otherHurt) const {
+    std::vector<const Option*> out;
+    for (const Option& o : options_)
+        if (o.reach + otherHurt >= distance) out.push_back(&o);
+    return out;
+}
+
+const CpuController::Option* CpuController::fastest(const std::vector<const Option*>& from) const {
+    const Option* best = nullptr;
+    for (const Option* o : from)
+        if (!best || o->attack->startup < best->attack->startup) best = o;
+    return best;
+}
+
+const CpuController::Option* CpuController::any(const std::vector<const Option*>& from) {
+    if (from.empty()) return nullptr;
+    std::uniform_int_distribution<std::size_t> pickOne(0, from.size() - 1);
+    return from[pickOne(rng_)];
+}
+
+bool CpuController::roll(double chance) {
+    if (chance >= 1.0) return true;
+    if (chance <= 0.0) return false;
+    return std::uniform_real_distribution<double>(0.0, 1.0)(rng_) < chance;
+}
+
+}  // namespace sd::fight

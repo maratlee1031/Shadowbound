@@ -19,8 +19,8 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -O1 -static -Isrc -DSD_DATA_DIR=\"data\"
   src/util/Json.cpp src/combat/CombatTypes.cpp src/combat/MoveData.cpp src/combat/ReactionData.cpp ^
   src/combat/GuardData.cpp src/combat/MoveLibrary.cpp src/combat/LibraryValidator.cpp src/combat/HitResolver.cpp ^
   src/combat/Controls.cpp src/combat/FightingStyle.cpp src/combat/WeaponData.cpp src/combat/MovementData.cpp src/combat/Energy.cpp ^
-  src/fight/KombatData.cpp src/fight/Fighter.cpp src/fight/FighterStates.cpp src/fight/Fight.cpp ^
-  tests/main.cpp tests/test_json.cpp tests/test_moves.cpp tests/test_controls.cpp tests/test_weapons.cpp tests/test_energy.cpp tests/test_fight.cpp tests/test_fight_systems.cpp -o build/core_tests.exe
+  src/fight/KombatData.cpp src/fight/Fighter.cpp src/fight/FighterStates.cpp src/fight/Fight.cpp src/fight/CpuController.cpp ^
+  tests/main.cpp tests/test_json.cpp tests/test_moves.cpp tests/test_controls.cpp tests/test_weapons.cpp tests/test_energy.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp -o build/core_tests.exe
 if errorlevel 1 (
   echo.
   echo [x] Compile failed, see the errors above.
