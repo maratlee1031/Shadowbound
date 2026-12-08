@@ -12,19 +12,18 @@ class FSDDummyInput;
 class FSDPadInput;
 class FSDScriptInput;
 class USDFightCamera;
+class USDFightFx;
 class USDIntroShot;
 class USDVictoryShot;
-class UInstancedStaticMeshComponent;
-class UNiagaraComponent;
 
 // Runs a fight: owns the combat core's Fight and steps it 60 times a second with each side's controls.
 // The GameMode itself only puts the pieces together and calls them in order; each job is an object of its own:
 //   the controls     one sd::fight::InputSource for each side (Strategy): a player's pad (FSDPadInput), the
 //                    computer (sd::fight::CpuController), the training dummy (FSDDummyInput) or a script
 //                    (FSDScriptInput)
-//   the picture      its components, each a USDFightPart: the camera (USDFightCamera), the round's opening
-//                    shot (USDIntroShot) and the match's closing shot (USDVictoryShot); the fighters' bodies
-//                    are ASDFighterActor; the blood and the smoke are still its own
+//   the picture      its components, each a USDFightPart: the camera (USDFightCamera), the blood and smoke
+//                    (USDFightFx), the round's opening shot (USDIntroShot) and the match's closing shot
+//                    (USDVictoryShot); the fighters' bodies are ASDFighterActor
 //   the arena        FSDArenaStage
 //   the checks       FSDScriptedRun: -sdscript=B1,1,1,2,air,1,1,2 plays the left fighter by itself, -sdshots=N
 //                    saves a screenshot every N frames, then the game quits; a check that needs no player
@@ -76,18 +75,10 @@ private:
 		void onFightEvent(const sd::fight::FightEvent& E) override { Owner->OnFightEvent(E); }
 	};
 
-	// the fight's events again, for the blow's effects (after the camera's)
-	struct FEffectEvents : sd::fight::FightListener
-	{
-		ASDFightGameMode* Owner = nullptr;
-		void onFightEvent(const sd::fight::FightEvent& E) override { Owner->OnFightEffects(E); }
-	};
-
 	void StartFight();
 	void StepFight();
 	void ShowFight();
 	void OnFightEvent(const sd::fight::FightEvent& E);
-	void OnFightEffects(const sd::fight::FightEvent& E);
 	FString CharacterId(int32 i) const { return UTF8_TO_TCHAR(CharacterIds[i].c_str()); }
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
@@ -95,7 +86,6 @@ private:
 	int32 Skins[2] = {0, 0};   // each one's look (FSDMatchSetup::Skins)
 	TUniquePtr<sd::fight::Fight> Fight;
 	FEvents Events;
-	FEffectEvents EffectEvents;
 
 	// ISDFightHost: who is told about the fight, and how it runs
 	TArray<ISDFightObserver*> Observers;
@@ -117,41 +107,11 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDFightCamera> FightCamera;
 	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USDFightFx> Effects;
+	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDIntroShot> IntroShot;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDVictoryShot> VictoryShot;
-
-	// blood: droplets flying off a blow, then lying on the floor a while (stand-ins until real effects come)
-	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> Blood;
-	struct FDrop
-	{
-		FVector P, V;
-		float Size = 3.f;
-		float Life = 5.f;
-		bool bLanded = false;
-	};
-	TArray<FDrop> Drops;
-	// smoke where a fighter vanishes or comes back (a stand-in for a real effect)
-	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> Smoke;
-	TArray<FDrop> Puffs;
-	bool bShownHidden[2] = {false, false};
-	void SpawnPuff(const FVector& At);
-	void SpawnBlood(const FVector& At, double Facing, int32 Count, float Power);
-	// the RealisticBlood pack's blood at At, sprayed Facing's way: Level 0 a blow, 1 a heavy one, 2 a
-	// close-up, 3 a fatality. False when the pack isn't in Content (it is not in git): the drops then stand in
-	// The blood goes along with the body that was hit (Victim): each frame it is moved with the bone it came out of
-	bool SpawnPackBlood(const FVector& At, double Facing, int32 Level, int32 Victim);
-	struct FFollow
-	{
-		TWeakObjectPtr<UNiagaraComponent> Fx;
-		int32 Who = 0;
-		FName Bone;                             // the bone of that fighter's nearest the wound
-		FVector Offset = FVector::ZeroVector;   // from that bone (in the world's axes: it doesn't turn)
-	};
-	TArray<FFollow> Following;
-	void TickBlood(float DeltaSeconds);
 
 	// the runs that play by themselves
 	bool bScripted = false;
