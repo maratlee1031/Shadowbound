@@ -26,8 +26,18 @@ public:
 	// shows `Clip` at `Time` directly (the clip preview mode), blending when `Serial` changes
 	void ShowClip(const FString& ClipName, float Time, uint32 Serial);
 	float ClipLength(const FString& ClipName);
+	// an animated weapon (a whip with bones of its own), moving with the body: whenever the body shows a
+	// clip, the weapon shows the clip named with `ClipFrom` turned into `ClipTo` (Frank_Whip_Attack01 ->
+	// Frank_Whip_WPN_Attack01), from the folder of `MeshPath`'s pack
+	void AddAnimatedWeapon(const FString& MeshPath, const FString& InClipFrom, const FString& InClipTo);
 	// called after every fight frame
 	void ShowFrame(const sd::fight::Fighter& Fighter);
+	// outside the fight (the faces before a round): `ClipName` held still at `Time`, blended in over Blend
+	// rendered frames (call every frame while it holds). A new Part (one clip after another, 0, 1, ...) blends
+	// from the one before over Blend frames
+	void HoldExtra(const FString& ClipName, float Time, int32 Blend, int32 Part = 0);
+	// back to the fight's own pose, blended: called every rendered frame until the fight goes on
+	void BackToFight(const sd::fight::Fighter& Fighter);
 	// called every rendered frame: draws the fighter part way (A, 0..1) from the fight frame before
 	// to the last one
 	void Present(float A);
@@ -76,4 +86,10 @@ private:
 	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under AnimFolder
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UAnimSequence>> Clips;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> Weapon;
+	FString WeaponClipFrom, WeaponClipTo;
+	TMap<FString, FString> WeaponClipPaths;
+	void ShowWeapon(const FString& BodyClip, float Time);
 };

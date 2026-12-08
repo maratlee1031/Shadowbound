@@ -20,6 +20,7 @@ struct FSDMatchResult;
 struct FSDFighterStatus
 {
 	FString Id;                // character id in data/kombat.json ("frank")
+	int32 Skin = 0;            // its look (FSDCharacterInfo::WithSkin)
 	FString Name;              // the name to show (may be Chinese: needs a font with Chinese glyphs)
 	int32 Health = 0;
 	int32 MaxHealth = 1;
@@ -95,7 +96,28 @@ public:
 
 	// freezes the fight (the pause menu, the "ROUND 1 ... FIGHT" intro, time over); the camera still moves
 	virtual void SetFightPaused(bool bPaused) = 0;
+	// whether fighter Fighter, out of health, waits for its EXECUTION (the round decides the match for
+	// the other) rather than the round just ending; reset to true by every new fight
+	virtual void SetExecutable(int32 Fighter, bool bExecutable) = 0;
 	virtual bool IsFightPaused() const = 0;
+
+	// the camera's look at the two before a round: the left fighter's face filling the picture, held still
+	// and lit by one light from the right, then the right one's, then back out to the fight's view (false stops it)
+	virtual void PlayIntroShot(bool bPlay) = 0;
+	virtual bool IsIntroShotOn() const = 0;
+	// the shot is still on the faces (not yet pulling out to the fight)
+	virtual bool IsIntroOnFaces() const = 0;
+	// whose face (or body) the shot is holding on (0 or 1; 2: both at once; -1: neither, between them or
+	// after), and for how many seconds more
+	virtual int32 GetIntroFace(float& SecondsLeft) const = 0;
+
+	// the match's end, as MK1 shows it: the loser gone, the camera close on the winner while it plays its
+	// victory clip (data/kombat.json "victory"), slowing almost to a stop on its last pose; the fight stands
+	// still meanwhile (-1 stops it)
+	virtual void PlayVictoryShot(int32 Winner) = 0;
+	virtual bool IsVictoryShotOn() const = 0;
+	// the winner has come to its last pose: the moment for "<NAME> WINS"
+	virtual bool IsVictoryPosed() const = 0;
 
 	// on its own the host starts a new fight a few seconds after a KO. The round manager turns this
 	// off and decides itself: StartRound for the next round, or EndMatch when someone has won

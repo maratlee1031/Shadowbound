@@ -1,8 +1,10 @@
 #include "SDFighterActor.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -14,6 +16,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SDAnimInstance.h"
 #include "SDCoreIncludes.h"
+#include "SDShowcaseFighter.h"
 #include "UObject/ConstructorHelpers.h"
 
 ASDFighterActor::ASDFighterActor()
@@ -148,7 +151,10 @@ UAnimSequence* ASDFighterActor::Clip(const FString& Name)
 		return *Found;
 	}
 	const FString* Found = ClipPaths.Find(Name);
-	const FString Path = Found ? *Found : AnimFolder + Name + TEXT(".") + Name;
+	// a whole path (/Game/Pack/Clip) reaches a clip outside the character's folder
+	const FString Path = Found ? *Found
+		: Name.StartsWith(TEXT("/")) ? Name + TEXT(".") + FPaths::GetBaseFilename(Name)
+		: AnimFolder + Name + TEXT(".") + Name;
 	UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, *Path);
 	if (!Seq)
 	{
@@ -200,6 +206,101 @@ void ASDFighterActor::ShowClip(const FString& ClipName, float Time, uint32 Seria
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
 		Anim->SetPose(Clip(ClipName), Time, Serial, 0, 0.f);
+	}
+	ShowWeapon(ClipName, Time);
+}
+
+void ASDFighterActor::AddAnimatedWeapon(const FString& MeshPath, const FString& InClipFrom, const FString& InClipTo)
+{
+	USkeletalMesh* Model = LoadObject<USkeletalMesh>(nullptr, *MeshPath);
+	if (!Model)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[SD] missing weapon %s"), *MeshPath);
+		return;
+	}
+	Weapon = NewObject<USkeletalMeshComponent>(this);
+	Weapon->SetSkeletalMeshAsset(Model);
+	Weapon->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	Weapon->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	Weapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// its clips move it from the right hand (its root bone is "hand_r_Align"): it rides on that bone
+	Weapon->SetupAttachment(Mesh, TEXT("hand_r"));
+	Weapon->RegisterComponent();
+	// painted plain and dark (leather, dark metal for the blades) instead of its own red and black
+	// stripes, which make each of its stiff pieces stand out
+	for (int32 i = 0; i < Weapon->GetNumMaterials(); ++i)
+	{
+		const bool bBlade = Weapon->GetMaterialSlotNames().IsValidIndex(i) && Weapon->GetMaterialSlotNames()[i].ToString().Contains(TEXT("Blade"));
+		const FLinearColor Dark = bBlade ? FLinearColor(0.035f, 0.035f, 0.04f) : FLinearColor(0.03f, 0.02f, 0.012f);
+		if (UMaterialInstanceDynamic* M = ASDShowcaseFighter::MakeFlatMaterial(this, Dark))
+		{
+			Weapon->SetMaterial(i, M);
+		}
+	}
+	WeaponClipFrom = InClipFrom;
+	WeaponClipTo = InClipTo;
+}
+
+void ASDFighterActor::ShowWeapon(const FString& BodyClip, float Time)
+{
+	if (!Weapon)
+	{
+		return;
+	}
+	FString Name = FPaths::GetBaseFilename(BodyClip).Replace(*WeaponClipFrom, *WeaponClipTo);
+	// the weapon's clips sit in its pack, found by name through the asset registry
+	FString& Path = WeaponClipPaths.FindOrAdd(Name);
+	if (Path.IsEmpty())
+	{
+		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Found;
+		AR.GetAssetsByClass(UAnimSequence::StaticClass()->GetClassPathName(), Found);
+		for (const FAssetData& A : Found)
+		{
+			if (A.AssetName.ToString() == Name)
+			{
+				Path = A.GetObjectPathString();
+				break;
+			}
+		}
+	}
+	UAnimSequence* Seq = Path.IsEmpty() ? nullptr : LoadObject<UAnimSequence>(nullptr, *Path);
+	if (!Seq)
+	{
+		return;
+	}
+	if (Weapon->GetSingleNodeInstance() == nullptr || Weapon->GetSingleNodeInstance()->GetAnimationAsset() != Seq)
+	{
+		Weapon->PlayAnimation(Seq, false);
+		Weapon->SetPlayRate(0.f);
+	}
+	Weapon->SetPosition(FMath::Min(Time, Seq->GetPlayLength()), false);
+}
+
+namespace
+{
+	constexpr uint32 kExtraSerial = 0xFFFFFF00u;   // a pose from outside the fight (not one of the core's)
+	constexpr int32 kBackBlend = 12;               // rendered frames to blend from it back to the fight's pose
+}
+
+void ASDFighterActor::HoldExtra(const FString& ClipName, float Time, int32 Blend, int32 Part)
+{
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		Anim->SetPose(Clip(ClipName), Time, kExtraSerial + uint32(Part), Blend, 0.f);
+		Anim->SetLayer(nullptr, 0.f, 0.f);
+	}
+}
+
+void ASDFighterActor::BackToFight(const sd::fight::Fighter& F)
+{
+	const sd::fight::AnimFrame& A = F.anim();
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		UAnimSequence* Upper = A.upper.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.upper.c_str()));
+		Anim->SetPose(Clip(UTF8_TO_TCHAR(A.clip.c_str())), float(A.time), A.serial, kBackBlend, float(A.anchor), float(F.y()),
+			Upper, float(A.upperTime));
+		Anim->SetLayer(A.layer.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.layer.c_str())), float(A.layerTime), float(A.layerWeight));
 	}
 }
 

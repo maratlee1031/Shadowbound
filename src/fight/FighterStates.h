@@ -30,6 +30,7 @@ public:
     virtual const AttackData* liveAttack() const { return nullptr; }
     virtual const HitInfo* liveHit() const { const AttackData* a = liveAttack(); return a ? &a->hit : nullptr; }
     virtual int attackPhase() const { return 0; }   // 1 wind-up, 2 blow, 3 recovery (a counter / a punish)
+    virtual const AttackData* currentAttack() const { return nullptr; }   // the attack being done, from wind-up to recovery
     virtual void connected(bool landed, bool inAir) { (void)landed; (void)inAir; }
     // hit while in this state; returns false when the state doesn't handle it (Fighter then picks
     // the usual reaction)
@@ -99,6 +100,7 @@ public:
     const AttackData* liveAttack() const override;
     const HitInfo* liveHit() const override;
     int attackPhase() const override;
+    const AttackData* currentAttack() const override { return attack_; }
     bool invulnerable() const override { return hidden() || (attack_->invulnStartup && frame_ < attack_->startupFrom(start_)); }
     bool hidden() const override { return attack_->vanishFrom >= 0 && frame_ >= attack_->vanishFrom && frame_ < attack_->vanishTo; }
     void connected(bool landed, bool inAir) override {
@@ -114,7 +116,7 @@ public:
     static constexpr int kEnhanceWindow = 8;
     static constexpr double kMaxChase = 130.0;
     static constexpr double kChaseStep = 9.0;   // cm a frame at most
-    static constexpr int kImpactFrames = 5;       // frames a landed blow lingers ...
+    static constexpr int kImpactFrames = 8;       // frames a landed blow lingers (MK1: the limb stays out ~12 frames, the hit stop included) ...
     static constexpr double kImpactRate = 0.25;   // ... played at this speed ...
     static constexpr double kImpactRepay = 0.7;   // ... then the clip runs this much faster till it caught up
     static constexpr int kLaunchJumpCancel = 4;   // MK1: a launcher that landed jump-cancels this many frames into its recovery
@@ -195,6 +197,7 @@ public:
     bool airborne() const override { return true; }
     double bodyHeight(const Fighter&) const override { return fl_.h; }
     const AttackData* liveAttack() const override;
+    const AttackData* currentAttack() const override { return &attack_; }
     // hitting a body in the air (an air kombo) holds the attacker up; a dive bounces off anything
     void connected(bool, bool inAir) override { connected_ = true; airHit_ = inAir; bounce_ = inAir || attack_.dive > 0.0; }
     static constexpr int kMaxAirChain = 7;
@@ -256,18 +259,41 @@ private:
     int frame_ = 0;
 };
 
-// Hit: plays the reaction over the hitstun, driven back by the blow (and by the reaction's own step)
+// Hit, the way MK1 has it (counted frame by frame off 60 fps match footage):
+// - snap: on the contact frame the body is already in the blow's pose, shoved back with it;
+// - hold: it stays there about 5 frames (the hit stop included) while the blow sinks in;
+// - jolt: then it is thrown through the rest of the reaction to its deepest pose in 4 frames,
+//   the rest of the shove and the reaction's own steps back with it;
+// - settle: it stays near that pose, drifting a little, till the hitstun is over.
+// The feet move only in the snap and the jolt; the hitstun and its frame data stay as they are.
 class HitstunState : public FighterState {
 public:
-    HitstunState(const AnimRef& reaction, int frames, double push) : reaction_(reaction), frames_(frames), push_(push) {}
+    // `hitstop`: frames the fight is frozen on this blow (the snap pose shows through them);
+    // `counter`: a Kounter, held a frame longer
+    HitstunState(const AnimRef& reaction, int frames, double push, int hitstop = 0, bool counter = false)
+        : reaction_(reaction), frames_(frames), push_(push), hitstop_(hitstop), counter_(counter) {}
     const char* name() const override { return "hitstun"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool inCombo() const override { return true; }
+    static constexpr int kHold = 5;             // frames in the snap pose, the hit stop included
+    static constexpr int kJolt = 4;             // frames of the jolt to the deepest pose
+    static constexpr double kSnapAt = 0.45;     // the snap pose: this far from the start to the deepest pose
+    static constexpr double kHoldCreep = 0.08;  // how much of the way to the deepest pose it creeps while held
+    static constexpr double kSettle = 0.2;      // how far it drifts on past the deepest pose (of what is left of the clip)
+    static constexpr double kSnapShove = 0.35;  // the share of the shove taken in the snap ...
+    static constexpr double kMaxSnapShove = 20.0;   // ... at most this many cm; the rest goes with the jolt
 private:
+    double clipAt(int frame) const;   // the clip time shown `frame` frames after the snap
     AnimRef reaction_;
     int frames_;
     double push_;
+    int hitstop_;
+    bool counter_;
+    int hold_ = kHold;
+    int jolt_ = kJolt;
+    double snap_ = 0.0, deep_ = 0.0, end_ = 0.0;   // clip times: the snap pose, the deepest, where it settles
+    double shoveLeft_ = 0.0;   // cm of the shove left for the jolt
     int frame_ = 0;
     double time_ = 0.0;
 };

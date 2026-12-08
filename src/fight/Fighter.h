@@ -58,6 +58,7 @@ public:
     const AttackData* liveAttack() const;   // an attack whose blow is live this frame and hasn't connected
     const HitInfo* liveHit() const;         // that blow (a multi-hit move's current one)
     int attackPhase() const;                // 1 winding up, 2 striking, 3 recovering (or a whiff), 0 not attacking
+    const AttackData* currentAttack() const;   // the attack it is doing (wind-up to recovery), or nullptr
     void connected(bool landed, bool inAir);   // that blow just hit (landed) or was blocked; inAir: a body in the air
     void readInput(const FrameInput& in, bool ageBuffer);
     void update();                          // one frame of the current state
@@ -84,6 +85,16 @@ public:
     bool fatalUsed() const { return fatalUsed_; }
     Finish finish() const { return finish_; }
     bool dazed() const { return finish_ == Finish::Dazed; }
+    // EXECUTION: a dazed fighter that can be executed (the round decides the match for the other) is
+    // not hit by blows any more; the other fighter executes it with the fatality's button alone, from
+    // anywhere, once it has been dazed kExecutionDelay frames
+    static constexpr int kExecutionDelay = 90;   // 1.5 s
+    bool executable() const { return executable_; }
+    void setExecutable(bool on) { executable_ = on; }
+    bool awaitingExecution() const { return dazed() && executable_; }
+    bool executionOpen() const { return awaitingExecution() && dazedFrames_ >= kExecutionDelay; }
+    int dazedFrames() const { return dazedFrames_; }
+    void dropPresses() { presses_.clear(); }
     bool finished() const { return finish_ == Finish::Done; }
     void setFinished() { finish_ = Finish::Done; }
     void setFatalUsed() { fatalUsed_ = true; }
@@ -124,7 +135,7 @@ public:
         std::string input;
         const AttackData* special = nullptr;
         const AttackData* airSpecial = nullptr;   // the motion of a special done in the air
-        bool fatality = false;                    // the fatality's motion and button
+        bool fatality = false;                    // the fatality's button
         int age = 0;
     };
     static constexpr int kBufferFrames = 10;
@@ -146,6 +157,8 @@ private:
     int meter_ = 0;
     bool fatalUsed_ = false;
     Finish finish_ = Finish::Alive;
+    bool executable_ = true;
+    int dazedFrames_ = 0;
     bool wallBounced_ = false;
     bool groundBounced_ = false;
     AnimFrame anim_;

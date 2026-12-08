@@ -443,6 +443,7 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             if (const JsonValue* v = fh->find("loop")) ch.dazeLoop = animRef(*v, lib.clips_);
             if (const JsonValue* v = fh->find("ko")) timedOf(*v, ch.koFall);
         }
+        if (const JsonValue* v = j.find("victory")) ch.victory = animRef(*v, lib.clips_);
         ch.dashAttack = j.string("dashAttack", "");
         if (const JsonValue* wk = j.find("wakeup")) {
             ch.wakeupMid = wk->string("mid", "");

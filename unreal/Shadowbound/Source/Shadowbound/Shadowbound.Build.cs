@@ -21,6 +21,8 @@ public class Shadowbound : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AssetRegistry" });
 		// the screens and the fight HUD are UMG widgets (UUserWidget) written in C++
 		PublicDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "Json" });
+		// effects: Niagara systems and geometry caches (the Alembic blood)
+		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache" });
 
 		string repo = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", ".."));
 		string src = Path.Combine(repo, "src");

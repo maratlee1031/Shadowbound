@@ -6,6 +6,7 @@
 
 #include "TestFramework.h"
 #include "fight/Fight.h"
+#include "fight/FighterStates.h"
 #include "fight/KombatData.h"
 
 using namespace sd::fight;
@@ -222,4 +223,98 @@ TEST("fight: a character with a base borrows the base's moves in its own body") 
     Fight f(kombat(), "yin", "aurora", 200);   // fights like Frank against Frank
     for (int i = 0; i < 30; ++i) f.step(FrameInput{}, FrameInput{});
     CHECK(f.fighter(0).health() == frank.health);
+}
+
+namespace {
+
+// Frank against Frank, the right one out of health and left standing dazed (EXECUTION)
+struct ExecutionSim : FightListener {
+    Fight fight;
+    std::vector<FightEvent> events;
+    explicit ExecutionSim(double distance, bool executable = true) : fight(kombat(), "frank", "frank", distance) {
+        fight.addListener(this);
+        fight.fighter(1).setExecutable(executable);
+        fight.fighter(1).takeDamage(fight.fighter(1).health());
+        for (int f = 0; f < 120 && !fight.fighter(1).dazed(); ++f) fight.step({}, {});
+    }
+    void onFightEvent(const FightEvent& e) override { events.push_back(e); }
+    bool fatality() const {
+        for (const FightEvent& e : events)
+            if (e.type == FightEvent::Type::Fatality) return true;
+        return false;
+    }
+    // X (button 3) pressed on frame `at` of the daze, then nothing more for a while
+    void pressX(int at) {
+        for (int f = 0; f < at + 30; ++f) {
+            FrameInput in;
+            if (f == at) in.held = kButton3;
+            fight.step(in, {});
+        }
+    }
+};
+
+}  // namespace
+
+TEST("fight: EXECUTION waits 1.5 s, then X alone executes, from anywhere") {
+    ExecutionSim early(150.0);
+    CHECK(early.fight.fighter(1).dazed());
+    early.pressX(20);   // too soon: dropped
+    CHECK(!early.fatality());
+
+    ExecutionSim far(600.0);
+    far.pressX(Fighter::kExecutionDelay + 5);
+    CHECK(far.fatality());
+    CHECK(far.fight.fighter(1).finished());
+}
+
+TEST("fight: blows do not touch a fighter waiting for its EXECUTION") {
+    ExecutionSim sim(120.0);
+    for (int f = 0; f < 200; ++f) {
+        FrameInput in;
+        if (f % 20 == 0) in.held = kButton1;
+        sim.fight.step(in, {});
+    }
+    int hits = 0;
+    for (const FightEvent& e : sim.events) hits += e.type == FightEvent::Type::Hit || e.type == FightEvent::Type::KO;
+    CHECK_EQ(hits, 0);
+    CHECK(sim.fight.fighter(1).dazed());
+}
+
+TEST("fight: a daze with no EXECUTION (a round that does not decide the match) is not executed") {
+    ExecutionSim sim(150.0, false);
+    sim.pressX(Fighter::kExecutionDelay + 5);
+    CHECK(!sim.fatality());
+}
+
+TEST("fight: a hit snaps into its pose, holds it, then jolts back (MK1's rhythm)") {
+    Fight fight(kombat(), "frank", "frank", 110.0);
+    const AnimRef& head = fight.fighter(1).data().reactions.at("head");
+    FrameInput jab;
+    jab.held = kButton1;
+    double before = fight.fighter(1).x();
+    int f = 0;
+    for (; f < 40 && std::string(fight.fighter(1).stateName()) != "hitstun"; ++f) {
+        before = fight.fighter(1).x();
+        fight.step(f == 0 ? jab : FrameInput{}, {});
+    }
+    CHECK_EQ(std::string(fight.fighter(1).stateName()), std::string("hitstun"));
+    // the contact frame: already in the blow's pose (not its first frame) and shoved back
+    CHECK(fight.fighter(1).anim().time > head.from + 2 * kFrameTime);
+    CHECK(fight.fighter(1).x() - before > 8.0);
+    // then: still while the blow sinks in, a fast jolt back, and hardly any more after it
+    std::vector<double> step;
+    double x = fight.fighter(1).x();
+    for (int i = 0; i < 16; ++i) {
+        fight.step({}, {});
+        step.push_back(fight.fighter(1).x() - x);
+        x = fight.fighter(1).x();
+    }
+    int hold = HitstunState::kHold;   // the hit stop and the hold together
+    double held = 0.0, jolt = 0.0, after = 0.0;
+    for (int i = 0; i < hold - 1; ++i) held += step[static_cast<std::size_t>(i)];
+    for (int i = hold - 1; i < hold - 1 + HitstunState::kJolt; ++i) jolt += step[static_cast<std::size_t>(i)];
+    for (int i = hold - 1 + HitstunState::kJolt; i < 16; ++i) after = std::max(after, step[static_cast<std::size_t>(i)]);
+    CHECK(held < 3.0);
+    CHECK(jolt > 10.0);
+    CHECK(after < jolt / HitstunState::kJolt);
 }

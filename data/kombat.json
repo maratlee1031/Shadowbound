@@ -2723,6 +2723,11 @@
         "D3": "air_slam",
         "D4": "air_slam"
       },
+      "victory": {
+        "clip": "/Game/Frank_Fighting_Set3/Animations/Extra/Frank_RPG_Fighter/Frank_RPG_Fighter_Skill01",
+        "from": 0.0,
+        "to": 1.0
+      },
       "finishHim": {
         "start": {
           "clip": "Frank_Damage_Stun03_start",
@@ -2765,8 +2770,8 @@
           "clip": "Frank_FS3_Guard_Stand_Idle"
         },
         "whiffFrames": 20,
-        "motion": "F,D,F",
-        "button": "2",
+        "motion": "",
+        "button": "3",
         "vanish": 18
       },
       "wakeup": {

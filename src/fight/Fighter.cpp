@@ -29,6 +29,7 @@ double Fighter::apex() const { return state_->apex(*this); }
 const AttackData* Fighter::liveAttack() const { return state_->liveAttack(); }
 const HitInfo* Fighter::liveHit() const { return state_->liveHit(); }
 int Fighter::attackPhase() const { return state_->attackPhase(); }
+const AttackData* Fighter::currentAttack() const { return state_->currentAttack(); }
 void Fighter::connected(bool landed, bool inAir) { state_->connected(landed, inAir); }
 
 bool Fighter::fatalBlowReady() const {
@@ -139,7 +140,7 @@ void Fighter::readInput(const FrameInput& in, bool ageBuffer) {
             if (s.button == names[b] && motionDone(s.motion)) { p.special = data_.attack(s.attack); break; }
         for (const Special& s : data_.airSpecials)
             if (s.button == names[b] && motionDone(s.motion)) { p.airSpecial = data_.attack(s.attack); break; }
-        p.fatality = data_.fatality.valid() && data_.fatalityButton == names[b] && motionDone(data_.fatalityMotion);
+        p.fatality = data_.fatality.valid() && data_.fatalityButton == names[b];   // (EXECUTION: the button alone)
         presses_.push_back(p);
     }
 }
@@ -172,6 +173,7 @@ void Fighter::update() {
         setState(std::make_unique<FinishHimState>());
         applyNext();
     }
+    dazedFrames_ = finish_ == Finish::Dazed ? dazedFrames_ + 1 : 0;
 }
 
 void Fighter::hitWall() {
@@ -210,7 +212,7 @@ void Fighter::takeHit(const HitInfo& hit) {
         } else {
             auto it = data_.reactions.find(hit.reaction);
             const AnimRef& r = it != data_.reactions.end() ? it->second : data_.reactions.begin()->second;
-            setState(std::make_unique<HitstunState>(r, hit.hitstun, hit.pushHit));
+            setState(std::make_unique<HitstunState>(r, hit.hitstun, hit.pushHit, hit.hitstop, hit.counter));
         }
     }
     applyNext();

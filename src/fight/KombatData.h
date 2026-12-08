@@ -58,6 +58,7 @@ struct HitInfo {
                                   // air is hit only by a blow at its height
     bool groundBounce = false;    // slams the body into the floor and it bounces up (once a kombo)
     bool fromAir = false;         // set by Fight when dealt: the attacker was in the air too (an air kombo)
+    bool counter = false;         // set by Fight when dealt: a Kounter (into the other fighter's wind-up)
     std::string air;              // how a body in the air reels from it (Juggle::airReactions id: "arch",
                                   // "flat", "spin", ...); empty = the first one
 };
@@ -268,6 +269,9 @@ public:
     TimedAnim dazeStart;
     AnimRef dazeLoop;
     TimedAnim koFall;
+    // the match's end: the clip the winner plays alone (ISDFightHost::PlayVictoryShot), from `from` to its
+    // last pose at `to`, where it slows almost to a stop under "<NAME> WINS" (none: its taunt)
+    AnimRef victory;
     std::map<std::string, std::string> airChain;
     std::string wakeupMid, wakeupLow;
     std::string dashAttack;                          // 3 / 4 during a forward dash: a running attack                // attacks out of a knockdown (3/4, down + 3/4)     // in an air kombo after the first hit: "1".."4", "D4" -> attack

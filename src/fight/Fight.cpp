@@ -111,7 +111,9 @@ void Fight::resolvePaired() {
         const Paired* p = a.pairedMove(kind);
         if (!p) continue;
         double dist = std::abs(d.x() - a.x());
-        bool takes = dist <= p->range && !d.lying() && !d.airborne() && !d.invulnerable()
+        // (the EXECUTION's fatality takes from anywhere: the body is put where the recording has it)
+        bool takes = (dist <= p->range || (kind == PairedKind::Fatality && d.awaitingExecution()))
+                     && !d.lying() && !d.airborne() && !d.invulnerable()
                      && (kind != PairedKind::Fatality || d.dazed());
         if (!takes) {
             a.pairedWhiff(*p);
@@ -186,7 +188,7 @@ void Fight::checkHits() {
         Fighter& d = at(1 - i);
         const AttackData* atk = a.liveAttack();
         const HitInfo* h = a.liveHit();
-        if (!atk || !h || d.lying() || d.invulnerable() || !inReach(a, *h, d)) continue;
+        if (!atk || !h || d.lying() || d.invulnerable() || d.awaitingExecution() || !inReach(a, *h, d)) continue;
         contacts.push_back({i, atk, h, !d.airborne() && d.blocks(h->height), d.attackPhase()});
     }
     for (const Contact& c : contacts) {
@@ -239,8 +241,12 @@ void Fight::checkHits() {
                             || (k == "lowhp" && a.health() * 10 < a.data().health * 3)
                             || (k == "air" && d.airborne()))));
             if (e.closeup) closeupShown_[ai] = true;
+            // the close-up holds the blow a moment
+            int stop = e.closeup ? std::max(hit.hitstop, 10) : hit.hitstop;
             HitInfo dealt = hit;
             dealt.fromAir = a.airborne();
+            dealt.counter = e.counter;
+            dealt.hitstop = stop;   // the body reeling from it knows how long the fight stands still on it
             dealt.damage = static_cast<int>(std::lround(hit.damage * scale));
             if (e.counter) dealt.hitstun += 8;   // a Kounter leaves it reeling longer
             d.takeHit(dealt);
@@ -250,7 +256,7 @@ void Fight::checkHits() {
                    : hit.reaction == "knockdown" ? FightEvent::Type::Knockdown : FightEvent::Type::Hit;
             e.damage = dealt.damage;
             e.combo = combo_[ai];
-            e.hitstop = e.closeup ? std::max(hit.hitstop, 10) : hit.hitstop;   // the close-up holds the blow a moment
+            e.hitstop = stop;
         }
         hitstop_ = std::max(hitstop_, e.hitstop);
         emit(e);

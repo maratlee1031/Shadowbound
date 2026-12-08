@@ -159,11 +159,17 @@ void NeutralState::show(Fighter& f, Mode mode, const AnimRef& anim, int blend) {
 
 void NeutralState::update(Fighter& f) {
     const CharacterData& d = f.data();
-    if (f.opponent() && f.opponent()->dazed() && d.fatality.valid()) {
-        if (f.takePressIf([](const Fighter::Press& p) { return p.fatality; })) {
+    // EXECUTION: nothing but the fatality's button, and only once the wait is over (presses before it are dropped)
+    if (f.opponent() && f.opponent()->awaitingExecution() && d.fatality.valid()) {
+        if (f.opponent()->executionOpen() && f.takePressIf([](const Fighter::Press& p) { return p.fatality; })) {
             f.setState(std::make_unique<PairedStartState>(d.fatality, PairedKind::Fatality));
             return;
         }
+        f.dropPresses();
+        show(f, Mode::Idle, d.idle);
+        time_ = wrap(time_ + kFrameTime * d.idle.rate, d.idle);
+        f.pose(time_);
+        return;
     }
     if (fatalInput(f) && f.fatalBlowReady()) {
         f.setState(std::make_unique<PairedStartState>(d.fatalBlow, PairedKind::FatalBlow));
@@ -653,19 +659,77 @@ void BlockstunState::update(Fighter& f) {
 
 // ---------------------------------------------------------------- HitstunState
 
+namespace {
+
+// the deepest moment of a hit reaction: where the blow has thrown the head furthest down from where
+// it started, looked for in the first 60% of the stretch (the rest is the way back up). A clip that
+// hardly moves the head: a third of the way in.
+double deepestPose(const Fighter& f, const AnimRef& r) {
+    double len = r.to - r.from;
+    double fallback = r.from + 0.3 * len;
+    if (len <= 0.0 || !f.lib().hasClip(r.clip)) return fallback;
+    const ClipInfo& c = f.lib().clip(r.clip);
+    double h0 = c.heightAt("head", r.from);
+    if (h0 < 0.0) return fallback;
+    double best = r.from, low = 0.0;
+    for (double t = r.from + kFrameTime; t <= r.from + 0.6 * len + 1e-9; t += kFrameTime) {
+        double d = c.heightAt("head", t) - h0;
+        if (d < low) {
+            low = d;
+            best = t;
+        }
+    }
+    if (low > -4.0) return fallback;
+    return std::max(best, r.from + 3 * kFrameTime);
+}
+
+}  // namespace
+
 void HitstunState::enter(Fighter& f) {
-    time_ = reaction_.from;
-    f.play(reaction_.clip, time_, 2);
+    const AnimRef& r = reaction_;
+    deep_ = deepestPose(f, r);
+    snap_ = r.from + kSnapAt * (deep_ - r.from);
+    end_ = deep_ + kSettle * (r.to - deep_);
+    // the hold counts the hit stop the fight freezes on the snap pose; a Kounter or a heavy blow
+    // (a long hit stop) holds a frame more
+    int want = kHold + (counter_ || hitstop_ >= 5 ? 1 : 0);
+    hold_ = std::clamp(want - hitstop_, 1, want);
+    // a short hitstun: the hold and the jolt squeeze into it, a couple of frames left to settle
+    int room = std::max(2, frames_ - 2);
+    jolt_ = std::min(kJolt, std::max(1, room - 1));
+    hold_ = std::min(hold_, std::max(1, room - jolt_));
+    // the snap: into the pose at once (a one-frame blend, the blur MK shows) and shoved back with it,
+    // the reaction's own steps up to that pose included
+    time_ = snap_;
+    f.play(r.clip, time_, 1);
+    f.moveForward(f.lib().clipTravel(r, r.from, snap_));
+    double shove = std::min(push_ * kSnapShove, kMaxSnapShove);
+    f.moveForward(-shove);
+    shoveLeft_ = push_ - shove;
+}
+
+double HitstunState::clipAt(int frame) const {
+    double held = snap_ + kHoldCreep * (deep_ - snap_);
+    if (frame <= hold_) return snap_ + (held - snap_) * frame / hold_;   // held, barely moving
+    if (frame <= hold_ + jolt_) {   // the jolt: fast out, slowing into the deepest pose
+        double s = static_cast<double>(frame - hold_) / jolt_;
+        return held + (deep_ - held) * (1.0 - (1.0 - s) * (1.0 - s));
+    }
+    // settling: drifting on from the deepest pose, slower and slower
+    int left = std::max(1, frames_ - hold_ - jolt_);
+    double s = std::min(1.0, static_cast<double>(frame - hold_ - jolt_) / left);
+    return deep_ + (end_ - deep_) * (1.0 - (1.0 - s) * (1.0 - s));
 }
 
 void HitstunState::update(Fighter& f) {
     ++frame_;
-    double u = std::min(1.0, static_cast<double>(frame_) / std::max(1, frames_));
-    double t = reaction_.from + (reaction_.to - reaction_.from) * u;
-    f.moveForward(f.lib().clipTravel(reaction_, time_, t));   // the reaction's own stagger
+    double t = clipAt(frame_);
+    f.moveForward(f.lib().clipTravel(reaction_, time_, t));   // the reaction's own steps
     time_ = t;
     f.pose(t);
-    slideBack(f, frame_, push_);
+    // the rest of the shove goes with the jolt, most of it at its start (weights jolt, jolt-1, ... 1)
+    int j = frame_ - hold_;
+    if (j >= 1 && j <= jolt_) f.moveForward(-shoveLeft_ * (jolt_ + 1 - j) / (jolt_ * (jolt_ + 1) / 2.0));
     if (frame_ >= frames_) f.setState(freeState(f));
 }
 

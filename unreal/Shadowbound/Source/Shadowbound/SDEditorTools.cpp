@@ -2,6 +2,9 @@
 
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraEmitterHandle.h"
+#include "NiagaraSystem.h"
 #include "ReferenceSkeleton.h"
 
 bool USDEditorTools::ReplaceAnimSkeleton(UAnimSequence* Anim, USkeleton* Skeleton)
@@ -74,4 +77,42 @@ int32 USDEditorTools::UseAnimationBoneLengths(USkeleton* Skeleton)
 #else
 	return 0;
 #endif
+}
+
+TArray<FString> USDEditorTools::SetEmitterLocalSpace(UNiagaraSystem* System, bool bLocal, const TArray<FString>& OnlyNames)
+{
+	TArray<FString> Changed;
+#if WITH_EDITOR
+	if (!System)
+	{
+		return Changed;
+	}
+	System->Modify();
+	for (FNiagaraEmitterHandle& Handle : System->GetEmitterHandles())
+	{
+		const FString Name = Handle.GetName().ToString();
+		if (OnlyNames.Num() > 0 && !OnlyNames.Contains(Name))
+		{
+			continue;
+		}
+		FVersionedNiagaraEmitterData* Data = Handle.GetEmitterData();
+		if (!Data || Data->bLocalSpace == bLocal)
+		{
+			continue;
+		}
+		if (UNiagaraEmitter* Emitter = Handle.GetInstance().Emitter)
+		{
+			Emitter->Modify();
+		}
+		Data->bLocalSpace = bLocal;
+		Changed.Add(Name);
+	}
+	if (Changed.Num() > 0)
+	{
+		System->RequestCompile(true);
+		System->WaitForCompilationComplete(true, false);
+		System->MarkPackageDirty();
+	}
+#endif
+	return Changed;
 }

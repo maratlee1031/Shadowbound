@@ -5,6 +5,7 @@
 #include "SDEditorTools.generated.h"
 
 class UAnimSequence;
+class UNiagaraSystem;
 class USkeleton;
 
 // Editor helpers called from the Python tools (Tools/*.py). Not used by the game itself.
@@ -32,4 +33,10 @@ public:
 	// Every bone back to the animation's own translations (the import default)
 	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static int32 UseAnimationBoneLengths(USkeleton* Skeleton);
+
+	// Sets the emitters of System to keep their particles in the effect's own space (bLocal) or in the
+	// world's, and recompiles it (the caller saves it). Only the emitters named in OnlyNames, when it isn't
+	// empty. Returns the names of the emitters it changed. Editor only.
+	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
+	static TArray<FString> SetEmitterLocalSpace(UNiagaraSystem* System, bool bLocal, const TArray<FString>& OnlyNames);
 };
