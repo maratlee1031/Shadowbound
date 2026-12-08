@@ -11,17 +11,24 @@ class ASDFighterActor;
 class FSDDummyInput;
 class FSDPadInput;
 class FSDScriptInput;
-class ACameraActor;
+class USDFightCamera;
+class USDIntroShot;
+class USDVictoryShot;
 class UInstancedStaticMeshComponent;
-class USpotLightComponent;
-
-// Runs a fight: owns the combat core's Fight, steps it 60 times a second with the players'
-// controls, and has the fighter actors, the camera and the effects show what happened.
-// With -sdscript=B1,1,1,2,air,1,1,2 the left fighter plays those inputs by itself (and with
-// -sdshots=N a screenshot is saved every N frames, then the game quits): a check that needs no player.
-// It is the fight's host (ISDFightHost): the HUD, the rounds and the menus reach the fight only through that.
 class UNiagaraComponent;
 
+// Runs a fight: owns the combat core's Fight and steps it 60 times a second with each side's controls.
+// The GameMode itself only puts the pieces together and calls them in order; each job is an object of its own:
+//   the controls     one sd::fight::InputSource for each side (Strategy): a player's pad (FSDPadInput), the
+//                    computer (sd::fight::CpuController), the training dummy (FSDDummyInput) or a script
+//                    (FSDScriptInput)
+//   the picture      its components, each a USDFightPart: the camera (USDFightCamera), the round's opening
+//                    shot (USDIntroShot) and the match's closing shot (USDVictoryShot); the fighters' bodies
+//                    are ASDFighterActor; the blood and the smoke are still its own
+//   the arena        FSDArenaStage
+//   the checks       FSDScriptedRun: -sdscript=B1,1,1,2,air,1,1,2 plays the left fighter by itself, -sdshots=N
+//                    saves a screenshot every N frames, then the game quits; a check that needs no player
+// It is the fight's host (ISDFightHost): the HUD, the rounds and the menus reach the fight only through that.
 UCLASS()
 class ASDFightGameMode : public AGameModeBase, public ISDFightHost
 {
@@ -41,11 +48,11 @@ public:
 	virtual void SetExecutable(int32 Fighter, bool bExecutable) override;
 	virtual bool IsFightPaused() const override { return bPaused; }
 	virtual void PlayIntroShot(bool bPlay) override;
-	virtual bool IsIntroShotOn() const override { return bIntro; }
-	virtual bool IsIntroOnFaces() const override { return bIntro && !bIntroShort && IntroTime < IntroFeatureEnd(); }
+	virtual bool IsIntroShotOn() const override;
+	virtual bool IsIntroOnFaces() const override;
 	virtual int32 GetIntroFace(float& SecondsLeft) const override;
 	virtual void PlayVictoryShot(int32 Winner) override;
-	virtual bool IsVictoryShotOn() const override { return bVictory; }
+	virtual bool IsVictoryShotOn() const override;
 	virtual bool IsVictoryPosed() const override;
 	virtual void SetAutoRestart(bool bOn) override { bAutoRestart = bOn; }
 	virtual void EndMatch(const FSDMatchResult& Result) override;
@@ -62,42 +69,58 @@ public:
 	FString PreviewLabel;   // the clip shown in the clip preview mode
 
 private:
+	// the fight's events, passed on to the observers (ISDFightObserver: the HUD, the rounds, the announcer)
 	struct FEvents : sd::fight::FightListener
 	{
 		ASDFightGameMode* Owner = nullptr;
 		void onFightEvent(const sd::fight::FightEvent& E) override { Owner->OnFightEvent(E); }
 	};
 
+	// the fight's events again, for the blow's effects (after the camera's)
+	struct FEffectEvents : sd::fight::FightListener
+	{
+		ASDFightGameMode* Owner = nullptr;
+		void onFightEvent(const sd::fight::FightEvent& E) override { Owner->OnFightEffects(E); }
+	};
+
 	void StartFight();
 	void StepFight();
 	void ShowFight();
 	void OnFightEvent(const sd::fight::FightEvent& E);
-	void UpdateCamera(float DeltaSeconds);
-	void BuildStage();   // the arena (FSDArenaStage), and the holders of the blood and the smoke
+	void OnFightEffects(const sd::fight::FightEvent& E);
+	FString CharacterId(int32 i) const { return UTF8_TO_TCHAR(CharacterIds[i].c_str()); }
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
 	std::string CharacterIds[2] = {"frank", "frank"};
 	int32 Skins[2] = {0, 0};   // each one's look (FSDMatchSetup::Skins)
 	TUniquePtr<sd::fight::Fight> Fight;
 	FEvents Events;
+	FEffectEvents EffectEvents;
 
 	// ISDFightHost: who is told about the fight, and how it runs
 	TArray<ISDFightObserver*> Observers;
 	bool bPaused = false;
 	bool bAutoRestart = true;
 	bool bSecondPlayer = false;   // 1P vs 2P: the right side is the second pad, not the dummy
-	// each side's controls (0 left, 1 right): a pad, the computer, the training dummy or the script (the
-	// Strategy pattern); and the ones among them the GameMode talks to itself
+	int32 RoundFrame = 0;
+	int32 EndFrames = 0;          // frames since the fight was decided: a new one starts after a while
+	double Accumulator = 0.0;
+
+	// each side's controls (0 left, 1 right), and the ones among them the GameMode talks to itself
 	TUniquePtr<sd::fight::InputSource> Inputs[2];
 	FSDPadInput* Pads[2] = {nullptr, nullptr};
 	FSDDummyInput* Dummy = nullptr;
 	FSDScriptInput* ScriptPlayer = nullptr;
-	int32 RoundFrame = 0;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ASDFighterActor>> Fighters;
-	UPROPERTY(Transient)
-	TObjectPtr<ACameraActor> Camera;
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USDFightCamera> FightCamera;
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USDIntroShot> IntroShot;
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<USDVictoryShot> VictoryShot;
+
 	// blood: droplets flying off a blow, then lying on the floor a while (stand-ins until real effects come)
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> Blood;
@@ -130,125 +153,9 @@ private:
 	TArray<FFollow> Following;
 	void TickBlood(float DeltaSeconds);
 
-	double Accumulator = 0.0;
-	float Shake = 0.f;
-	FVector CameraFocus = FVector::ZeroVector;
-
-	// scripted run
+	// the runs that play by themselves
 	bool bScripted = false;
-	// the screenshots (-sdshots=N), the run's end (-sdframes=N) and the clip preview (-sdpreview=clip,clip,...)
 	FSDScriptedRun Run;
-	// a demo reel: the script token "R:sddistance=110;sdhp2=1" starts a new fight with those settings
-	// (the same names as on the command line); where each one began is written to Shots/segments.txt
+	// a demo reel's segment: the settings of the fight now (the same names as on the command line; empty: the command line's)
 	FString Segment;
-	// the fatal blow's camera: frames left of the cinematic view, and who struck
-	int32 CinematicFrames = 0;
-	int32 CinematicTotal = 120;
-	int32 CinematicAttacker = 0;
-	bool bCinematicFatality = false;
-	// a short close-up (MK1's look on a throw or a flashy blow): the lens narrows, the camera moves in,
-	// turns a little round the blow and tilts, then goes back; counted in fight frames
-	int32 ZoomFrames = 0;
-	int32 ZoomTotal = 1;
-	FVector ZoomFocus = FVector::ZeroVector;
-	float ZoomYaw = 0.f;
-	float ZoomRoll = 0.f;
-	float ZoomDolly = 0.f;
-	float ZoomFov = 0.62f;    // the close-up's lens, times the fight's
-	bool bZoomSlow = false;   // the fight runs at half speed meanwhile
-	bool bZoomTrack = false;  // the focus follows the two fighters (a throw moves them about)
-	int32 ZoomAttacker = 0;
-	void StartZoom(const FVector& Focus, int32 Frames, bool bSlow, float Yaw, float Dolly, float Roll, float FovScale, bool bTrack);
-	static constexpr float kBaseFov = 40.f;   // the fight's lens
-	static constexpr double kLookZ = 112.0;   // the height the fight's camera looks at (cm): the fighters' feet near the picture's foot
-	static constexpr double kRise = 40.0;     // how far above that the camera stands
-
-	// the round's opening shot (PlayIntroShot). Three ways to show the two fighters (-sdintro=faces|silhouette|versus):
-	// - Faces: each face filling the picture in turn (the times below)
-	// - Silhouette (the default): each fighter in turn, full length, a black figure against its name with
-	//   only a red and a cold edge light behind it (as the press screen's host), its back to us all through;
-	//   standing at ease; each shot comes up out of black and goes down to black, and it ends on black
-	// - Versus: the two together, front on, both names behind them, coming out of the dark together
-	// Only the match's first round has the shot, before its ROUND (USDRoundManager). After each ROUND
-	// a short shot brings the fight's view up out of black (bIntroShort).
-	enum class EIntroStyle : uint8 { Faces, Silhouette, Versus };
-	EIntroStyle IntroStyle = EIntroStyle::Silhouette;
-	float IntroFeatureEnd() const;   // when the shot leaves the fighters (IsIntroOnFaces)
-	float IntroLength() const;       // when it is back on the fight's view
-	float IntroDark() const;         // how far the picture is faded to black now (0 .. 1)
-	bool bIntroShort = false;        // this round's shot is only the fight's view coming up out of black
-	int32 IntroShots = 0;            // shots played this match
-	bool bIntroHid = false;          // (Silhouette) the one not on screen is hidden
-	bool bIntroFaded = false;        // the picture was faded this frame (the fade is let go once)
-	static constexpr float kSilOne = 3.8f;     // Silhouette: seconds on each fighter ...
-	static constexpr float kSilFadeIn = 0.9f;  // ... coming up out of black over the first of them ...
-	static constexpr float kSilFadeOut = 1.2f; // ... and slowly down to black over the last
-	static constexpr double kSilBackYaw = 230.0;   // degrees it is turned from its fighting side: its back to the camera
-	static constexpr float kSilRed = 340.f;    // cd: its edge lights, red on one side ...
-	static constexpr float kSilCold = 190.f;   // ... cold on the other
-	static constexpr float kSilBlack = 0.2f;   // then black a moment longer (the ROUND's dark comes on under it)
-	static constexpr float kSilOut = 1.1f;     // the fight's view coming up out of black (bIntroShort)
-	static constexpr float kVsHold = 3.6f;     // Versus: seconds on the two ...
-	static constexpr float kVsLit = 1.0f;      // ... black until this far in, lit by kVsLitBy
-	static constexpr float kVsLitBy = 2.0f;
-	static constexpr float kVsOut = 1.2f;      // then out to the fight's view
-	// a cold light behind each fighter, for the edge of its silhouette (Silhouette, Versus)
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<USpotLightComponent>> RimLights;
-	// fighter Index full length, from in front and a little round to our side, low; Push 0..1 brings the camera in
-	void BodyView(int32 Index, float Push, FVector& Loc, FVector& Look) const;
-	// the Faces shot, in seconds from its start: on the left face until
-	// kIntroFaceA, across to the right face by kIntroMoveEnd, on it until kIntroFaceOut, out by kIntroEnd
-	bool bIntro = false;
-	float IntroTime = 0.f;
-	static constexpr float kIntroFaceA = 5.f;      // (on a face long enough for its light's slow sweep)
-	static constexpr float kIntroMoveEnd = 6.7f;   // (the switch to the other face: slow away, a rush across, slow onto it)
-	static constexpr float kIntroFaceOut = 11.7f;
-	static constexpr float kIntroEnd = 13.1f;
-	static constexpr double kFaceDistance = 112.0;   // cm from the camera to a face: it fills the picture
-	// each one's pose for its face: a moment of its taunt (data/showcase.json) with the face clear, held still
-	static constexpr float kIntroPoseAt = 2.3f;
-	FString IntroPose[2];
-	FString IntroIdle[2];   // (Silhouette) each one's calm idle, played with its back to us
-	// each one breathing meanwhile: cm its body is raised this frame (the shot keeps still all the same)
-	float IntroBreath[2] = {0.f, 0.f};
-	// each face's one light, from the right of the picture as its shot sees it
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<USpotLightComponent>> FaceLights;
-	void TickIntro(float DeltaSeconds);
-	// on fighter Index's face, from a little to our side of straight in front: where the camera stands, where it looks
-	void FaceView(int32 Index, FVector& Loc, FVector& Look) const;
-
-	// the match's end (PlayVictoryShot), MK1's: the winner alone, in its stance a moment (kVictoryLead), then
-	// playing its victory clip (data/kombat.json "victory") until, near its last pose (VictoryHold), the clip
-	// slows almost to a stop. The camera cuts in close on its waist and pulls out to the whole body, low, looking
-	// a little up, swinging slowly round in front of it; its own lights: a warm key from our side and two edges
-	// from behind, one red, one cold
-	bool bVictory = false;
-	int32 VictoryWho = 0;
-	float VictoryTime = 0.f;          // seconds since the cut to it
-	FString VictoryClip;
-	FString VictoryStance;            // its stance's clip, for the lead in (none: straight into the clip)
-	double VictoryClipTime = 0.0;     // where in its clip the winner is
-	double VictoryHold = 0.0;         // the clip's time of the last pose
-	FVector VictoryLook = FVector::ZeroVector;   // the body's middle, followed smoothly by the camera
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<USpotLightComponent>> VictoryLights;
-	void TickVictory(float DeltaSeconds);
-	void UpdateVictoryCamera(float DeltaSeconds);
-	bool IsVictoryLeadIn() const { return bVictory && !VictoryStance.IsEmpty() && VictoryTime < kVictoryLead; }
-	static constexpr float kVictoryLead = 1.5f;       // seconds in its stance first, while the camera pulls out
-	static constexpr int32 kVictoryBlend = 8;         // rendered frames from the stance into the clip
-	static constexpr double kVictorySlowFrom = 0.35;  // clip seconds before the last pose that it starts slowing ...
-	static constexpr double kVictoryCrawl = 0.04;     // ... down to this speed
-	static constexpr double kVictoryPlateBefore = 0.15;   // clip seconds before it that it counts as posed (the plate comes on)
-	static constexpr float kVictoryPullOut = 1.8f;    // seconds the camera takes from the waist to the whole body
-	static constexpr double kVictoryNear = 150.0;     // cm from the body: the cut in
-	static constexpr double kVictoryFar = 430.0;      // ... once out
-	static constexpr float kVictoryFov = 42.f;
-	static constexpr float kVictoryKey = 70.f;        // cd: its lights
-	static constexpr float kVictoryRed = 380.f;
-	static constexpr float kVictoryCold = 220.f;
-
-	int32 EndFrames = 0;           // frames since the fight was decided: a new one starts after a while
 };

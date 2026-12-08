@@ -1,42 +1,32 @@
 #include "SDFightGameMode.h"
 
-#include "Materials/MaterialInstanceDynamic.h"
-
 #include "Camera/CameraActor.h"
-#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
-#include "Components/DirectionalLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/SpotLightComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/DirectionalLight.h"
-#include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
-#include "Misc/Paths.h"
-#include "Components/InstancedStaticMeshComponent.h"
-#include "SDArenaStage.h"
-#include "SDFighterActor.h"
-#include "SDGameInstance.h"
-#include "SDHUD.h"
-#include "SDInputSources.h"
-#include "SDPauseMenu.h"
-#include "SDHitSpark.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "UObject/StrongObjectPtr.h"
-#include "SDShowcaseFighter.h"
-#include "UnrealClient.h"
+#include "SDArenaStage.h"
+#include "SDFightCamera.h"
+#include "SDFighterActor.h"
+#include "SDGameInstance.h"
+#include "SDHitSpark.h"
+#include "SDHUD.h"
+#include "SDInputSources.h"
+#include "SDIntroShot.h"
+#include "SDPauseMenu.h"
+#include "SDVictoryShot.h"
 
 using namespace sd::fight;
 
@@ -46,6 +36,10 @@ ASDFightGameMode::ASDFightGameMode()
 	DefaultPawnClass = nullptr;
 	HUDClass = ASDHUD::StaticClass();
 	Events.Owner = this;
+	EffectEvents.Owner = this;
+	FightCamera = CreateDefaultSubobject<USDFightCamera>(TEXT("FightCamera"));
+	IntroShot = CreateDefaultSubobject<USDIntroShot>(TEXT("IntroShot"));
+	VictoryShot = CreateDefaultSubobject<USDVictoryShot>(TEXT("VictoryShot"));
 }
 
 void ASDFightGameMode::BeginPlay()
@@ -88,14 +82,14 @@ void ASDFightGameMode::BeginPlay()
 		// 1P vs CPU (practice keeps the dummy)
 		if (GI->GetMatchSetup().bVersusCpu && !GI->GetMatchSetup().bPractice)
 		{
-			Cpu = MakeUnique<sd::fight::CpuController>(sd::fight::CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel), static_cast<uint32>(FMath::Rand()));
+			Cpu = MakeUnique<CpuController>(CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel), static_cast<uint32>(FMath::Rand()));
 		}
 	}
 	// -sdcpu=0..2: the computer on the right at that level (easy, normal, hard), from the editor too
 	int32 CpuLevel = -1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdcpu="), CpuLevel) && CpuLevel >= 0)
 	{
-		Cpu = MakeUnique<sd::fight::CpuController>(sd::fight::CpuProfile::forLevel(CpuLevel), static_cast<uint32>(FMath::Rand()));
+		Cpu = MakeUnique<CpuController>(CpuProfile::forLevel(CpuLevel), static_cast<uint32>(FMath::Rand()));
 		bSecondPlayer = false;
 	}
 	FString Chars;
@@ -104,7 +98,9 @@ void ASDFightGameMode::BeginPlay()
 		FString L, R;
 		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); Skins[0] = Skins[1] = 0; }
 	}
-	BuildStage();
+	FSDArenaStage::Build(GetWorld(), Fight ? Fight->stageHalfWidth() : 750.0);
+
+	// the two bodies
 	for (int32 i = 0; i < 2; ++i)
 	{
 		ASDFighterActor* A = GetWorld()->SpawnActor<ASDFighterActor>();
@@ -130,12 +126,46 @@ void ASDFightGameMode::BeginPlay()
 		}
 		Fighters.Add(A);
 	}
-	Camera = GetWorld()->SpawnActor<ACameraActor>();
-	Camera->GetCameraComponent()->SetFieldOfView(kBaseFov);
-	Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+
+	// the parts that show the fight
+	FightCamera->Begin(GetWorld(), Fighters, IntroShot, VictoryShot);
+	// blood: one instanced mesh of small spheres, dark red
+	if (UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
+	{
+		AActor* Holder = GetWorld()->SpawnActor<AActor>();
+		Blood = NewObject<UInstancedStaticMeshComponent>(Holder);
+		Blood->SetStaticMesh(Sphere);
+		Blood->SetMobility(EComponentMobility::Movable);
+		Blood->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Blood->SetCastShadow(false);
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Holder);
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.22f, 0.0f, 0.005f));
+			Blood->SetMaterial(0, D);
+		}
+		Holder->SetRootComponent(Blood);
+		Blood->RegisterComponent();
+		AActor* SmokeHolder = GetWorld()->SpawnActor<AActor>();
+		Smoke = NewObject<UInstancedStaticMeshComponent>(SmokeHolder);
+		Smoke->SetStaticMesh(Sphere);
+		Smoke->SetMobility(EComponentMobility::Movable);
+		Smoke->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Smoke->SetCastShadow(false);
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, SmokeHolder);
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.3f, 0.3f, 0.32f));
+			Smoke->SetMaterial(0, D);
+		}
+		SmokeHolder->SetRootComponent(Smoke);
+		Smoke->RegisterComponent();
+	}
+	IntroShot->Begin(Fighters);
+	VictoryShot->Begin(Fighters);
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
-		PC->SetViewTarget(Camera);
+		PC->SetViewTarget(FightCamera->GetCameraActor());
 		// the mouse stays free (the game is played with keys, a pad or a phone): visible, not
 		// locked to the window, so other windows can be used while it runs
 		FInputModeGameAndUI Mode;
@@ -149,16 +179,11 @@ void ASDFightGameMode::BeginPlay()
 	bScripted = FParse::Value(FCommandLine::Get(), TEXT("sdscript="), Script, false);
 	Run.Read(FCommandLine::Get());
 	FParse::Value(FCommandLine::Get(), TEXT("sddummy="), DummyMode);
-	// the round's opening shot: -sdintro=silhouette (each fighter, black, turning round to us; the default), faces (each face), versus (the two together)
-	FString Intro;
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdintro="), Intro))
-	{
-		IntroStyle = Intro == TEXT("faces") ? EIntroStyle::Faces : Intro == TEXT("versus") ? EIntroStyle::Versus : EIntroStyle::Silhouette;
-	}
 	// training: chosen on the title screen (PRACTICE), or -sdtraining
 	const USDGameInstance* SetupGI = USDGameInstance::Get(this);
 	bTraining = FParse::Param(FCommandLine::Get(), TEXT("sdtraining"))
 		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice);
+
 	// each side's controls: the left is the player (or the script), the right the second player, the
 	// computer or the training dummy
 	if (bScripted)
@@ -207,7 +232,6 @@ void ASDFightGameMode::BeginPlay()
 	{
 		GetWorld()->SpawnActor<ASDPauseMenu>();
 	}
-
 }
 
 void ASDFightGameMode::StartFight()
@@ -218,7 +242,14 @@ void ASDFightGameMode::StartFight()
 	FParse::Value(Src, TEXT("sddistance="), Distance);
 	Fight = MakeUnique<sd::fight::Fight>(*Library, CharacterIds[0], CharacterIds[1], Distance);
 	ASDHitSpark::Preload();   // the first blow has its spark too
+	// who hears of the fight's events, in this order: the observers (HUD, rounds, announcer), then the
+	// camera, then the effects
 	Fight->addListener(&Events);
+	Fight->addListener(FightCamera.Get());
+	Fight->addListener(&EffectEvents);
+	FightCamera->Watch(*Fight);
+	IntroShot->Watch(*Fight);
+	VictoryShot->Watch(*Fight);
 	for (TUniquePtr<InputSource>& In : Inputs)
 	{
 		if (In)
@@ -226,7 +257,6 @@ void ASDFightGameMode::StartFight()
 			In->reset();   // a new round: the computer forgets what it planned
 		}
 	}
-	Shake = 0.f;
 	if (!Segment.IsEmpty())
 	{
 		DummyMode = TEXT("stand");
@@ -235,7 +265,7 @@ void ASDFightGameMode::StartFight()
 	int32 Meter = 0;
 	if (FParse::Value(Src, TEXT("sdmeter="), Meter) && Meter > 0)
 	{
-		Fight->fighter(0).addMeter(sd::fight::Fighter::kMeterMax);
+		Fight->fighter(0).addMeter(Fighter::kMeterMax);
 	}
 	if (Dummy)
 	{
@@ -258,9 +288,7 @@ void ASDFightGameMode::StartFight()
 	{
 		Fight->fighter(1).takeDamage(Fight->fighter(1).health() - Hp);
 	}
-	CinematicFrames = 0;
-	ZoomFrames = 0;
-	if (bVictory)
+	if (VictoryShot->IsOn())
 	{
 		PlayVictoryShot(-1);
 	}
@@ -270,7 +298,6 @@ void ASDFightGameMode::StartFight()
 	EndFrames = 0;
 	RoundFrame = 0;
 	ShowFight();
-	CameraFocus = FVector(0.0, 0.0, 100.0);
 	const FSDFightStatus Status = GetFightStatus();
 	for (ISDFightObserver* O : TArray<ISDFightObserver*>(Observers))   // (a copy: an observer may sign off meanwhile)
 	{
@@ -300,7 +327,7 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 	{
 		const Fighter& F = Fight->fighter(i);
 		FSDFighterStatus& Out = S.Fighters[i];
-		Out.Id = UTF8_TO_TCHAR(CharacterIds[i].c_str());
+		Out.Id = CharacterId(i);
 		Out.Skin = Skins[i];
 		Out.Name = UTF8_TO_TCHAR(F.data().name.c_str());
 		Out.Health = F.health();
@@ -344,6 +371,63 @@ void ASDFightGameMode::StartRound()
 	}
 }
 
+void ASDFightGameMode::SetExecutable(int32 Fighter, bool bExecutable)
+{
+	if (Fight && (Fighter == 0 || Fighter == 1))
+	{
+		Fight->fighter(Fighter).setExecutable(bExecutable);
+	}
+}
+
+void ASDFightGameMode::PlayIntroShot(bool bPlay)
+{
+	IntroShot->Play(bPlay, FightCamera->GetCameraActor(), CharacterId(0), CharacterId(1));
+	if (IntroShot->IsOn())
+	{
+		IntroShot->Advance(0.f);                    // the poses this very frame
+		FightCamera->Update(0.f, !Run.IsPreview());   // and the camera on the first face
+	}
+}
+
+bool ASDFightGameMode::IsIntroShotOn() const
+{
+	return IntroShot->IsOn();
+}
+
+bool ASDFightGameMode::IsIntroOnFaces() const
+{
+	return IntroShot->IsOnFaces();
+}
+
+int32 ASDFightGameMode::GetIntroFace(float& SecondsLeft) const
+{
+	return IntroShot->GetFace(SecondsLeft);
+}
+
+void ASDFightGameMode::PlayVictoryShot(int32 Winner)
+{
+	if (!VictoryShot->Play(Winner, FightCamera->GetCameraActor(), CharacterId(0), CharacterId(1)))
+	{
+		return;
+	}
+	// the fight stands still: the winner's clip is played outside it
+	bPaused = true;
+	IntroShot->Cut();
+	FightCamera->Calm();
+	VictoryShot->Advance(0.f);                  // the pose this very frame
+	FightCamera->Update(0.f, !Run.IsPreview());   // and the camera on it
+}
+
+bool ASDFightGameMode::IsVictoryShotOn() const
+{
+	return VictoryShot->IsOn();
+}
+
+bool ASDFightGameMode::IsVictoryPosed() const
+{
+	return VictoryShot->IsPosed();
+}
+
 void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 {
 	// a scripted run with rounds (-sdrounds) ends here: it was there to see the match's end
@@ -367,43 +451,7 @@ void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 	GI->OpenScreen(ESDScreen::Result);
 }
 
-void ASDFightGameMode::BuildStage()
-{
-	UWorld* W = GetWorld();
-	FSDArenaStage::Build(W, Fight ? Fight->stageHalfWidth() : 750.0);
-	// blood: one instanced mesh of small spheres, dark red
-	if (UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
-	{
-		AActor* Holder = W->SpawnActor<AActor>();
-		Blood = NewObject<UInstancedStaticMeshComponent>(Holder);
-		Blood->SetStaticMesh(Sphere);
-		Blood->SetMobility(EComponentMobility::Movable);
-		Blood->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Blood->SetCastShadow(false);
-		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
-		{
-			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Holder);
-			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.22f, 0.0f, 0.005f));
-			Blood->SetMaterial(0, D);
-		}
-		Holder->SetRootComponent(Blood);
-		Blood->RegisterComponent();
-		AActor* SmokeHolder = W->SpawnActor<AActor>();
-		Smoke = NewObject<UInstancedStaticMeshComponent>(SmokeHolder);
-		Smoke->SetStaticMesh(Sphere);
-		Smoke->SetMobility(EComponentMobility::Movable);
-		Smoke->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Smoke->SetCastShadow(false);
-		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
-		{
-			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, SmokeHolder);
-			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.3f, 0.3f, 0.32f));
-			Smoke->SetMaterial(0, D);
-		}
-		SmokeHolder->SetRootComponent(Smoke);
-		Smoke->RegisterComponent();
-	}
-}
+// ---- each frame ----
 
 void ASDFightGameMode::Tick(float DeltaSeconds)
 {
@@ -428,7 +476,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		// (Start / Esc open the pause menu: ASDPauseMenu)
 		if (PC->WasInputKeyJustPressed(EKeys::M))
 		{
-			Fight->fighter(0).addMeter(sd::fight::Fighter::kMeterMax);
+			Fight->fighter(0).addMeter(Fighter::kMeterMax);
 		}
 	}
 	if (Run.IsPreview())
@@ -436,7 +484,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		FVector Focus;
 		if (Run.StepPreview(Fighters[0], Focus, PreviewLabel))
 		{
-			CameraFocus = Focus;
+			FightCamera->SetFocus(Focus);
 		}
 		Run.AfterPreviewFrame();
 	}
@@ -458,7 +506,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	{
 		// the fatality plays in slow motion, a close-up at half speed
 		// (paused: no fight frames at all, the pose stays put)
-		const double Speed = bPaused ? 0.0 : (CinematicFrames > 0 && bCinematicFatality) ? 0.55 : (ZoomFrames > 0 && bZoomSlow) ? 0.5 : 1.0;
+		const double Speed = bPaused ? 0.0 : FightCamera->TimeScale();
 		Accumulator = FMath::Min(Accumulator + DeltaSeconds * Speed, 0.1);
 		while (Accumulator >= kFrameTime)
 		{
@@ -471,418 +519,15 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 			A->Present(float(Accumulator / kFrameTime));
 		}
 	}
-	TickBlood(DeltaSeconds * ((ZoomFrames > 0 && bZoomSlow) ? 0.5f : 1.f));
-	TickIntro(DeltaSeconds);
-	TickVictory(DeltaSeconds);
-	UpdateCamera(DeltaSeconds);
-}
-
-void ASDFightGameMode::PlayIntroShot(bool bPlay)
-{
-	bIntro = bPlay && Fight && Fighters.Num() == 2 && Camera;
-	IntroTime = 0.f;
-	// the whole shot in the match's first round only; later rounds only come up out of black
-	bIntroShort = bIntro && IntroShots > 0;
-	IntroShots += bIntro ? 1 : 0;
-	if (!bIntro && IntroStyle == EIntroStyle::Silhouette)
-	{
-		for (ASDFighterActor* F : Fighters)
-		{
-			F->SetActorHiddenInGame(false);   // a shot cut short: both back
-		}
-	}
-	while (bIntro && FaceLights.Num() < 2)
-	{
-		// a warm white, soft at its edge; placed in the world each frame (UpdateCamera)
-		USpotLightComponent* L = NewObject<USpotLightComponent>(Camera);
-		L->SetupAttachment(Camera->GetRootComponent());
-		L->SetUsingAbsoluteLocation(true);
-		L->SetUsingAbsoluteRotation(true);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetIntensityUnits(ELightUnits::Candelas);
-		L->SetIntensity(10.f);
-		L->SetSourceRadius(25.f);   // a broad soft source: no hard glints on the skin
-		L->SetLightColor(FLinearColor(1.f, 0.93f, 0.85f));
-		L->SetInnerConeAngle(12.f);
-		L->SetOuterConeAngle(28.f);
-		L->SetAttenuationRadius(400.f);
-		L->SetCastShadows(true);
-		L->RegisterComponent();
-		FaceLights.Add(L);
-	}
-	while (bIntro && IntroStyle != EIntroStyle::Faces && RimLights.Num() < 2)
-	{
-		// a cold hard edge from behind and above: the outline of the black figure against its red name
-		USpotLightComponent* L = NewObject<USpotLightComponent>(Camera);
-		L->SetupAttachment(Camera->GetRootComponent());
-		L->SetUsingAbsoluteLocation(true);
-		L->SetUsingAbsoluteRotation(true);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetIntensityUnits(ELightUnits::Candelas);
-		L->SetIntensity(0.f);
-		L->SetSourceRadius(4.f);
-		L->SetLightColor(FLinearColor(0.72f, 0.82f, 1.f));
-		L->SetInnerConeAngle(14.f);
-		L->SetOuterConeAngle(30.f);
-		L->SetAttenuationRadius(700.f);
-		L->SetCastShadows(false);
-		L->RegisterComponent();
-		RimLights.Add(L);
-	}
-	// the front light: a face's (narrow and close), or a whole body's (wider, from further off)
-	for (USpotLightComponent* L : FaceLights)
-	{
-		const bool bBody = IntroStyle != EIntroStyle::Faces;
-		// (Silhouette: no front light at all; it is the red edge light behind the figure)
-		L->SetLightColor(IntroStyle == EIntroStyle::Silhouette ? FLinearColor(1.f, 0.14f, 0.07f) : FLinearColor(1.f, 0.93f, 0.85f));
-		L->SetCastShadows(IntroStyle != EIntroStyle::Silhouette);
-		L->SetInnerConeAngle(bBody ? 22.f : 12.f);
-		L->SetOuterConeAngle(bBody ? 40.f : 28.f);
-		L->SetAttenuationRadius(bBody ? 900.f : 400.f);
-	}
-	for (int32 i = 0; i < 2 && bIntro; ++i)
-	{
-		IntroPose[i] = ASDShowcaseFighter::TextOf(UTF8_TO_TCHAR(CharacterIds[i].c_str()), TEXT("taunt"));
-		if (Fighters[i]->ClipLength(IntroPose[i]) <= 0.f)
-		{
-			IntroPose[i].Empty();   // none: it keeps its stance
-		}
-		// (Silhouette: standing at ease, its hands down: its calm idle from data/showcase.json)
-		IntroIdle[i] = ASDShowcaseFighter::TextOf(UTF8_TO_TCHAR(CharacterIds[i].c_str()), TEXT("idle"));
-		if (Fighters[i]->ClipLength(IntroIdle[i]) <= 0.f)
-		{
-			IntroIdle[i].Empty();   // none: its stance
-		}
-	}
-	for (USpotLightComponent* L : FaceLights)
-	{
-		L->SetVisibility(IsIntroOnFaces());
-	}
-	for (USpotLightComponent* L : RimLights)
-	{
-		L->SetVisibility(IsIntroOnFaces() && IntroStyle != EIntroStyle::Faces);
-	}
-	if (bIntro)
-	{
-		TickIntro(0.f);      // the poses this very frame
-		UpdateCamera(0.f);   // and the camera on the first face
-	}
-}
-
-void ASDFightGameMode::SetExecutable(int32 Fighter, bool bExecutable)
-{
-	if (Fight && (Fighter == 0 || Fighter == 1))
-	{
-		Fight->fighter(Fighter).setExecutable(bExecutable);
-	}
-}
-
-float ASDFightGameMode::IntroFeatureEnd() const
-{
-	if (bIntroShort)
-	{
-		return 0.f;
-	}
-	switch (IntroStyle)
-	{
-	case EIntroStyle::Silhouette: return 2.f * kSilOne;
-	case EIntroStyle::Versus: return kVsHold;
-	default: return kIntroFaceOut;
-	}
-}
-
-float ASDFightGameMode::IntroLength() const
-{
-	if (bIntroShort)
-	{
-		return kSilOut;
-	}
-	switch (IntroStyle)
-	{
-	case EIntroStyle::Silhouette: return 2.f * kSilOne + kSilBlack;
-	case EIntroStyle::Versus: return kVsHold + kVsOut;
-	default: return kIntroEnd;
-	}
-}
-
-float ASDFightGameMode::IntroDark() const
-{
-	if (!bIntro || (IntroStyle != EIntroStyle::Silhouette && !bIntroShort))
-	{
-		return 0.f;
-	}
-	auto Ease = [](float T) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(T, 0.f, 1.f), 2.f); };
-	const float T = IntroTime;
-	const float Feature = IntroFeatureEnd();
-	if (bIntroShort)
-	{
-		// the fight's view, up out of black
-		return 1.f - Ease(T / kSilOut);
-	}
-	if (T >= Feature)
-	{
-		return 1.f;   // still black as the ROUND's dark comes on
-	}
-	// each fighter's shot: up out of black, then down to black
-	const float Local = FMath::Fmod(T, kSilOne);
-	return FMath::Max(1.f - Ease(Local / kSilFadeIn), Ease((Local - (kSilOne - kSilFadeOut)) / kSilFadeOut));
-}
-
-int32 ASDFightGameMode::GetIntroFace(float& SecondsLeft) const
-{
-	SecondsLeft = 0.f;
-	if (bIntroShort)
-	{
-		return -1;
-	}
-	if (bIntro && IntroStyle == EIntroStyle::Versus)
-	{
-		SecondsLeft = FMath::Max(0.f, kVsHold - IntroTime);
-		return IntroTime < kVsHold ? 2 : -1;   // both at once
-	}
-	if (bIntro && IntroStyle == EIntroStyle::Silhouette)
-	{
-		const int32 Who = IntroTime < kSilOne ? 0 : IntroTime < 2.f * kSilOne ? 1 : -1;
-		SecondsLeft = Who < 0 ? 0.f : (Who + 1) * kSilOne - IntroTime;
-		return Who;
-	}
-	if (bIntro && IntroTime < kIntroFaceA)
-	{
-		SecondsLeft = kIntroFaceA - IntroTime;
-		return 0;
-	}
-	if (bIntro && IntroTime >= kIntroMoveEnd && IntroTime < kIntroFaceOut)
-	{
-		SecondsLeft = kIntroFaceOut - IntroTime;
-		return 1;
-	}
-	return -1;
-}
-
-void ASDFightGameMode::TickIntro(float DeltaSeconds)
-{
-	if (!bIntro)
-	{
-		return;
-	}
-	IntroTime += DeltaSeconds;
-	if (IntroTime >= IntroLength())
-	{
-		bIntro = false;
-	}
-	// the pose for the faces (straight in, they have only just come out of the dark), then back to the
-	// stance as the camera pulls out
-	for (int32 i = 0; i < Fighters.Num() && i < 2; ++i)
-	{
-		// Silhouette: standing at ease, its back to us all through
-		const bool bSilhouette = IntroStyle == EIntroStyle::Silhouette && IsIntroOnFaces();
-		if (bSilhouette && !IntroIdle[i].IsEmpty())
-		{
-			Fighters[i]->HoldExtra(IntroIdle[i], FMath::Fmod(IntroTime + 0.8f * i, Fighters[i]->ClipLength(IntroIdle[i])), 0);
-		}
-		else if (IsIntroOnFaces() && !IntroPose[i].IsEmpty() && !bSilhouette)
-		{
-			Fighters[i]->HoldExtra(IntroPose[i], kIntroPoseAt, bSilhouette ? 12 : 0);
-		}
-		else
-		{
-			Fighters[i]->BackToFight(Fight->fighter(i));
-		}
-		if (bSilhouette)
-		{
-			// turned on the spot about its feet (Present sets the actor's turn afresh every frame), away from the camera
-			const double Facing = Fight->fighter(i).facing();
-			const double Yaw = Facing * kSilBackYaw;
-			Fighters[i]->SetActorRotation(FQuat(FRotator(0.0, Yaw, 0.0)) * Fighters[i]->GetActorQuat());
-		}
-		// breathing: a slow, slight rise and fall (each at its own time), easing in and out with the faces
-		const float On = IsIntroOnFaces() ? FMath::Min(1.f, IntroTime / 0.5f) * FMath::Min(1.f, (IntroFeatureEnd() - IntroTime) / 0.3f) : 0.f;
-		IntroBreath[i] = 0.8f * On * FMath::Sin(2.f * PI * (IntroTime / 3.4f + 0.37f * i));
-		Fighters[i]->AddActorWorldOffset(FVector(0.0, 0.0, IntroBreath[i]));   // (Present places it afresh every frame)
-	}
-	for (USpotLightComponent* L : FaceLights)
-	{
-		L->SetVisibility(IsIntroOnFaces());
-	}
-	for (USpotLightComponent* L : RimLights)
-	{
-		L->SetVisibility(IsIntroOnFaces() && IntroStyle != EIntroStyle::Faces);
-	}
-	// Silhouette: only the one on screen (the other stands off to the camera's side and would cut into the picture)
-	// (both shown again once, as the shot leaves them: the black stage may hide them itself after that)
-	if (IntroStyle == EIntroStyle::Silhouette && (IsIntroOnFaces() || bIntroHid))
-	{
-		float Left = 0.f;
-		const int32 Shown = GetIntroFace(Left);
-		for (int32 i = 0; i < Fighters.Num() && i < 2; ++i)
-		{
-			Fighters[i]->SetActorHiddenInGame(IsIntroOnFaces() && Shown != i);
-		}
-		bIntroHid = IsIntroOnFaces();
-	}
-}
-
-void ASDFightGameMode::PlayVictoryShot(int32 Winner)
-{
-	if (!(Winner == 0 || Winner == 1) || !Fight || Fighters.Num() != 2 || !Camera)
-	{
-		// stopped: both back, its lights off
-		if (bVictory)
-		{
-			for (ASDFighterActor* F : Fighters)
-			{
-				F->SetActorHiddenInGame(false);
-			}
-			for (USpotLightComponent* L : VictoryLights)
-			{
-				L->SetVisibility(false);
-			}
-		}
-		bVictory = false;
-		return;
-	}
-	bVictory = true;
-	VictoryWho = Winner;
-	VictoryTime = 0.f;
-	// the fight stands still: the winner's clip is played here, outside it
-	bPaused = true;
-	bIntro = false;
-	CinematicFrames = 0;
-	ZoomFrames = 0;
-	Shake = 0.f;
-	ASDFighterActor* Body = Fighters[Winner];
-	// its clip: its own (data/kombat.json "victory"), else its taunt (data/showcase.json), held a little past
-	// its middle
-	const AnimRef& V = Fight->fighter(Winner).data().victory;
-	VictoryClip = UTF8_TO_TCHAR(V.clip.c_str());
-	double From = V.from;
-	VictoryHold = V.to;
-	if (Body->ClipLength(VictoryClip) <= 0.f)
-	{
-		VictoryClip = ASDShowcaseFighter::TextOf(UTF8_TO_TCHAR(CharacterIds[Winner].c_str()), TEXT("taunt"));
-		From = 0.0;
-		VictoryHold = 0.6 * Body->ClipLength(VictoryClip);
-	}
-	const double Length = Body->ClipLength(VictoryClip);
-	if (Length <= 0.0)
-	{
-		VictoryClip.Empty();   // none at all: it stays as the fight left it
-	}
-	VictoryHold = FMath::Clamp(VictoryHold, From, Length);
-	VictoryClipTime = From;
-	// first a moment in its stance, as the fight left it
-	VictoryStance = UTF8_TO_TCHAR(Fight->fighter(Winner).data().idle.clip.c_str());
-	if (VictoryClip.IsEmpty() || Body->ClipLength(VictoryStance) <= 0.f)
-	{
-		VictoryStance.Empty();
-	}
-	// the loser gone
-	Fighters[1 - Winner]->SetActorHiddenInGame(true);
-	// its lights: 0 the key, warm and soft, from our side and above; 1 and 2 its edges, from behind it on
-	// either side, one red (MK1's fire), one cold
-	while (VictoryLights.Num() < 3)
-	{
-		USpotLightComponent* L = NewObject<USpotLightComponent>(Camera);
-		L->SetupAttachment(Camera->GetRootComponent());
-		L->SetUsingAbsoluteLocation(true);
-		L->SetUsingAbsoluteRotation(true);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetIntensityUnits(ELightUnits::Candelas);
-		L->SetAttenuationRadius(1200.f);
-		L->RegisterComponent();
-		VictoryLights.Add(L);
-	}
-	const FLinearColor Colors[3] = {FLinearColor(1.f, 0.88f, 0.75f), FLinearColor(1.f, 0.16f, 0.05f), FLinearColor(0.7f, 0.8f, 1.f)};
-	for (int32 i = 0; i < 3; ++i)
-	{
-		USpotLightComponent* L = VictoryLights[i];
-		L->SetLightColor(Colors[i]);
-		L->SetSourceRadius(i == 0 ? 30.f : 6.f);
-		L->SetInnerConeAngle(i == 0 ? 20.f : 14.f);
-		L->SetOuterConeAngle(i == 0 ? 38.f : 30.f);
-		L->SetCastShadows(i == 0);
-		L->SetVisibility(true);
-	}
-	TickVictory(0.f);     // the pose this very frame
-	UpdateCamera(0.f);    // and the camera on it
-}
-
-bool ASDFightGameMode::IsVictoryPosed() const
-{
-	return bVictory && (VictoryClip.IsEmpty() || (!IsVictoryLeadIn() && VictoryClipTime >= VictoryHold - kVictoryPlateBefore));
-}
-
-void ASDFightGameMode::TickVictory(float DeltaSeconds)
-{
-	if (!bVictory)
-	{
-		return;
-	}
-	VictoryTime += DeltaSeconds;
-	ASDFighterActor* Body = Fighters[VictoryWho];
-	if (IsVictoryLeadIn())
-	{
-		Body->HoldExtra(VictoryStance, FMath::Fmod(VictoryTime, Body->ClipLength(VictoryStance)), 0, 0);
-	}
-	else if (!VictoryClip.IsEmpty())
-	{
-		// at its own speed, then slowing almost to a stop as it comes to the last pose
-		const double Slow = FMath::SmoothStep(VictoryHold - kVictorySlowFrom, VictoryHold + 0.05, VictoryClipTime);
-		const double Rate = FMath::Lerp(1.0, kVictoryCrawl, Slow);
-		VictoryClipTime = FMath::Min(VictoryClipTime + DeltaSeconds * Rate, double(Body->ClipLength(VictoryClip)));
-		Body->HoldExtra(VictoryClip, float(VictoryClipTime), VictoryStance.IsEmpty() ? 0 : kVictoryBlend, 1);
-	}
-	Fighters[1 - VictoryWho]->SetActorHiddenInGame(true);
-}
-
-void ASDFightGameMode::UpdateVictoryCamera(float DeltaSeconds)
-{
-	const ASDFighterActor* Body = Fighters[VictoryWho];
-	const double Facing = Fight->fighter(VictoryWho).facing();
-	// the body's middle, where its clip has taken it (a step, a jump), followed smoothly
-	FVector Hips(Fight->fighter(VictoryWho).x(), 0.0, 100.0);
-	if (Body->Mesh && Body->Mesh->GetBoneIndex(TEXT("pelvis")) != INDEX_NONE)
-	{
-		Hips = Body->Mesh->GetBoneLocation(TEXT("pelvis"));
-	}
-	VictoryLook = VictoryTime <= 0.f ? Hips : FMath::VInterpTo(VictoryLook, Hips, DeltaSeconds, 2.5f);
-	const double Out = 1.0 - FMath::Pow(1.0 - FMath::Clamp(double(VictoryTime / kVictoryPullOut), 0.0, 1.0), 3.0);
-	// out from the waist to the whole body, then slowly in again a little
-	const double Dist = FMath::Lerp(kVictoryNear, kVictoryFar, Out) - 60.0 * FMath::Clamp((VictoryTime - kVictoryPullOut) / 4.0, 0.0, 1.0);
-	// from well round its side to nearly in front of it, all through
-	const double Round = FMath::DegreesToRadians(FMath::Lerp(60.0, 25.0, FMath::Clamp(VictoryTime / 6.0, 0.0, 1.0)));
-	// on the waist close in, the chest once out; from low, looking a little up
-	const FVector Look = VictoryLook + FVector(0.0, 0.0, FMath::Lerp(0.0, 12.0, Out));
-	const FVector Dir(Facing * FMath::Cos(Round), FMath::Sin(Round), 0.0);
-	const FVector Loc = Look + Dir * Dist + FVector(0.0, 0.0, FMath::Lerp(-15.0, -50.0, Out));
-	Camera->GetCameraComponent()->SetFieldOfView(kVictoryFov);
-	Camera->SetActorLocationAndRotation(Loc, (Look - Loc).Rotation());
-	// the lights, round the body as the camera sees it
-	const FVector ToCam = (Loc - Look).GetSafeNormal2D();
-	const FVector Side = FVector::CrossProduct(FVector::UpVector, ToCam);
-	const FVector Chest = VictoryLook + FVector(0.0, 0.0, 30.0);
-	const FVector At[3] = {
-		Chest + ToCam * 220.0 + Side * 150.0 + FVector(0.0, 0.0, 110.0),
-		Chest - ToCam * 240.0 + Side * 120.0 + FVector(0.0, 0.0, 60.0),
-		Chest - ToCam * 240.0 - Side * 110.0 + FVector(0.0, 0.0, 140.0)};
-	const float Power[3] = {kVictoryKey, kVictoryRed, kVictoryCold};
-	for (int32 i = 0; i < VictoryLights.Num() && i < 3; ++i)
-	{
-		VictoryLights[i]->SetWorldLocationAndRotation(At[i], (Chest - At[i]).Rotation());
-		VictoryLights[i]->SetIntensity(Power[i]);
-	}
+	TickBlood(DeltaSeconds * (FightCamera->IsSlowZoom() ? 0.5f : 1.f));
+	IntroShot->Advance(DeltaSeconds);
+	VictoryShot->Advance(DeltaSeconds);
+	FightCamera->Update(DeltaSeconds, !Run.IsPreview());
 }
 
 void ASDFightGameMode::StepFight()
 {
-	if (CinematicFrames > 0)
-	{
-		--CinematicFrames;
-	}
-	if (ZoomFrames > 0)
-	{
-		--ZoomFrames;
-	}
+	FightCamera->CountFrame();
 	// training: the dummy never runs out of health
 	if (bTraining && Fight->fighter(1).health() <= 0 && Fight->fighter(1).canAct())
 	{
@@ -918,81 +563,49 @@ void ASDFightGameMode::ShowFight()
 		{
 			bShownHidden[i] = F.hidden();
 			SpawnPuff(FVector(F.x(), 0.0, F.bodyHeight() + 10.0));
-			Shake = FMath::Max(Shake, 3.f);
+			FightCamera->AddShake(3.f);
 		}
 		Fighters[i]->ShowFrame(F);
 	}
 }
 
-void ASDFightGameMode::SpawnPuff(const FVector& At)
+void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 {
-	for (int32 i = 0; i < 26; ++i)
+	// tell the observers (HUD, rounds, announcer); the camera hears of it from the fight itself, after
+	// them, and the blow's effects come last (OnFightEffects)
+	static_assert(int32(ESDFightEventType::KO) == int32(FightEvent::Type::KO), "ESDFightEventType must follow FightEvent::Type");
+	if (Observers.Num() == 0)
 	{
-		FDrop D;
-		D.P = At + FVector(FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(-15.f, 15.f), FMath::FRandRange(-60.f, 60.f));
-		D.V = FVector(FMath::FRandRange(-160.f, 160.f), FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-40.f, 160.f));
-		D.Size = FMath::FRandRange(14.f, 26.f);
-		D.Life = FMath::FRandRange(0.35f, 0.6f);
-		Puffs.Add(D);
+		return;
+	}
+	FSDFightEvent Out;
+	Out.Type = static_cast<ESDFightEventType>(E.type);
+	Out.Attacker = E.attacker;
+	Out.Attack = UTF8_TO_TCHAR(E.attack.c_str());
+	Out.Damage = E.damage;
+	Out.Combo = E.combo;
+	Out.bCounter = E.counter;
+	Out.bPunish = E.punish;
+	Out.bCloseUp = E.closeup;
+	Out.Location = FVector(E.x, 0.0, E.z);
+	const FSDFightStatus Status = GetFightStatus();
+	for (ISDFightObserver* O : TArray<ISDFightObserver*>(Observers))
+	{
+		O->OnFightEvent(Out, Status);
 	}
 }
 
-void ASDFightGameMode::OnFightEvent(const FightEvent& E)
-{
-	// tell the observers (HUD, rounds, announcer) first
-	static_assert(int32(ESDFightEventType::KO) == int32(FightEvent::Type::KO), "ESDFightEventType must follow FightEvent::Type");
-	if (Observers.Num() > 0)
-	{
-		FSDFightEvent Out;
-		Out.Type = static_cast<ESDFightEventType>(E.type);
-		Out.Attacker = E.attacker;
-		Out.Attack = UTF8_TO_TCHAR(E.attack.c_str());
-		Out.Damage = E.damage;
-		Out.Combo = E.combo;
-		Out.bCounter = E.counter;
-		Out.bPunish = E.punish;
-		Out.bCloseUp = E.closeup;
-		Out.Location = FVector(E.x, 0.0, E.z);
-		const FSDFightStatus Status = GetFightStatus();
-		for (ISDFightObserver* O : TArray<ISDFightObserver*>(Observers))
-		{
-			O->OnFightEvent(Out, Status);
-		}
-	}
+// ---- the blow's effects (the hit spark, the blood, the smoke)
 
-	if (E.type == FightEvent::Type::FinishHim || E.type == FightEvent::Type::KO)
+void ASDFightGameMode::OnFightEffects(const FightEvent& E)
+{
+	if (E.type == FightEvent::Type::FinishHim || E.type == FightEvent::Type::KO || E.type == FightEvent::Type::Fatality
+		|| E.type == FightEvent::Type::FatalBlow || E.type == FightEvent::Type::Throw)
 	{
-		return;   // (the HUD's words)
-	}
-	if (E.type == FightEvent::Type::Fatality)
-	{
-		CinematicFrames = CinematicTotal = 150;
-		CinematicAttacker = E.attacker;
-		bCinematicFatality = true;
-		ZoomFrames = 0;
-		return;
-	}
-	if (E.type == FightEvent::Type::FatalBlow)
-	{
-		CinematicFrames = CinematicTotal = 120;
-		CinematicAttacker = E.attacker;
-		bCinematicFatality = false;
-		ZoomFrames = 0;
-		return;
-	}
-	if (E.type == FightEvent::Type::Throw)
-	{
-		// MK1: every throw is a little cinematic, filmed close the whole way
-		const Fighter& A = Fight->fighter(E.attacker);
-		const double Left = Fighters[E.attacker]->ClipLength(UTF8_TO_TCHAR(A.anim().clip.c_str())) - A.anim().time;
-		ZoomAttacker = E.attacker;
-		StartZoom(FVector(E.x, 0.0, 115.0), FMath::Max(40, int32(Left * 60.0)), false, -10.f * float(A.facing()), 0.08f, 3.f, 0.78f, true);
-		Shake = FMath::Max(Shake, 2.f);
-		return;
+		return;   // (words and camera work: the HUD's and USDFightCamera's)
 	}
 	if (E.type == FightEvent::Type::Block)
 	{
-		Shake = FMath::Max(Shake, 1.5f);
 		if (Fighters.IsValidIndex(1 - E.attacker))
 		{
 			Fighters[1 - E.attacker]->FlashShield(E.z);
@@ -1008,16 +621,6 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 		const bool bBig = E.type == FightEvent::Type::Knockdown;   // a blow that ends it: right over backwards
 		Fighters[1 - E.attacker]->Knocked(E.type == FightEvent::Type::Launch ? 110.f : 70.f, bBig ? 9.f : 6.f, bBig);
 	}
-	if (E.closeup)
-	{
-		// a flashy blow with its condition met: a quick close-up at half speed; the air slam's is
-		// short and shakes the ground
-		const bool Slam = A.airborne();
-		ZoomAttacker = E.attacker;
-		StartZoom(At, Slam ? 30 : 48, true, Slam ? 0.f : -9.f * float(A.facing()), 0.1f, Slam ? 2.f : 3.f, 0.72f, true);
-		Shake = FMath::Max(Shake, Slam ? 9.f : 5.f);
-	}
-	Shake = FMath::Max(Shake, 2.f + E.damage / 12.f);
 	// MK1's hit spark: a see-through pale flash where the blow lands, bigger for a heavy one or a close-up, red-tinged
 	// on a Kounter
 	const FLinearColor SparkTint = E.counter ? FLinearColor(1.f, 0.5f, 0.45f) : FLinearColor(0.8f, 0.9f, 1.f);
@@ -1027,7 +630,7 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 	// out of the victim's back), and flies on the way the blow went
 	const FVector Wound(V.x() - A.facing() * V.data().width * 0.4, 0.0, E.z);
 	const double Out = A.facing();
-	const bool Fatal = E.paired && CinematicFrames > 0 && bCinematicFatality;
+	const bool Fatal = E.paired && FightCamera->IsFatalityPlaying();
 	if (Fatal)
 	{
 		if (!SpawnPackBlood(Wound + FVector(0.0, 0.0, 20.0), Out, 3, 1 - E.attacker)) SpawnBlood(Wound + FVector(0.0, 0.0, 20.0), Out, 90, 1.8f);
@@ -1046,16 +649,17 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 	}
 }
 
-void ASDFightGameMode::StartZoom(const FVector& Focus, int32 Frames, bool bSlow, float Yaw, float Dolly, float Roll, float FovScale, bool bTrack)
+void ASDFightGameMode::SpawnPuff(const FVector& At)
 {
-	ZoomFocus = Focus;
-	ZoomFov = FovScale;
-	bZoomTrack = bTrack;
-	ZoomFrames = ZoomTotal = FMath::Max(1, Frames);
-	bZoomSlow = bSlow;
-	ZoomYaw = Yaw;
-	ZoomDolly = Dolly;
-	ZoomRoll = Roll * (FMath::RandBool() ? 1.f : -1.f);
+	for (int32 i = 0; i < 26; ++i)
+	{
+		FDrop D;
+		D.P = At + FVector(FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(-15.f, 15.f), FMath::FRandRange(-60.f, 60.f));
+		D.V = FVector(FMath::FRandRange(-160.f, 160.f), FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-40.f, 160.f));
+		D.Size = FMath::FRandRange(14.f, 26.f);
+		D.Life = FMath::FRandRange(0.35f, 0.6f);
+		Puffs.Add(D);
+	}
 }
 
 bool ASDFightGameMode::SpawnPackBlood(const FVector& At, double Facing, int32 Level, int32 Victim)
@@ -1221,287 +825,5 @@ void ASDFightGameMode::TickBlood(float DeltaSeconds)
 		}
 		Smoke->ClearInstances();
 		Smoke->AddInstances(Clouds, false);
-	}
-}
-
-void ASDFightGameMode::FaceView(int32 Index, FVector& Loc, FVector& Look) const
-{
-	const ASDFighterActor* F = Fighters.IsValidIndex(Index) ? Fighters[Index].Get() : nullptr;
-	const double X = Fight->fighter(Index).x();
-	const double Facing = Fight->fighter(Index).facing();
-	FVector Head(X, 0.0, 165.0);
-	if (F && F->Mesh && F->Mesh->GetBoneIndex(TEXT("head")) != INDEX_NONE)
-	{
-		Head = F->Mesh->GetBoneLocation(TEXT("head"));
-	}
-	Head.Z -= IntroBreath[Index];   // the shot holds still while the body breathes
-	// the face: a little in front of and above the head bone
-	Look = Head + FVector(Facing * 7.0, 0.0, 3.0);
-	// nearly straight in front of it, a little round to our side and a little below, looking up into it
-	const double R = FMath::DegreesToRadians(12.0);
-	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * kFaceDistance + FVector(0.0, 0.0, -22.0);
-}
-
-void ASDFightGameMode::BodyView(int32 Index, float Push, FVector& Loc, FVector& Look) const
-{
-	const double X = Fight->fighter(Index).x();
-	const double Facing = Fight->fighter(Index).facing();
-	// the middle of the body, a little towards the way it faces
-	Look = FVector(X + Facing * 10.0, 0.0, 118.0 - IntroBreath[Index]);
-	// in front of it and well round to our side (three quarters on), low, looking a little up at it;
-	// from head to shins, coming in to head to thighs
-	const double R = FMath::DegreesToRadians(35.0);
-	const double D = FMath::Lerp(440.0, 350.0, double(Push));
-	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * D + FVector(0.0, 0.0, -38.0);
-}
-
-void ASDFightGameMode::UpdateCamera(float DeltaSeconds)
-{
-	if (!Camera) return;
-	if (bVictory && Fight)
-	{
-		UpdateVictoryCamera(DeltaSeconds);
-		return;
-	}
-	const double A = Fight->fighter(0).x(), B = Fight->fighter(1).x();
-	const double Spread = FMath::Abs(A - B);
-	// near enough that the fighters stand about seven tenths of the picture's height, their feet near its
-	// foot (MK1); further back as they part, so both stay in the picture
-	const double TanHalf = FMath::Tan(FMath::DegreesToRadians(kBaseFov * 0.5));
-	const double Dist = FMath::Clamp((Spread / 2.0 + 110.0) / TanHalf, 610.0, 1400.0);
-	// the camera never looks past a wall: in the corner the wall stands at the picture's edge
-	const double HalfView = Dist * TanHalf;
-	const double EdgeRoom = FMath::Max(0.0, Fight->stageHalfWidth() + 40.0 - HalfView);
-	const double Mid = FMath::Clamp((A + B) / 2, -EdgeRoom, EdgeRoom);
-	// rise with a fighter juggled in the air, so the juggle stays in the picture
-	// a juggled body takes the camera up with it; a jump only a little (the one on the floor stays in the picture)
-	auto Up = [](const Fighter& F)
-	{
-		if (!F.airborne()) return 0.0;
-		const double K = F.juggled() ? 0.8 : 0.3;
-		return FMath::Max(0.0, F.bodyHeight() - 90.0) * K / 0.8;
-	};
-	const double Air = FMath::Max(Up(Fight->fighter(0)), Up(Fight->fighter(1)));
-	const FVector Want(Mid, 0.0, kLookZ + 0.8 * Air);
-	if (!Run.IsPreview())
-	{
-		CameraFocus = FMath::VInterpTo(CameraFocus, Want, DeltaSeconds, 9.f);
-	}
-	FVector Jitter = FVector::ZeroVector;
-	if (Shake > 0.05f)
-	{
-		Jitter = FVector(FMath::FRandRange(-Shake, Shake), 0.0, FMath::FRandRange(-Shake, Shake));
-		Shake *= FMath::Exp(-DeltaSeconds * 18.f);
-	}
-	if (CinematicFrames > 0)
-	{
-		// low and close, swinging round from behind the attacker's shoulder
-		const float U = 1.f - CinematicFrames / float(FMath::Max(1, CinematicTotal));
-		const double Side = Fight->fighter(CinematicAttacker).facing();
-		double Yaw = -90.0 + Side * (55.0 - 70.0 * U);
-		double Pitch = -4.0;
-		if (bCinematicFatality)   // three cuts: low behind the killer, high over them, wide in front
-		{
-			Yaw = U < 0.35f ? -90.0 + Side * 60.0 : U < 0.7f ? -90.0 - Side * 35.0 : -90.0 + Side * (10.0 - 30.0 * U);
-			Pitch = U < 0.35f ? 2.0 : U < 0.7f ? -28.0 : -8.0;
-		}
-		const FRotator R(Pitch, Yaw, 0.0);
-		Camera->GetCameraComponent()->SetFieldOfView(32.f);   // the cinematics' framing was set with this lens
-		// a fatality throws the other body far: watch the killer, from further off
-		const double LookX = bCinematicFatality ? Fight->fighter(CinematicAttacker).x() : Mid;
-		double LookZ = 115.0 + 0.4 * Air;
-		if (bCinematicFatality && Fighters.IsValidIndex(CinematicAttacker))   // a kill from the sky: look up at it
-		{
-			LookZ = FMath::Max(LookZ, 0.75 * Fighters[CinematicAttacker]->Mesh->GetBoneLocation(TEXT("pelvis")).Z);
-		}
-		FVector Look = FVector(LookX, 0.0, LookZ);
-		double Far = bCinematicFatality ? (U < 0.35f ? 380.0 : U < 0.7f ? 520.0 : 640.0) : 430.0;
-		FRotator View = R;
-		if (bCinematicFatality && Fighters.IsValidIndex(CinematicAttacker))
-		{
-			// the killer still up in the sky: wide, from the victim's side, looking up at both
-			const double KillerZ = Fighters[CinematicAttacker]->Mesh->GetBoneLocation(TEXT("pelvis")).Z;
-			const bool bVisible = Fighters[CinematicAttacker]->Mesh->IsVisible();
-			if (KillerZ > 230.0 || !bVisible)
-			{
-				const double VictimX = Fight->fighter(1 - CinematicAttacker).x();
-				Look = FVector(0.5 * (VictimX + LookX), 0.0, bVisible ? 0.5 * (KillerZ + 90.0) : 220.0);
-				View = FRotator(6.0, -90.0 + Side * 8.0, 0.0);
-				Far = 1600.0;   // (with the cinematics' narrow lens: the sky and the floor both in it)
-			}
-		}
-		Camera->SetActorLocationAndRotation(Look - View.Vector() * Far + Jitter, View);
-		return;
-	}
-	// a little above the fighters' waists, looking a touch down at them: little floor, as in MK1
-	FVector Loc = CameraFocus + FVector(0.0, Dist, kRise);
-	FRotator Rot(-FMath::RadiansToDegrees(FMath::Atan2(kRise, Dist)), -90.0, 0.0);
-	float Fov = kBaseFov;
-	if (ZoomFrames > 0)
-	{
-		if (bZoomTrack)   // between the two, wherever the blow or the throw takes them
-		{
-			auto Hips = [](const Fighter& F) { return F.airborne() ? F.bodyHeight() + 10.0 : 115.0; };
-			// mostly on the one taking the blow (slammed down, thrown away)
-			const double Z = 0.35 * Hips(Fight->fighter(ZoomAttacker)) + 0.65 * Hips(Fight->fighter(1 - ZoomAttacker));
-			ZoomFocus = FMath::VInterpTo(ZoomFocus, FVector(0.5 * (A + B), 0.0, Z), DeltaSeconds, 12.f);
-		}
-		// in quickly, held, out a little slower
-		const float T = 1.f - ZoomFrames / float(ZoomTotal);
-		const float K = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(FMath::Min(T / 0.15f, (1.f - T) / 0.25f), 0.f, 1.f), 2.f);
-		const FVector Off = (Loc - ZoomFocus).RotateAngleAxis(ZoomYaw * K, FVector::UpVector) * (1.0 - ZoomDolly * K);
-		Loc = ZoomFocus + Off;
-		FRotator Aim = (ZoomFocus - Loc).Rotation();
-		Aim.Roll = ZoomRoll;
-		Rot = FQuat::Slerp(Rot.Quaternion(), Aim.Quaternion(), K).Rotator();
-		Fov = FMath::Lerp(kBaseFov, kBaseFov * ZoomFov, K);
-	}
-	if (bIntro && Fight && IntroStyle == EIntroStyle::Faces)
-	{
-		// the round's opening: each face filling the picture, held still; between them the camera swings
-		// out towards us (looking across at the two, not at the wall behind them); from the second face
-		// it pulls back out to the fight's view
-		constexpr float kFaceFov = 28.f;
-		auto Ease = [](float T) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(T, 0.f, 1.f), 2.f); };
-		auto Part = [](float T, float From, float To) { return FMath::Clamp((T - From) / FMath::Max(0.05f, To - From), 0.f, 1.f); };
-		const float T = IntroTime;
-		const FVector FightLook = Loc + Rot.Vector() * 1000.0;
-		FVector LocA, LookA, LocB, LookB, ShotLoc, ShotLook;
-		FaceView(0, LocA, LookA);
-		FaceView(1, LocB, LookB);
-		// each face's light, in its own shot's frame: slowly round the face from the right of the picture,
-		// across the front, to the left, through that face's time on screen (the lit side going with it)
-		const FVector Shots[2][2] = {{LocA, LookA}, {LocB, LookB}};
-		const float Sweeps[2] = {Part(T, 0.f, kIntroFaceA), Part(T, kIntroMoveEnd, kIntroFaceOut)};
-		for (int32 i = 0; i < FaceLights.Num() && i < 2; ++i)
-		{
-			const FRotationMatrix Frame((Shots[i][1] - Shots[i][0]).Rotation());
-			const double Phi = FMath::DegreesToRadians(FMath::Lerp(60.0, -60.0, double(FMath::SmoothStep(0.f, 1.f, Sweeps[i]))));
-			const FVector At = Shots[i][1] - Frame.GetUnitAxis(EAxis::X) * (20.0 + 100.0 * FMath::Cos(Phi))
-				+ Frame.GetUnitAxis(EAxis::Y) * (120.0 * FMath::Sin(Phi)) + Frame.GetUnitAxis(EAxis::Z) * 20.0;
-			FaceLights[i]->SetWorldLocationAndRotation(At, (Shots[i][1] - At).Rotation());
-			// dimmer as it crosses the front (lit straight on, the face would go flat and too bright)
-			FaceLights[i]->SetIntensity(10.f * float(0.5 + 0.5 * FMath::Abs(FMath::Sin(Phi))));
-		}
-		float ShotFov = kFaceFov;
-		if (T < kIntroMoveEnd)
-		{
-			// slow off the first face, very fast through the middle, slow again onto the second
-			const float M = FMath::InterpEaseInOut(0.f, 1.f, Part(T, kIntroFaceA, kIntroMoveEnd), 4.5f);
-			// (wider as it swings out, so both lit heads stay in the picture)
-			const float Swing = FMath::Sin(PI * M);
-			ShotLoc = FMath::Lerp(LocA, LocB, M) + FVector(0.0, 220.0 * Swing, 0.0);
-			ShotLook = FMath::Lerp(LookA, LookB, M);
-			ShotFov = kFaceFov + 34.f * Swing;
-		}
-		else if (T < kIntroFaceOut)
-		{
-			ShotLoc = LocB;
-			ShotLook = LookB;
-		}
-		else
-		{
-			const float Out = Ease(Part(T, kIntroFaceOut, kIntroEnd));
-			ShotLoc = FMath::Lerp(LocB, Loc, Out);
-			ShotLook = FMath::Lerp(LookB, FightLook, Out);
-			ShotFov = FMath::Lerp(kFaceFov, Fov, Out);
-		}
-		Loc = ShotLoc;
-		Rot = (ShotLook - ShotLoc).Rotation();
-		Fov = ShotFov;
-	}
-	else if (bIntro && Fight && !bIntroShort && !(IntroStyle == EIntroStyle::Silhouette && IntroTime >= IntroFeatureEnd()))
-	{
-		// Silhouette and Versus: black figures against their names, edge lights behind them (Versus: until
-		// a light comes round from the side onto their fronts); the camera eases in, then pulls back out
-		// to the fight's view
-		auto Ease = [](float T) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(T, 0.f, 1.f), 2.f); };
-		auto Part = [](float T, float From, float To) { return FMath::Clamp((T - From) / FMath::Max(0.05f, To - From), 0.f, 1.f); };
-		const float T = IntroTime;
-		const FVector FightLook = Loc + Rot.Vector() * 1000.0;
-		FVector ShotLoc, ShotLook;
-		float ShotFov = 44.f;
-		float Lit[2] = {0.f, 0.f};      // each one's front light, 0 (a black figure) .. 1
-		bool bRim[2] = {false, false};  // each one's edge light
-		if (IntroStyle == EIntroStyle::Silhouette)
-		{
-			// one, then a cut to the other
-			const int32 Who = T < kSilOne ? 0 : 1;
-			const float Local = FMath::Min(T - Who * kSilOne, kSilOne);
-			BodyView(Who, Ease(Local / kSilOne), ShotLoc, ShotLook);
-			bRim[Who] = true;   // (black all through: only its edges are lit)
-		}
-		else
-		{
-			// the two together, straight on, a little low
-			ShotLook = FVector((A + B) / 2.0, 0.0, 120.0);
-			const float Push = Ease(FMath::Min(T, kVsHold) / kVsHold);
-			ShotLoc = ShotLook + FVector(0.0, FMath::Lerp(650.0, 570.0, double(Push)), -25.0);
-			ShotFov = kBaseFov;
-			Lit[0] = Lit[1] = Ease(Part(T, kVsLit, kVsLitBy));
-			bRim[0] = bRim[1] = true;
-		}
-		for (int32 i = 0; i < 2 && i < FaceLights.Num(); ++i)
-		{
-			const FVector Body(Fight->fighter(i).x(), 0.0, 120.0);
-			FVector ToCam = ShotLoc - Body;
-			ToCam.Z = 0.0;
-			ToCam = ToCam.GetSafeNormal();
-			const FVector Side = FVector::CrossProduct(FVector::UpVector, ToCam);
-			if (IntroStyle == EIntroStyle::Silhouette)
-			{
-				// two edge lights behind the figure and above it, red on one side, cold on the other
-				const FVector RedAt = Body - ToCam * 260.0 + Side * 60.0 + FVector(0.0, 0.0, 140.0);
-				FaceLights[i]->SetWorldLocationAndRotation(RedAt, (Body + FVector(0.0, 0.0, 30.0) - RedAt).Rotation());
-				FaceLights[i]->SetIntensity(bRim[i] ? kSilRed : 0.f);
-				if (RimLights.IsValidIndex(i))
-				{
-					const FVector ColdAt = Body - ToCam * 260.0 - Side * 60.0 + FVector(0.0, 0.0, 130.0);
-					RimLights[i]->SetWorldLocationAndRotation(ColdAt, (Body + FVector(0.0, 0.0, 30.0) - ColdAt).Rotation());
-					RimLights[i]->SetIntensity(bRim[i] ? kSilCold : 0.f);
-				}
-				continue;
-			}
-			// the front light: from well round the side (only an edge of the body) onto the front as it comes up
-			const double Phi = FMath::DegreesToRadians(FMath::Lerp(75.0, 30.0, double(Lit[i])));
-			const FVector At = Body + (ToCam * FMath::Cos(Phi) + Side * FMath::Sin(Phi)) * 220.0 + FVector(0.0, 0.0, 60.0);
-			FaceLights[i]->SetWorldLocationAndRotation(At, (Body + FVector(0.0, 0.0, 15.0) - At).Rotation());
-			FaceLights[i]->SetIntensity(32.f * Lit[i]);
-			// the edge: from behind, above and off to the other side
-			if (RimLights.IsValidIndex(i))
-			{
-				const FVector RimAt = Body - ToCam * 200.0 - Side * 70.0 + FVector(0.0, 0.0, 150.0);
-				RimLights[i]->SetWorldLocationAndRotation(RimAt, (Body + FVector(0.0, 0.0, 30.0) - RimAt).Rotation());
-				RimLights[i]->SetIntensity(bRim[i] ? 90.f : 0.f);
-			}
-		}
-		// off the fighters: back out to the fight's view
-		if (T > IntroFeatureEnd())
-		{
-			const float Out = Ease(Part(T, IntroFeatureEnd(), IntroLength()));
-			ShotLoc = FMath::Lerp(ShotLoc, Loc, double(Out));
-			ShotLook = FMath::Lerp(ShotLook, FightLook, double(Out));
-			ShotFov = FMath::Lerp(ShotFov, Fov, Out);
-		}
-		Loc = ShotLoc;
-		Rot = (ShotLook - ShotLoc).Rotation();
-		Fov = ShotFov;
-	}
-	Camera->GetCameraComponent()->SetFieldOfView(Fov);
-	Camera->SetActorLocationAndRotation(Loc + Jitter, Rot);
-	// the opening's fades to and from black
-	if (APlayerCameraManager* View = UGameplayStatics::GetPlayerCameraManager(this, 0))
-	{
-		const float Dark = IntroDark();
-		if (Dark > 0.f)
-		{
-			View->SetManualCameraFade(Dark, FLinearColor::Black, false);
-			bIntroFaded = true;
-		}
-		else if (bIntroFaded)
-		{
-			View->StopCameraFade();
-			bIntroFaded = false;
-		}
 	}
 }
