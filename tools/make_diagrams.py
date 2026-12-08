@@ -228,11 +228,17 @@ def class_diagram():
     ], PRESENT)
     gm_subs = [uml(c, C2 + i * 205, 440, 190, n, fill=SCREENS, small=True)
                for i, n in enumerate(["ASDTitleGameMode", "ASDSelectGameMode", "ASDResultGameMode"])]
-    w_subs = [uml(c, C3 + i * 205, 440, 190, n, fill=SCREENS, small=True)
-              for i, n in enumerate(["USDTitleWidget", "USDSelectWidget", "USDResultWidget"])]
+    w_subs = [uml(c, C3 + i * 170, 440, 160, n, fill=SCREENS, small=True)
+              for i, n in enumerate(["USDTitleWidget", "USDSelectWidget", "USDResultWidget", "USDPauseWidget"])]
     look = uml(c, C4, 400, 620, "USDLookAsideAnimInstance", ["+ Set(clip, rate, degrees, breathe)"], PRESENT)
+    pause = uml(c, C1, 345, 440, "ASDPauseMenu", [
+        "+ Resume() / Restart()",
+        "+ CharacterSelect() / MainMenu()",
+    ], SCREENS, "spawned by ASDFightGameMode on pause")
     tree(c, menu, gm_subs, 3, 0)
-    tree(c, widget, w_subs, 3, 0)
+    tree(c, widget, w_subs, 4, 0)
+    c.path([(pause.right - 40, pause.bottom), (pause.right - 40, 505), (w_subs[3].cx, 505), (w_subs[3].cx, w_subs[3].bottom)],
+           start="diamond", end="open")
     c.path([(menu.right, 220), (widget.x, 220)], start="diamond", end="open")
     c.label(1220, 200, "Screen", LABEL, GREY)
     c.path([(menu.x, 260), (gi.right, 260)], end="open")
@@ -248,19 +254,35 @@ def class_diagram():
         "+ GetFightStatus(): FSDFightStatus",
         "+ Add / RemoveFightObserver(o)",
         "+ StartRound() / SetFightPaused(b)",
+        "+ SetExecutable(fighter, b)",
+        "+ PlayIntroShot(b) / PlayVictoryShot(w)",
         "+ EndMatch(result)",
     ], IFACE, "«interface»")
     fgm = uml(c, C2, 600, 600, "ASDFightGameMode", [
         "- Library: KombatLibrary",
         "- Fight: Fight",
+        "- Inputs: InputSource[2]",
         "- Fighters: ASDFighterActor[2]",
+        "- FightCamera, Effects, IntroShot, VictoryShot",
         "- Events: FEvents",
         "- Observers: ISDFightObserver*[]",
-        "+ Tick(dt): steps the fight at 60 Hz",
-        "- ReadPlayer(i): FrameInput",
-        "- UpdateCamera(dt), effects",
+        "- Run: FSDScriptedRun (test runs)",
+        "+ BeginPlay(): FSDArenaStage::Build()",
+        "+ Tick(dt): StepFight() at 60 Hz, ShowFight()",
     ], PRESENT)
-    events = uml(c, C1, 795, 440, "FEvents", ["+ onFightEvent(e): queues it"], PRESENT, "nested in ASDFightGameMode")
+    events = uml(c, C1, 835, 440, "FEvents", ["+ onFightEvent(e): queues it"], PRESENT, "nested in ASDFightGameMode")
+    # the parts that show the fight, each a component of the GameMode
+    fpart = uml(c, C1, 960, 440, "USDFightPart", [
+        "+ Begin(fighters)",
+        "+ Watch(fight): each new round",
+    ], PRESENT, "«abstract» component")
+    fparts = [uml(c, 50 + (i % 2) * 225, 1125 + (i // 2) * 70, 205, n, fill=PRESENT, small=True)
+              for i, n in enumerate(["USDIntroShot", "USDVictoryShot", "USDFightCamera", "USDFightFx"])]
+    tree(c, fpart, fparts, 2, 44)
+    # the Unreal side's input sources (the InputSource interface is the core's)
+    c.text(C4 + 310, 1150, "the players' pads, the training dummy, test runs", NOTE, GREY, "mm")
+    uinputs = [uml(c, 1990 + i * 190, 1180, 175, n, fill=PRESENT, small=True)
+               for i, n in enumerate(["FSDPadInput", "FSDDummyInput", "FSDScriptInput"])]
     actor = uml(c, C2, 940, 500, "ASDFighterActor", [
         "+ Setup(animFolder, mesh, tint, scale)",
         "+ HideMaterials(words)",
@@ -300,7 +322,9 @@ def class_diagram():
     c.path([(rounds.right, rounds.cy + 10), (1900, rounds.cy + 10), (1900, 960), (fate.x, 960)], start="diamond", end="open")
     c.path([(hudw.x + 40, hudw.bottom), (hudw.x + 40, part.y)], start="diamond", end="open")
     c.label(hudw.x + 60, 862, "*", LABEL, GREY)
-    c.path([(fgm.x, 832), (events.right, 832)], start="diamond", end="open")
+    c.path([(fgm.x, 852), (events.right, 852)], start="diamond", end="open")
+    c.path([(fgm.x, 874), (520, 874), (520, fpart.y + 40), (fpart.right, fpart.y + 40)], start="diamond", end="open")
+    c.label(fpart.right + 16, fpart.y + 18, "4", LABEL, GREY)
     c.path([(actor.cx, fgm.bottom), (actor.cx, actor.y)], start="diamond", end="open")
     c.label(actor.cx + 20, (fgm.bottom + actor.y) / 2, "2", LABEL, GREY)
     c.path([(actor.cx, actor.bottom), (actor.cx, animi.y)], end="open")
@@ -309,8 +333,9 @@ def class_diagram():
     # ---------------- fight core
     listener = uml(c, C1, 1340, 440, "FightListener", ["+ onFightEvent(e: FightEvent) = 0"], IFACE, "«interface»")
     fevent = uml(c, C1, 1500, 440, "FightEvent", [
-        "type: Hit | Block | Launch | Throw |",
-        "  FatalBlow | FinishHim | Fatality | KO",
+        "type: Hit | Block | Launch | Knockdown |",
+        "  Throw | FatalBlow | Armor | FinishHim |",
+        "  Fatality | KO",
         "attacker, attack, damage, combo",
         "counter, punish, x, z, hitstop",
     ], CORE, "«struct»")
@@ -330,12 +355,13 @@ def class_diagram():
         "+ readInput(in: FrameInput)",
         "+ update(): one frame of its state",
         "+ takeHit(hit) / takeBlock(hit)",
+        "+ juggled() / pairedVictim()",
         "+ anim(): AnimFrame",
     ], CORE)
     state = uml(c, 120, 2000, 1060, "FighterState", [
         "+ enter(f) / update(f) = 0",
         "+ takeHit(f, hit): bool",
-        "+ canAct() / airborne() / blocking() / lying() ...",
+        "+ canAct() / airborne() / blocking() / juggled() ...",
         "+ liveAttack(): AttackData*",
     ], CORE, "«abstract»")
     state_names = ["NeutralState", "AttackState", "BlockState", "BlockstunState", "HitstunState",
@@ -367,22 +393,29 @@ def class_diagram():
         "+ nextInput(fight, self): FrameInput = 0",
         "+ reset()",
     ], IFACE, "«interface»")
-    cpus = [uml(c, C4 + i * 215, 1530, 190, n, planned=True, small=True)
-            for i, n in enumerate(["CpuEasy", "CpuNormal", "CpuHard"])]
-    c.text(C4 + 310, 1600, "planned: the CPU opponent", NOTE, GREY, "mm")
-    finput = uml(c, C4, 1660, 620, "FrameInput", ["x, y: the stick (-1, 0, +1)", "held: button bits"], CORE, "«struct»")
-    animf = uml(c, C4, 1820, 620, "AnimFrame", ["clip, time, serial, blend", "upper / layer clips"], CORE, "«struct»")
+    cpu = uml(c, C4, 1530, 620, "CpuController", [
+        "- profile_: CpuProfile (easy | normal | hard)",
+        "- look() / decide() / answer() / play()",
+    ], CORE)
+    finput = uml(c, C4, 1680, 620, "FrameInput", ["x, y: the stick (-1, 0, +1)", "held: button bits"], CORE, "«struct»")
+    animf = uml(c, C4, 1840, 620, "AnimFrame", ["clip, time, serial, blend", "upper / layer clips"], CORE, "«struct»")
 
     # the fight GameMode owns the core
     c.path([(fgm.x + 40, fgm.bottom), (fgm.x + 40, 925)], start="diamond", end=None)
     c.path([(fgm.x + 40, 925), (550, 925), (550, 1370), (fight.x, 1370)], end="open")
     c.path([(fgm.right - 40, fgm.bottom), (fgm.right - 40, 1322), (lib.cx, 1322), (lib.cx, lib.y)], start="diamond", end="open")
-    c.path([(fgm.right, 820), (1220, 820), (1220, 1300), (source.cx, 1300), (source.cx, source.y)], end="open", dash=True,
-           color=GREY)
-    c.label(1900, 1300, "asks the CPU side each frame (planned)", LABEL, GREY)
+    c.path([(fgm.right, 820), (1220, 820), (1220, 1300), (source.x + 40, 1300), (source.x + 40, source.y)],
+           start="diamond", end="open")
+    c.label(1600, 1300, "2: asks each side every frame", LABEL, GREY)
+    for k in uinputs:
+        c.path([(k.cx, k.bottom), (k.cx, source.y)], dash=True, end="triangle")
+    c.path([(cpu.cx, cpu.y), (cpu.cx, source.bottom)], dash=True, end="triangle")
     c.path([(fight.x, 1420), (listener.right, 1420)], end="open")
     c.label(530, 1400, "notifies", LABEL, GREY)
-    c.path([(events.cx, events.bottom), (events.cx, listener.y)], dash=True, end="triangle")
+    # FEvents, the camera and the effects all listen to the fight
+    c.path([(events.x, events.cy), (30, events.cy), (30, 1312), (70, 1312), (70, listener.y)], dash=True, end="triangle")
+    for k in fparts[2:]:
+        c.path([(k.cx, k.bottom), (k.cx, listener.y)], dash=True, end="triangle")
     c.path([(listener.cx, listener.bottom), (listener.cx, fevent.y)], end="open", dash=True)
     c.path([(fight.cx, fight.bottom), (fight.cx, fighter.y)], start="diamond", end="open")
     c.label(fight.cx + 20, (fight.bottom + fighter.y) / 2, "2", LABEL, GREY)
@@ -396,8 +429,6 @@ def class_diagram():
     c.label(1220, 1720, "reads", LABEL, GREY)
     c.path([(state.right, 2080), (attack.cx, 2080), (attack.cx, attack.bottom)], end="open", dash=True)
     c.label(1400, 2080, "plays", LABEL, GREY)
-    for k in cpus:
-        c.path([(k.cx, k.y), (k.cx, source.bottom)], dash=True, end="triangle", color=GREY)
 
     legend(c, 1150, 2450, ["Screens (Unreal)", "Fight presentation (Unreal)", "Fight core (C++)", "Interface"],
            [SCREENS, PRESENT, CORE, IFACE])
@@ -422,9 +453,6 @@ def legend(c, x, y, names, colours):
         yy = y + 70 + (i // 2) * 42
         c.rect(xx, yy - 13, 48, 26, fill=col, outline=GREY, width=1)
         c.text(xx + 66, yy, n, NOTE, INK, "lm")
-    xx, yy = x + 540, y + 70 + 2 * 42
-    c.rect(xx, yy - 13, 48, 26, fill=PLANNED, dash=True)
-    c.text(xx + 66, yy, "Planned, not built yet", NOTE, INK, "lm")
 
 
 # ================================================================ module diagram
@@ -464,7 +492,8 @@ def module_diagram():
     mod(1820, 140, 520, 240, "Result", ["the winner on the stage", "rounds, best combo, time",
                                         "rematch | select | menu"])
     fgm = mod(110, 490, 700, 270, "Fight GameMode", ["ASDFightGameMode (ISDFightHost)", "steps the core at 60 Hz",
-                                                     "reads both players' controls", "camera, close-ups, intro shot, effects"],
+                                                     "an InputSource for each side",
+                                                     "parts: camera, effects, intro, victory shot", "pause menu"],
               tag="Unreal")
     actors = mod(870, 490, 640, 270, "Fighter actors", ["ASDFighterActor, USDAnimInstance", "pose each frame from AnimFrame",
                                                         "skins, size, mirrored facing", "blended between core frames"])
@@ -478,7 +507,9 @@ def module_diagram():
     data = mod(1250, 870, 520, 300, "Character data", ["KombatLibrary", "CharacterData, AttackData",
                                                        "strings, specials, juggles", "base characters, skins"])
     inputs = mod(1820, 870, 520, 300, "Input sources", ["InputSource (Strategy)", "FrameInput: stick + buttons",
-                                                        "CPU easy / normal / hard (planned),", "asked by the Fight GameMode"], outline=GREY)
+                                                        "CpuController: easy / normal / hard",
+                                                        "pads, dummy, test runs (Unreal side)",
+                                                        "asked by the Fight GameMode"])
     gi = mod(110, 1280, 520, 240, "USDGameInstance", ["roster for the menus", "match setup (characters, skins)",
                                                       "match result, OpenScreen()"], tag="Unreal, across maps")
     json = mod(680, 1280, 520, 240, "JSON data", ["data/kombat.json", "data/kombat_clips.json (measured)",
@@ -515,7 +546,7 @@ def module_diagram():
 
     c.text(1200, 1600, "Solid: call / dependency (upper layers depend on lower ones).   Red dashed: events (Observer).",
            NOTE, GREY, "mm")
-    c.text(1200, 1632, "Purple: data handed between screens.   Grey outline: planned, not built yet.", NOTE, GREY, "mm")
+    c.text(1200, 1632, "Purple: data handed between screens.", NOTE, GREY, "mm")
     c.text(1200, 1690, "The fight core never includes Unreal: it is compiled into the game module and also into the unit tests.",
            NOTE, INK, "mm")
     c.save("module_diagram.png")
