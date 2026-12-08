@@ -27,6 +27,7 @@
 #include "SDFighterActor.h"
 #include "SDGameInstance.h"
 #include "SDHUD.h"
+#include "SDPauseMenu.h"
 #include "SDHitSpark.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -162,6 +163,11 @@ void ASDFightGameMode::BeginPlay()
 		{
 			Fighters[0]->AddAnimatedWeapon(W[0], W[1], W[2]);
 		}
+	}
+	// Start / Esc: the pause menu (not in the scripted or preview runs, which play themselves)
+	if (!bScripted && Preview.Num() == 0)
+	{
+		GetWorld()->SpawnActor<ASDPauseMenu>();
 	}
 
 }
@@ -490,11 +496,11 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		{
 			Fight->fighter(0).takeDamage(Fight->fighter(0).health() - Fight->fighter(0).data().health / 4);
 		}
-		if (PC->WasInputKeyJustPressed(EKeys::M) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))
+		// (Start / Esc open the pause menu: ASDPauseMenu)
+		if (PC->WasInputKeyJustPressed(EKeys::M))
 		{
 			Fight->fighter(0).addMeter(sd::fight::Fighter::kMeterMax);
 		}
-		if (PC->WasInputKeyJustPressed(EKeys::Escape)) FPlatformMisc::RequestExit(false, TEXT("SD Esc"));
 	}
 	if (Preview.Num() > 0)
 	{
