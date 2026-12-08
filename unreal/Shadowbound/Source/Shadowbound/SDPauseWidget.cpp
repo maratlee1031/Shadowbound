@@ -1,0 +1,122 @@
+#include "SDPauseWidget.h"
+
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/TextBlock.h"
+#include "SDPauseMenu.h"
+
+namespace
+{
+	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
+	const FLinearColor kGrey(0.58f, 0.58f, 0.6f);
+	const FLinearColor kRed(0.9f, 0.1f, 0.08f);
+	const FLinearColor kVeil(0.f, 0.f, 0.f, 0.62f);
+	const FVector2D kTopLeft(0.0, 0.0);
+	const FVector2D kLeft(0.0, 0.5);    // text hung by its left edge
+
+	// one column on the left of the 1920 x 1080 frame
+	constexpr double kColumn = 170.0;
+	constexpr double kTitleY = 330.0;
+	constexpr double kChoicesTop = 520.0;
+	constexpr double kChoiceStep = 58.0;
+	constexpr float kFadeIn = 0.18f;    // seconds (the world is stopped: the widget's own clock)
+
+	const TCHAR* kChoices[] = {TEXT("Resume"), TEXT("Restart Match"), TEXT("Character Select"), TEXT("Main Menu")};
+	constexpr int32 kChoiceCount = UE_ARRAY_COUNT(kChoices);
+}
+
+void USDPauseWidget::Init(ASDPauseMenu* InMenu, const FString& InWho)
+{
+	Menu = InMenu;
+	Who = InWho;
+}
+
+void USDPauseWidget::BuildLayout(UCanvasPanel* Root)
+{
+	// the stopped fight stays in sight, darkened (bigger than any window, so no edge shows)
+	AddBox(Root, kVeil, FVector2D(0.5, 0.5), FVector2D(0.0, 0.0), FVector2D(6000.0, 4000.0));
+
+	AddText(Root, TEXT("PAUSED"), MenuFont(76, true, 300), kWhite, kTopLeft, FVector2D(kColumn - 4.0, kTitleY), kLeft);
+	AddBox(Root, kRed, kTopLeft, FVector2D(kColumn, kTitleY + 66.0), FVector2D(70.0, 4.0), kLeft);
+	AddText(Root, Who, MenuFont(18, true, 300), kGrey, kTopLeft, FVector2D(kColumn, kTitleY + 108.0), kLeft);
+
+	for (int32 i = 0; i < kChoiceCount; ++i)
+	{
+		const double Y = kChoicesTop + i * kChoiceStep;
+		ChoiceBars.Add(AddBox(Root, kRed, kTopLeft, FVector2D(kColumn, Y), FVector2D(5.0, 30.0), kLeft));
+		Choices.Add(AddText(Root, kChoices[i], MenuFont(28, true, 60), kWhite, kTopLeft, FVector2D(kColumn + 24.0, Y), kLeft));
+	}
+	Ask = AddText(Root, TEXT(""), MenuFont(17, true, 200), kRed, kTopLeft,
+		FVector2D(kColumn + 24.0, kChoicesTop + kChoiceCount * kChoiceStep + 14.0), kLeft);
+
+	AddText(Root, TEXT("UP DOWN   CHOOSE          A / ENTER   CONFIRM          B / ESC / START   RESUME"), MenuFont(17, false, 40),
+		kGrey, FVector2D(0.0, 1.0), FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
+	Refresh();
+	Root->SetRenderOpacity(0.f);
+}
+
+void USDPauseWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+	Super::NativeTick(Geometry, DeltaTime);
+	Time += DeltaTime;
+	if (RootPanel)
+	{
+		RootPanel->SetRenderOpacity(FMath::Clamp(Time / kFadeIn, 0.f, 1.f));
+	}
+}
+
+void USDPauseWidget::Refresh()
+{
+	for (int32 i = 0; i < Choices.Num(); ++i)
+	{
+		SetTextColor(Choices[i], i == Choice ? kRed : kWhite);
+		ChoiceBars[i]->SetBrushColor(i == Choice ? kRed : FLinearColor::Transparent);
+	}
+	SetText(Ask, Armed < 0 ? FString() : FString(TEXT("PRESS A AGAIN TO LEAVE THE MATCH")));
+}
+
+void USDPauseWidget::Choose()
+{
+	ASDPauseMenu* M = Menu.Get();
+	if (!M)
+	{
+		return;
+	}
+	if (Choice == 0)
+	{
+		M->Resume();
+		return;
+	}
+	// leaving the fight: only on the second press
+	if (Armed != Choice)
+	{
+		Armed = Choice;
+		Refresh();
+		return;
+	}
+	switch (Choice)
+	{
+	case 1: M->Restart(); break;
+	case 2: M->CharacterSelect(); break;
+	default: M->MainMenu(); break;
+	}
+}
+
+bool USDPauseWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
+{
+	switch (Input)
+	{
+	case ESDMenuInput::Up: Choice = (Choice + kChoiceCount - 1) % kChoiceCount; Armed = -1; break;
+	case ESDMenuInput::Down: Choice = (Choice + 1) % kChoiceCount; Armed = -1; break;
+	case ESDMenuInput::Confirm: Choose(); return true;
+	case ESDMenuInput::Back:
+		if (ASDPauseMenu* M = Menu.Get())
+		{
+			M->Resume();
+		}
+		return true;
+	default: return false;
+	}
+	Refresh();
+	return true;
+}
