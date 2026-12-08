@@ -4,11 +4,15 @@
 
 namespace
 {
-	constexpr float kBarHeight = 12.f;     // a thin, long bar
-	constexpr float kFrame = 3.f;          // the dark frame round the bar
+	constexpr float kBarHeight = 14.f;     // a thin, long bar
+	constexpr float kFrame = 4.f;          // the frame round the bar: a gold bevel, then a dark line
+	constexpr int32 kStuds = 4;            // the studs along the frame's foot, evenly spaced
+	constexpr float kGlintEvery = 4.5f;    // seconds between the glints running along the bar
 	constexpr float kTrailHold = 0.6f;     // seconds the red stretch holds before it drains
 	constexpr float kTrailSpeed = 0.55f;   // bar lengths a second it drains at
 	constexpr float kLow = 0.25f;          // below this the bar turns red and pulses
+	constexpr float kTip = 18.f;           // the point the bar ends in, next to the clock
+	constexpr float kBigBlow = 0.08f;      // a blow taking this much of the bar at once shakes it
 }
 
 void USDHealthBar::Show(const FSDFighterStatus& Fighter)
@@ -29,6 +33,10 @@ void USDHealthBar::Show(const FSDFighterStatus& Fighter)
 		Trail = FMath::Max(Trail, Health);
 		TrailWait = kTrailHold;
 		Flash = 1.f;
+		if (Health - Now >= kBigBlow)
+		{
+			Shake = 1.f;
+		}
 	}
 	else if (Now > Health)
 	{
@@ -42,6 +50,9 @@ void USDHealthBar::Advance(float DeltaSeconds)
 {
 	Time += DeltaSeconds;
 	Flash = FMath::Max(0.f, Flash - DeltaSeconds * 6.f);
+	Shake = FMath::Max(0.f, Shake - DeltaSeconds * 3.f);
+	// a quick rattle that dies away
+	Jolt = Shake > 0.f ? FVector2D(FMath::Sin(Time * 71.f), FMath::Sin(Time * 53.f + 1.f) * 0.6f) * 7.f * Shake * Shake : FVector2D::ZeroVector;
 	if (TrailWait > 0.f)
 	{
 		TrailWait -= DeltaSeconds;
@@ -54,39 +65,118 @@ void USDHealthBar::Advance(float DeltaSeconds)
 
 void USDHealthBar::Draw(const FSDHudCanvas& C) const
 {
-	const float W = float(C.Size().X);
+	// the bar runs from the outer edge to its point next to the clock
+	const float W = float(C.Size().X) - kTip;
+	const float BarX = Side == 0 ? 0.f : kTip;          // the bar's left edge
 	const float Inner = W - 2.f * kFrame;
 	const float FrameH = kBarHeight + 2.f * kFrame;
-	// a thin light rim, the dark frame in it, and the empty bar
-	C.Box(FVector2D(-1.f, -1.f), FVector2D(W + 2.f, FrameH + 2.f), Srgb(156, 122, 85, 0.9f));
-	C.Box(FVector2D(0.f, 0.f), FVector2D(W, FrameH), Srgb(26, 15, 8, 0.92f));
-	C.Box(FVector2D(kFrame, kFrame), FVector2D(Inner, kBarHeight), Srgb(46, 28, 20, 0.9f));
-	// filled from the outer edge: the red stretch, then the health over it
-	auto Fill = [&](float Fraction, const FLinearColor& Color, float Top, float Height)
-	{
-		const float Len = Inner * FMath::Clamp(Fraction, 0.f, 1.f);
-		const float X = Side == 0 ? kFrame : kFrame + Inner - Len;
-		C.Box(FVector2D(X, kFrame + Top), FVector2D(Len, Height), Color);
-	};
-	Fill(Trail, Srgb(170, 22, 12), 0.f, kBarHeight);
 	const bool bLow = Health < kLow;
-	const float Pulse = bLow ? 0.75f + 0.25f * FMath::Sin(Time * 9.f) : 1.f;
-	FLinearColor Body = bLow ? Srgb(230, 84, 44) * Pulse : Srgb(237, 224, 200);
+	const bool bPointRight = Side == 0;
+	const float Pulse = 0.5f + 0.5f * FMath::Sin(Time * 6.f);   // a heartbeat
+	const float OuterX = Side == 0 ? BarX : BarX + W;            // the bar's outer end
+	const float Out = Side == 0 ? 1.f : -1.f;                    // from the outer end inwards
+	const FLinearColor Gold = Srgb(176, 136, 82), GoldLight = Srgb(240, 208, 146), GoldDark = Srgb(92, 64, 34);
+	const FLinearColor Dark = Srgb(18, 10, 6, 0.95f);
+	// low on health: a red glow round the frame, beating
+	if (bLow && Health > 0.f)
+	{
+		for (int32 g = 3; g >= 1; --g)
+		{
+			const float Grow = g * 4.f;
+			C.Box(FVector2D(BarX - Grow, -Grow), FVector2D(W + 2.f * Grow, FrameH + 2.f * Grow), FLinearColor(1.f, 0.05f, 0.f, (0.05f + 0.1f * Pulse) * (4 - g) / 3.f), 0);
+		}
+	}
+	// a soft shadow under it all, so it reads over a bright stage
+	C.Box(FVector2D(BarX - 3.f, -2.f), FVector2D(W + 6.f, FrameH + 6.f), FLinearColor(0.f, 0.f, 0.f, 0.35f), 0);
+	// a few studs hanging from the frame's foot (MK1): a gold point with a dark heart, evenly along the bar
+	for (int32 i = 1; i <= kStuds; ++i)
+	{
+		const float d = W * float(i) / float(kStuds + 1);
+		const FVector2D At(OuterX + Out * d, FrameH + 1.f);
+		C.Diamond(At, 9.f, 12.f, GoldDark, 1);
+		C.Diamond(At + FVector2D(0.f, -0.5f), 6.f, 8.f, Gold, 2);
+		C.Diamond(At + FVector2D(0.f, 0.5f), 2.5f, 4.f, Dark, 3);
+	}
+	// the frame: a gold bevel (light along its top, dark along its foot), a dark line in it, the empty channel
+	C.Box(FVector2D(BarX, 0.f), FVector2D(W, FrameH), Gold, 4);
+	C.Box(FVector2D(BarX, 0.f), FVector2D(W, 1.5f), GoldLight, 5);
+	C.Box(FVector2D(BarX, FrameH - 1.5f), FVector2D(W, 1.5f), GoldDark, 5);
+	C.Wedge(FVector2D(Side == 0 ? W - 1.f : 0.f, 0.f), FrameH, kTip + 1.f, bPointRight, Gold, 4);
+	C.Box(FVector2D(BarX + 2.f, 2.f), FVector2D(W - 4.f, FrameH - 4.f), Dark, 6);
+	C.Wedge(FVector2D(Side == 0 ? W - 2.f : 3.f, 2.f), FrameH - 4.f, kTip - 4.f, bPointRight, Dark, 6);
+	C.Box(FVector2D(BarX + kFrame, kFrame), FVector2D(Inner, kBarHeight), Srgb(44, 26, 18), 7);
+	C.Box(FVector2D(BarX + kFrame, kFrame), FVector2D(Inner, 3.f), Srgb(24, 13, 9), 8);   // the channel's top in shadow
+	// the outer end's ornament: a gold diamond over the frame, a dark one in it, a red stone in that
+	const FVector2D Cap(OuterX, FrameH / 2.f);
+	C.Diamond(Cap, 22.f, FrameH + 14.f, GoldDark, 13);
+	C.Diamond(Cap, 18.f, FrameH + 9.f, Gold, 14);
+	C.Diamond(Cap + FVector2D(0.f, -1.f), 10.f, FrameH - 2.f, GoldLight, 15);
+	C.Diamond(Cap, 8.f, FrameH - 6.f, Dark, 16);
+	C.Diamond(Cap, 4.f, 8.f, bLow ? Srgb(255, 60, 30) * (0.7f + 0.3f * Pulse) : Srgb(190, 20, 12), 17);
+	// filled from the outer edge: the red stretch, then the health over it
+	auto Span = [&](float Fraction, float From, float Top, float Height, const FLinearColor& Color, int32 LayerUp)
+	{
+		// From..Fraction of the bar, measured from the outer end
+		const float A = Inner * FMath::Clamp(From, 0.f, 1.f), B = Inner * FMath::Clamp(Fraction, 0.f, 1.f);
+		if (B <= A)
+		{
+			return;
+		}
+		const float X = Side == 0 ? BarX + kFrame + A : BarX + kFrame + Inner - B;
+		C.Box(FVector2D(X, kFrame + Top), FVector2D(B - A, Height), Color, LayerUp);
+	};
+	auto Fill = [&](float Fraction, float Top, float Height, const FLinearColor& Color, int32 LayerUp)
+	{
+		Span(Fraction, 0.f, Top, Height, Color, LayerUp);
+	};
+	auto Shade = [](FLinearColor Color, float By) { Color = Color * By; Color.A = 1.f; return Color; };
+	// the red stretch: deep red, a brighter line along its top
+	const FLinearColor Red = Srgb(168, 20, 12);
+	Fill(Trail, 0.f, kBarHeight, Red, 9);
+	Fill(Trail, 0.f, 2.f, Srgb(232, 70, 46), 10);
+	Fill(Trail, kBarHeight - 3.f, 3.f, Shade(Red, 0.6f), 10);
+	// the health: shaded top to foot like a rounded bar (a bright line, the body, a darker lower half, a
+	// dark foot), a white flash when hit
+	FLinearColor Body = bLow ? Srgb(230, 84, 44) * (0.75f + 0.25f * Pulse) : Srgb(238, 226, 202);
 	Body = FMath::Lerp(Body, FLinearColor::White, Flash * 0.7f);
 	Body.A = 1.f;
-	Fill(Health, Body, 0.f, kBarHeight);
-	// a lighter line along its top and a darker one along its bottom, so it reads as a rounded bar
-	FLinearColor Shine = FMath::Lerp(Body, FLinearColor::White, 0.5f);
+	FLinearColor Shine = FMath::Lerp(Body, FLinearColor::White, 0.7f);
 	Shine.A = 1.f;
-	Fill(Health, Shine, 1.f, 3.f);
-	FLinearColor Under = Body * 0.78f;
-	Under.A = 1.f;
-	Fill(Health, Under, kBarHeight - 3.f, 3.f);
-	// the name under it at the outer end (red while dazed), the health points at the inner end
-	const float Below = FrameH + 6.f;
+	Fill(Health, 0.f, kBarHeight, Body, 11);
+	Fill(Health, 1.f, 2.f, Shine, 12);
+	Fill(Health, kBarHeight * 0.55f, kBarHeight * 0.45f, Shade(Body, 0.88f), 12);
+	Fill(Health, kBarHeight - 2.f, 2.f, Shade(Body, 0.62f), 13);
+	// fine marks across it every tenth, faint, so its length reads at a glance
+	for (int32 k = 1; k < 10; ++k)
+	{
+		if (k / 10.f < Health)
+		{
+			Span(k / 10.f + 1.5f / Inner, k / 10.f, 2.f, kBarHeight - 3.f, FLinearColor(0.16f, 0.1f, 0.05f, 0.28f), 14);
+		}
+	}
+	// its end: a bright edge
+	if (Health > 0.f)
+	{
+		Span(Health, Health - 2.5f / Inner, 0.f, kBarHeight, FLinearColor(1.f, 1.f, 1.f, 0.9f), 14);
+	}
+	// now and then a soft glint runs along it from the outer end to its end
+	const float Run = FMath::Fmod(Time + Side * 1.7f, kGlintEvery) / 1.1f;
+	if (Run < 1.f && Health > 0.f)
+	{
+		const float At = Run * Health;
+		for (int32 k = -3; k <= 3; ++k)
+		{
+			const float Mid = At + k * 7.f / Inner;
+			const float Alpha = 0.28f * (1.f - FMath::Abs(k) / 4.f) * FMath::Sin(Run * PI);
+			Span(FMath::Min(Health, Mid + 3.5f / Inner), FMath::Max(0.f, Mid - 3.5f / Inner), 1.f, kBarHeight - 2.f, FLinearColor(1.f, 1.f, 1.f, Alpha), 15);
+		}
+	}
+	// the name under it at the outer end, after the portrait (red while dazed); the health points at the inner end
+	const float Below = FrameH + 9.f;   // (clear of the studs)
+	const float NameX = Side == 0 ? BarX + 6.f + NameInset : BarX + W - 6.f - NameInset;
 	const FLinearColor NameColor = bDazed ? Srgb(255, 90, 50) : FLinearColor::White;
-	C.ShadowText(Name, Font(24), FVector2D(Side == 0 ? 6.f : W - 6.f, Below), NameColor, FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
+	C.ShadowText(Name, Font(24), FVector2D(NameX, Below), NameColor, FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
 	const FString Numbers = FString::Printf(TEXT("%d / %d"), FMath::Max(0, Points), MaxPoints);
-	C.ShadowText(Numbers, Font(14, false), FVector2D(Side == 0 ? W - 6.f : 6.f, Below), FLinearColor(1.f, 1.f, 1.f, 0.85f),
+	C.ShadowText(Numbers, Font(14, false), FVector2D(Side == 0 ? BarX + W - 6.f : BarX + 6.f, Below), FLinearColor(1.f, 1.f, 1.f, 0.85f),
 		FVector2D(Side == 0 ? 1.f : 0.f, 0.f), 1.5f);
 }

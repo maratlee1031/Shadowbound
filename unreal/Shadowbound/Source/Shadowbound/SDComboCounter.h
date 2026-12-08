@@ -28,6 +28,8 @@ private:
 	float Left = 0.f;      // seconds it stays fully shown
 	float Fade = 0.f;      // 0..1 how much of it shows
 	float Pop = 0.f;       // 0..1 the jump of a new hit
+	float Slide = 1.f;     // 0..1: slides in from the fighter's side when a combo starts
+	float ShownDamage = 0.f;   // the damage as shown: it counts up to Damage
 	FString CallWord;
 	float CallLeft = 0.f;
 };

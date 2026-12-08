@@ -18,6 +18,8 @@ public:
 	// the fighter as it is now (called every frame)
 	void Show(const FSDFighterStatus& Fighter);
 	virtual void Advance(float DeltaSeconds) override;
+	// room left at the outer end, under the bar, for the portrait: the name starts after it
+	void SetNameInset(float Pixels) { NameInset = Pixels; }
 
 protected:
 	virtual void Draw(const FSDHudCanvas& Canvas) const override;
@@ -32,5 +34,7 @@ private:
 	bool bDazed = false;
 	int32 Points = 0;       // health points, for the numbers under the bar
 	int32 MaxPoints = 1;
+	float Shake = 0.f;      // 0..1: a big blow shakes the bar for a moment
+	float NameInset = 0.f;
 	bool bShown = false;     // false until the first Show: then the bar starts where the fighter is
 };
