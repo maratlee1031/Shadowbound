@@ -15,7 +15,7 @@ Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are c
 
 | Area | Owner | Scope | Files and maps | Design |
 |---|---|---|---|---|
-| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*`, `SDFighterActor.*`, `SDAnimInstance.*`, map `Arena` | State pattern for fighter states; data-driven moves |
+| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDVictoryShot.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDAnimInstance.*`, map `Arena` | State pattern for fighter states; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
 | Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDResultGameMode.*`, `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select`, `Result` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
 | Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDPortrait.*`, `SDPortraitStudio.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
 | CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
@@ -106,8 +106,9 @@ public:
 };
 ```
 
-Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it replaces the training dummy
-(`DummyInput`) in the fight GameMode.
+Can be unit-tested in `tests/` by letting two CPUs fight. The fight GameMode gives each side one
+`InputSource`: a pad (`FSDPadInput`), the CPU (`CpuController`), the training dummy (`FSDDummyInput`)
+or a script (`FSDScriptInput`).
 
 ## Placeholders
 
