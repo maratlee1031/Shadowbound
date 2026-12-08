@@ -157,6 +157,7 @@ TEST("fight: a launcher sends the defender up and blows in the air juggle it") {
     s.presses({"B1", "1", "1", "2"});
     for (int i = 0; i < 40 && !s.fight.fighter(1).airborne(); ++i) s.wait(1);
     CHECK(s.fight.fighter(1).airborne());
+    CHECK(s.fight.fighter(1).juggled());
     s.wait(6);
     s.presses({"1", "1", "2"});   // the 1,1,2 string under the falling body
     s.wait(120);

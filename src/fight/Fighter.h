@@ -45,6 +45,8 @@ public:
     // ---- what Fight asks
     bool canAct() const;          // free: walking, standing, crouching or blocking
     bool airborne() const;
+    bool juggled() const;         // flying from a launch or an air hit
+    bool pairedVictim() const;    // the victim's side of a throw or the fatal blow
     bool crouching() const;
     bool lying() const;           // down on the floor or getting up: blows pass over it
     bool inCombo() const;         // reeling from a hit: the next hit adds to the combo

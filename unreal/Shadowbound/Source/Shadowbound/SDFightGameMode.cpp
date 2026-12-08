@@ -1645,7 +1645,7 @@ void ASDFightGameMode::UpdateCamera(float DeltaSeconds)
 	auto Up = [](const Fighter& F)
 	{
 		if (!F.airborne()) return 0.0;
-		const double K = FCString::Strcmp(UTF8_TO_TCHAR(F.stateName()), TEXT("juggle")) == 0 ? 0.8 : 0.3;
+		const double K = F.juggled() ? 0.8 : 0.3;
 		return FMath::Max(0.0, F.bodyHeight() - 90.0) * K / 0.8;
 	};
 	const double Air = FMath::Max(Up(Fight->fighter(0)), Up(Fight->fighter(1)));

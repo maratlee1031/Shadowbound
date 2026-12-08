@@ -159,6 +159,8 @@ TEST("systems: a throw takes a standing opponent in range and floors it; out of 
     a.pressButtons(kThrow);
     a.wait(10);
     CHECK_EQ(a.count(FightEvent::Type::Throw), 1);
+    CHECK(a.fight.fighter(1).pairedVictim());   // the one thrown
+    CHECK(!a.fight.fighter(0).pairedVictim());
     a.wait(200);
     int thrown = 0;   // every blow of the throw
     for (const auto& h : kombat().character("frank").throwForward.hits) thrown += h.second;

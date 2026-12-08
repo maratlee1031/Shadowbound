@@ -24,6 +24,8 @@ public:
     virtual bool armored() const { return false; }
     virtual bool invulnerable() const { return false; }
     virtual bool hidden() const { return false; }   // vanished (a teleport): not shown, not touchable
+    virtual bool juggled() const { return false; }        // knocked up and flying (JuggleState)
+    virtual bool pairedVictim() const { return false; }   // the one thrown or killed in a paired move
     virtual double bodyHeight(const Fighter& f) const { return 90.0 + f.y(); }
     // how high the hips will get before they come down (a launched body still rising)
     virtual double apex(const Fighter& f) const { return bodyHeight(f); }
@@ -314,6 +316,7 @@ public:
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool airborne() const override { return true; }
+    bool juggled() const override { return true; }
     bool inCombo() const override { return true; }
     double bodyHeight(const Fighter&) const override { return h_; }
     double apex(const Fighter&) const override { return h_ + riseHeight(vy_, gravity_); }
@@ -397,6 +400,7 @@ public:
     bool invulnerable() const override { return true; }
     bool lying() const override { return !attacker_; }
     bool hidden() const override { return attacker_ && frame_ < p_.vanish; }
+    bool pairedVictim() const override { return !attacker_; }
 private:
     const Paired& p_;
     bool attacker_;

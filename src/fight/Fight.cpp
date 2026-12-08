@@ -45,7 +45,7 @@ void Fight::step(const FrameInput& left, const FrameInput& right) {
             e.x = at(i).x();
             e.z = 120.0;
             if (now == Finish::Dazed) e.type = FightEvent::Type::FinishHim;
-            else if (std::string(at(i).stateName()) != "paired_victim") e.type = FightEvent::Type::KO;
+            else if (!at(i).pairedVictim()) e.type = FightEvent::Type::KO;
             else e.type = FightEvent::Type::Fatality;
             if (e.type != FightEvent::Type::Fatality) emit(e);
             lastFinish_[k] = now;

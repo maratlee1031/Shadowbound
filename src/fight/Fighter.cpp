@@ -18,6 +18,8 @@ Fighter::~Fighter() = default;
 const char* Fighter::stateName() const { return state_->name(); }
 bool Fighter::canAct() const { return state_->canAct(); }
 bool Fighter::airborne() const { return state_->airborne(); }
+bool Fighter::juggled() const { return state_->juggled(); }
+bool Fighter::pairedVictim() const { return state_->pairedVictim(); }
 bool Fighter::crouching() const { return state_->crouching(); }
 bool Fighter::lying() const { return state_->lying(); }
 bool Fighter::inCombo() const { return state_->inCombo(); }

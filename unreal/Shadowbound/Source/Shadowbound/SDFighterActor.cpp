@@ -325,7 +325,7 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	Mesh->SetVisibility(!F.hidden(), true);
 	// a body juggled in the air (MK1): it turns about its hips as it flies, swinging back at each
 	// blow and springing back, flipping right over at a big one; its limbs flail
-	const bool bJuggled = F.airborne() && FCString::Strcmp(UTF8_TO_TCHAR(F.stateName()), TEXT("juggle")) == 0;
+	const bool bJuggled = F.airborne() && F.juggled();
 	const float Dt = 1.f / 60.f;
 	if (bJuggled)
 	{
