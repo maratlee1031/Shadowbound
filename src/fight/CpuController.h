@@ -50,6 +50,7 @@ struct CpuView {
     const AttackData* attack = nullptr;   // the attack it is doing, or nullptr
     int phase = 0;              // 1 wind-up, 2 blow, 3 recovery (0 not attacking)
     std::string state;          // its FighterState name
+    bool juggled = false;       // flying from a launch or an air hit
     bool airborne = false;
     bool blocking = false;
     bool lying = false;

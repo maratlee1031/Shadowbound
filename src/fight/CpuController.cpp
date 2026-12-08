@@ -167,6 +167,7 @@ CpuView CpuController::look(const Fight& fight, int self) {
     v.attack = other.currentAttack();
     v.phase = other.attackPhase();
     v.state = other.stateName();
+    v.juggled = other.juggled();
     v.airborne = other.airborne();
     v.blocking = other.blocking();
     v.lying = other.lying();
@@ -201,7 +202,7 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
 
     // hit or thrown: nothing to do till it is free again (whatever was planned is off)
     const std::string state = me.stateName();
-    if (state == "hitstun" || state == "juggle" || state == "paired_victim" || state == "dazed") {
+    if (state == "hitstun" || me.juggled() || me.pairedVictim() || state == "dazed") {
         plan_.clear();
         follow_.clear();
         lastPhase_ = 0;
@@ -293,7 +294,7 @@ bool CpuController::answer(const Fight& fight, int self, const CpuView& v) {
     }
 
     // jumping in: meet it with a launcher or an uppercut
-    if (v.airborne && !v.reeling && v.state != "juggle" && v.closing > 0.0 && v.distance < 260.0) {
+    if (v.airborne && !v.reeling && !v.juggled && v.closing > 0.0 && v.distance < 260.0) {
         std::vector<const Option*> up;
         for (const Option& o : options_)
             if (!o.special && (o.attack->hit.launch > 0.0 || o.input == "D2")) up.push_back(&o);
