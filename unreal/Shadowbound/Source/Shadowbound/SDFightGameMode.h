@@ -48,19 +48,9 @@ public:
 
 	// for the HUD
 	const sd::fight::Fight* GetFight() const { return Fight.Get(); }
-	int32 ShownCombo[2] = {0, 0};
-	int32 ShownDamage[2] = {0, 0};
-	float ComboTime[2] = {0.f, 0.f};
 	FString DummyMode = TEXT("stand");
-	// the big words across the screen ("FINISH HIM", "FATALITY", "K.O.") and how long they stay
-	FString Banner;
-	FLinearColor BannerColor = FLinearColor::White;
-	float BannerTime = 0.f;
 	// training: the dummy never runs out of health (T toggles; -sdtraining starts with it on)
 	bool bTraining = false;
-	// KOUNTER / PUNISH under the attacker's health bar, for a moment
-	FString Call[2];
-	float CallTime[2] = {0.f, 0.f};
 	bool IsScripted() const { return bScripted; }
 	// what the player's controls read last frame, shown on screen (to check a pad works)
 	sd::fight::FrameInput LastInput;
@@ -176,7 +166,6 @@ private:
 	int32 CinematicFrames = 0;
 	int32 CinematicTotal = 120;
 	int32 CinematicAttacker = 0;
-	bool bFatalityShown = false;
 	bool bCinematicFatality = false;
 	// a short close-up (MK1's look on a throw or a flashy blow): the lens narrows, the camera moves in,
 	// turns a little round the blow and tilts, then goes back; counted in fight frames

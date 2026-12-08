@@ -197,9 +197,6 @@ void ASDFightGameMode::StartFight()
 	{
 		Cpu->reset();   // a new round: it forgets what it planned
 	}
-	ShownCombo[0] = ShownCombo[1] = 0;
-	ComboTime[0] = ComboTime[1] = 0.f;
-	CallTime[0] = CallTime[1] = 0.f;
 	Shake = 0.f;
 	if (!Segment.IsEmpty())
 	{
@@ -265,9 +262,6 @@ void ASDFightGameMode::StartFight()
 	Puffs.Reset();
 	bShownHidden[0] = bShownHidden[1] = false;
 	EndFrames = 0;
-	bFatalityShown = false;
-	Banner.Empty();
-	BannerTime = 0.f;
 	RoundFrame = 0;
 	ShowFight();
 	CameraFocus = FVector(0.0, 0.0, 100.0);
@@ -494,11 +488,6 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	BannerTime = FMath::Max(0.f, BannerTime - DeltaSeconds);
-	for (int32 i = 0; i < 2; ++i)
-	{
-		CallTime[i] = FMath::Max(0.f, CallTime[i] - DeltaSeconds);
-	}
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (PC && !bScripted)
 	{
@@ -571,10 +560,6 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		{
 			A->Present(float(Accumulator / kFrameTime));
 		}
-	}
-	for (int32 i = 0; i < 2; ++i)
-	{
-		ComboTime[i] = FMath::Max(0.f, ComboTime[i] - DeltaSeconds);
 	}
 	TickBlood(DeltaSeconds * ((ZoomFrames > 0 && bZoomSlow) ? 0.5f : 1.f));
 	TickIntro(DeltaSeconds);
@@ -993,14 +978,6 @@ void ASDFightGameMode::StepFight()
 	{
 		Fight->fighter(1).takeDamage(-Fight->fighter(1).data().health);
 	}
-	// the fatality's word once the kill has played; a new fight a while after the end
-	if (CinematicFrames == 0 && bFatalityShown)
-	{
-		bFatalityShown = false;
-		Banner = TEXT("FATALITY");
-		BannerColor = FLinearColor(0.9f, 0.05f, 0.02f);
-		BannerTime = 3.5f;
-	}
 	// a new fight a while after the end, unless a round manager runs the match (SetAutoRestart(false))
 	if (Fight->winner() >= 0 && !bScripted && bAutoRestart && ++EndFrames > 60 * 7)
 	{
@@ -1089,19 +1066,9 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 		}
 	}
 
-	if (E.type == FightEvent::Type::FinishHim)
+	if (E.type == FightEvent::Type::FinishHim || E.type == FightEvent::Type::KO)
 	{
-		Banner = TEXT("FINISH HIM");
-		BannerColor = FLinearColor(0.95f, 0.1f, 0.05f);
-		BannerTime = 3.f;
-		return;
-	}
-	if (E.type == FightEvent::Type::KO)
-	{
-		Banner = TEXT("K.O.");
-		BannerColor = FLinearColor::White;
-		BannerTime = 3.f;
-		return;
+		return;   // (the HUD's words)
 	}
 	if (E.type == FightEvent::Type::Fatality)
 	{
@@ -1109,8 +1076,6 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 		CinematicAttacker = E.attacker;
 		bCinematicFatality = true;
 		ZoomFrames = 0;
-		bFatalityShown = true;
-		BannerTime = 0.f;
 		return;
 	}
 	if (E.type == FightEvent::Type::FatalBlow)
@@ -1140,11 +1105,6 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 		}
 		return;
 	}
-	if (E.counter || E.punish)
-	{
-		Call[E.attacker] = E.counter ? TEXT("KOUNTER") : TEXT("PUNISH");
-		CallTime[E.attacker] = 1.f;
-	}
 	const Fighter& A = Fight->fighter(E.attacker);
 	const FVector At(E.x, 0.0, E.z);
 	// a body knocked into or about the air swings and flails (a big blow flips it right over)
@@ -1163,9 +1123,6 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 		StartZoom(At, Slam ? 30 : 48, true, Slam ? 0.f : -9.f * float(A.facing()), 0.1f, Slam ? 2.f : 3.f, 0.72f, true);
 		Shake = FMath::Max(Shake, Slam ? 9.f : 5.f);
 	}
-	ShownCombo[E.attacker] = E.combo;
-	ShownDamage[E.attacker] = Fight->comboDamage(E.attacker);
-	ComboTime[E.attacker] = 1.5f;
 	Shake = FMath::Max(Shake, 2.f + E.damage / 12.f);
 	// MK1's hit spark: a see-through pale flash where the blow lands, bigger for a heavy one or a close-up, red-tinged
 	// on a Kounter
