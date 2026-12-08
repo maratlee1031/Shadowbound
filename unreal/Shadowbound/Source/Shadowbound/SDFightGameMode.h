@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "SDCoreIncludes.h"
 #include "SDFightInterfaces.h"
+#include "SDScriptedRun.h"
 #include "SDFightGameMode.generated.h"
 
 class ASDFighterActor;
@@ -137,22 +138,14 @@ private:
 	bool bScriptWaitSerial = false;
 	bool bScriptWaitAir = false;
 	uint32 ScriptSerial = 0;
-	int32 ShotEvery = 0;
-	int32 ShotFrom = 0;      // -sdshotsfrom=N: no screenshots before rendered frame N
-	int32 MaxFrames = 300;
-	int32 FramesRun = 0;
-	FString ShotDir;
-
-	// clip preview mode (-sdpreview=clip,clip,...): plays clips on the left fighter, one after another
-	TArray<FString> Preview;
-	int32 PreviewIndex = 0;
+	// the screenshots (-sdshots=N), the run's end (-sdframes=N) and the clip preview (-sdpreview=clip,clip,...)
+	FSDScriptedRun Run;
 	// the scripted inputs still to send, one per frame (a motion, a jump, a throw)
 	TArray<sd::fight::FrameInput> Pending;
 	bool bPendingPress = false;
 	// a demo reel: the script token "R:sddistance=110;sdhp2=1" starts a new fight with those settings
 	// (the same names as on the command line); where each one began is written to Shots/segments.txt
 	FString Segment;
-	TArray<int32> SegmentStarts;
 	// the dummy's own presses this fight ("sddh=60:2/120:D4/150:F~30": fight frame, then the input;
 	// "F~30" walks forward 30 frames)
 	struct FDummyPress
@@ -272,6 +265,4 @@ private:
 	static constexpr float kVictoryCold = 220.f;
 
 	int32 EndFrames = 0;           // frames since the fight was decided: a new one starts after a while
-	int32 PreviewFrame = 0;
-	void StepPreview();
 };

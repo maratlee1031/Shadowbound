@@ -149,9 +149,7 @@ void ASDFightGameMode::BeginPlay()
 		bScripted = true;
 		Text.ParseIntoArray(Script, TEXT(","));
 	}
-	FParse::Value(FCommandLine::Get(), TEXT("sdshots="), ShotEvery);
-	FParse::Value(FCommandLine::Get(), TEXT("sdshotsfrom="), ShotFrom);
-	FParse::Value(FCommandLine::Get(), TEXT("sdframes="), MaxFrames);
+	Run.Read(FCommandLine::Get());
 	FParse::Value(FCommandLine::Get(), TEXT("sddummy="), DummyMode);
 	// the round's opening shot: -sdintro=silhouette (each fighter, black, turning round to us; the default), faces (each face), versus (the two together)
 	FString Intro;
@@ -163,11 +161,9 @@ void ASDFightGameMode::BeginPlay()
 	const USDGameInstance* SetupGI = USDGameInstance::Get(this);
 	bTraining = FParse::Param(FCommandLine::Get(), TEXT("sdtraining"))
 		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice);
-	ShotDir = FPaths::ProjectSavedDir() / TEXT("Shots");
 	StartFight();
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdpreview="), Text, false))
+	if (Run.IsPreview())
 	{
-		Text.ParseIntoArray(Preview, TEXT(","));
 		Fighters[1]->SetActorHiddenInGame(true);
 		// -sdweapon=/Game/.../Whip.Whip,Frank_Whip_,Frank_Whip_WPN_ : an animated weapon moving with the clips
 		FString Weapon;
@@ -178,7 +174,7 @@ void ASDFightGameMode::BeginPlay()
 		}
 	}
 	// Start / Esc: the pause menu (not in the scripted or preview runs, which play themselves)
-	if (!bScripted && Preview.Num() == 0)
+	if (!bScripted && !Run.IsPreview())
 	{
 		GetWorld()->SpawnActor<ASDPauseMenu>();
 	}
@@ -426,25 +422,20 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 			Fight->fighter(0).addMeter(sd::fight::Fighter::kMeterMax);
 		}
 	}
-	if (Preview.Num() > 0)
+	if (Run.IsPreview())
 	{
-		StepPreview();
-		if (ShotEvery > 0 && FramesRun % ShotEvery == 0)
+		FVector Focus;
+		if (Run.StepPreview(Fighters[0], Focus, PreviewLabel))
 		{
-			FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/p%02d_%03d.png"), *ShotDir, PreviewIndex, PreviewFrame), false, false);
+			CameraFocus = Focus;
 		}
-		++FramesRun;
+		Run.AfterPreviewFrame();
 	}
-	else if (bScripted || ShotEvery > 0)
+	else if (bScripted || Run.TakesShots())
 	{
-		// a minimized window has a tiny back buffer and a screenshot of it fails: wait till it is back
-		if (ShotEvery > 0)
+		if (Run.TakesShots() && !Run.WindowReady(GetWorld()))
 		{
-			const UGameViewportClient* VC = GetWorld()->GetGameViewport();
-			if (!VC || !VC->Viewport || VC->Viewport->GetSizeXY().X < 64)
-			{
-				return;
-			}
+			return;
 		}
 		// one fight frame per rendered frame, so every frame can be captured (none while a round manager
 		// holds the fight: -sdrounds)
@@ -452,16 +443,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		{
 			StepFight();
 		}
-		if (ShotEvery > 0 && FramesRun >= ShotFrom && FramesRun % ShotEvery == 0)
-		{
-			// (-sdshotsui: with the HUD on them)
-			static const bool bWithUi = FParse::Param(FCommandLine::Get(), TEXT("sdshotsui"));
-			FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/f%04d.png"), *ShotDir, FramesRun), bWithUi, false);
-		}
-		if (++FramesRun >= MaxFrames)
-		{
-			FPlatformMisc::RequestExit(false, TEXT("SD script done"));
-		}
+		Run.AfterFightFrame();
 	}
 	else
 	{
@@ -911,29 +893,6 @@ void ASDFightGameMode::StepFight()
 	ShowFight();
 }
 
-// one frame of the clip preview: the clip plays at its own speed, then the next one starts
-void ASDFightGameMode::StepPreview()
-{
-	if (PreviewIndex >= Preview.Num())
-	{
-		FPlatformMisc::RequestExit(false, TEXT("SD preview done"));
-		return;
-	}
-	const FString Name = Preview[PreviewIndex];
-	const double Len = Fighters[0]->ClipLength(Name);
-	PreviewLabel = FString::Printf(TEXT("%s  %.2f s"), *Name, PreviewFrame / 60.0);
-	Fighters[0]->SetActorLocation(FVector(0.0, 0.0, 0.0));
-	Fighters[0]->ShowClip(Name, float(PreviewFrame / 60.0), uint32(PreviewIndex));
-	if (++PreviewFrame > int32(Len * 60.0))
-	{
-		PreviewFrame = 0;
-		++PreviewIndex;
-	}
-	// the camera follows the hips, so poses high in the air stay in the picture
-	const double Hips = Fighters[0]->Mesh->GetBoneLocation(TEXT("pelvis")).Z;
-	CameraFocus = FVector(30.0, 0.0, FMath::Max(100.0, Hips + 10.0));
-}
-
 void ASDFightGameMode::ShowFight()
 {
 	for (int32 i = 0; i < Fighters.Num(); ++i)
@@ -1351,13 +1310,7 @@ FrameInput ASDFightGameMode::ScriptInput()
 	if (Tok == TEXT("R") || Tok.StartsWith(TEXT("R:")))   // the next segment of a demo reel: a new fight
 	{
 		Segment = Tok.Len() > 2 ? Tok.Mid(2).Replace(TEXT(";"), TEXT(" ")) : FString(TEXT(" "));
-		SegmentStarts.Add(FramesRun);
-		FString Lines;
-		for (int32 i = 0; i < SegmentStarts.Num(); ++i)
-		{
-			Lines += FString::Printf(TEXT("%d %d\n"), i, SegmentStarts[i]);
-		}
-		FFileHelper::SaveStringToFile(Lines, *(ShotDir / TEXT("segments.txt")));
+		Run.MarkSegment();
 		Pending.Reset();
 		bPendingPress = bScriptWaitSerial = bScriptWaitAir = false;
 		ScriptWait = 0;
@@ -1526,7 +1479,7 @@ void ASDFightGameMode::UpdateCamera(float DeltaSeconds)
 	};
 	const double Air = FMath::Max(Up(Fight->fighter(0)), Up(Fight->fighter(1)));
 	const FVector Want(Mid, 0.0, kLookZ + 0.8 * Air);
-	if (Preview.Num() == 0)
+	if (!Run.IsPreview())
 	{
 		CameraFocus = FMath::VInterpTo(CameraFocus, Want, DeltaSeconds, 9.f);
 	}
