@@ -21,6 +21,8 @@ namespace
 {
 	// the game's name as it shows
 	const TCHAR* kGameName = TEXT("Shadowbound");
+	constexpr double kPressNameY = 165.0;     // the press screen's name: below the middle
+	constexpr float kPressFadeOut = 0.3f;     // seconds for the press screen's words to go once it is left
 	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	const FLinearColor kGrey(0.58f, 0.58f, 0.6f);
 	const FLinearColor kRed(0.9f, 0.1f, 0.08f);
@@ -52,7 +54,7 @@ namespace
 	// Up Down Left Right (the d-pad); "LT+RT" is two buttons pressed together.
 	struct FPadRow { const TCHAR* Button; const TCHAR* Text; };
 	const FPadRow kPadLeft[] = {{TEXT("LT"), TEXT("Fatal Blow (with RT)")}, {TEXT("LB"), TEXT("Throw")}, {TEXT("View"), TEXT("Training: low health")}};
-	const FPadRow kPadRight[] = {{TEXT("RT"), TEXT("Block")}, {TEXT("RB"), TEXT("Block")}, {TEXT("Menu"), TEXT("Training: full meter")}};
+	const FPadRow kPadRight[] = {{TEXT("RT"), TEXT("Block")}, {TEXT("RB"), TEXT("Block")}, {TEXT("Menu"), TEXT("Pause")}};
 	struct FPadColumn { const TCHAR* Title; TArray<FPadRow> Rows; };
 	const FPadColumn kPadColumns[] = {
 		{TEXT("Left stick"), {{TEXT("LS"), TEXT("Move, as the D-pad")}}},
@@ -104,8 +106,8 @@ namespace
 		{TEXT("Fatal Blow"),
 		 TEXT("When your health falls below 30%, press LT + RT (P on the keyboard) for the Fatal Blow. Blows cannot stop it while it starts, and each fighter has only one."),
 		 TEXT("fatal_blow")},
-		{TEXT("Finish Him"),
-		 TEXT("At no health a fighter stays on their feet, dazed. Any blow knocks them out, or get close and enter your fatality to end the fight in style."),
+		{TEXT("Execution"),
+		 TEXT("In the round that wins the match, a fighter with no health left stays on their feet, dazed, and EXECUTION is called. Wait a moment, then press X (J on the keyboard) to execute them."),
 		 TEXT("fatality")},
 	};
 	constexpr int32 kRuleCount = UE_ARRAY_COUNT(kRules);
@@ -121,8 +123,21 @@ static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 	};
 }
 
-void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
+// a panel over the whole screen, inside Root
+static UCanvasPanel* AddLayer(UWidgetTree* Tree, UCanvasPanel* Root)
 {
+	UCanvasPanel* Layer = Tree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+	UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Layer);
+	Slot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+	Slot->SetOffsets(FMargin(0.f));
+	return Layer;
+}
+
+void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
+{
+	MenuLayer = AddLayer(WidgetTree, Whole);
+	PressLayer = AddLayer(WidgetTree, Whole);
+	UCanvasPanel* Root = MenuLayer;
 	Canvas = Root;
 	Heading = AddText(Root, kGameName, MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
 	BuildTabs(Root);
@@ -146,7 +161,44 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Root)
 
 	ShowTab(0);
 	ShowPage(EPage::Menu);
-	Root->SetRenderOpacity(0.f);
+
+	// the press screen: the name low in the middle (over the fighter's legs: its outline stands above it), the
+	// prompt at the foot; nothing else
+	AddText(PressLayer, FString(kGameName).ToUpper(), MenuFont(96, true, 320), kWhite, FVector2D(0.5, 0.5), FVector2D(0.0, kPressNameY));
+	AddBox(PressLayer, kRed, FVector2D(0.5, 0.5), FVector2D(0.0, kPressNameY + 76.0), FVector2D(90.0, 3.0));
+	PressPrompt = AddText(PressLayer, TEXT("PRESS ANY BUTTON"), MenuFont(20, true, 420), kWhite, FVector2D(0.5, 1.0), FVector2D(0.0, -110.0));
+	PressLayer->SetVisibility(ESlateVisibility::Collapsed);
+	// black over everything for the cut from it to the menu (larger than any screen)
+	Blackout = AddBox(Whole, FLinearColor::Black, FVector2D(0.5, 0.5), FVector2D::ZeroVector, FVector2D(8000.0, 8000.0));
+	SetBlackout(0.f);
+	Whole->SetRenderOpacity(0.f);
+}
+
+void USDTitleWidget::ShowPressScreen()
+{
+	bPress = true;
+	PressTime = 0.f;
+	MenuShown = 0.f;
+	PressGone = 0.f;
+	if (PressLayer)
+	{
+		PressLayer->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+}
+
+void USDTitleWidget::LeavePressScreen(float MenuDelay)
+{
+	bPress = false;
+	MenuWait = MenuDelay;
+}
+
+void USDTitleWidget::SetBlackout(float Alpha)
+{
+	if (Blackout)
+	{
+		Blackout->SetRenderOpacity(Alpha);
+		Blackout->SetVisibility(Alpha > 0.f ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	}
 }
 
 void USDTitleWidget::BuildTabs(UCanvasPanel* Root)
@@ -648,6 +700,34 @@ void USDTitleWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	{
 		RootPanel->SetRenderOpacity(FMath::Clamp(Time / kFadeIn, 0.f, 1.f));
 	}
+	// the press screen: the prompt breathes; once left, its words fade, and the menu comes in after a while
+	if (bPress)
+	{
+		PressTime += DeltaTime;
+	}
+	else
+	{
+		MenuWait -= DeltaTime;
+		PressGone = FMath::Min(1.f, PressGone + DeltaTime / kPressFadeOut);
+	}
+
+	MenuShown = bPress || MenuWait > 0.f ? 0.f : FMath::Min(1.f, MenuShown + DeltaTime / 0.5f);
+	if (MenuLayer && PressLayer)
+	{
+		const float Ease = FMath::SmoothStep(0.f, 1.f, MenuShown);
+		MenuLayer->SetRenderOpacity(Ease);
+		// (hidden outright while it cannot be seen: the round outlines of the buttons' pictures ignore the fade)
+		MenuLayer->SetVisibility(Ease > 0.01f ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Hidden);
+		PressLayer->SetRenderOpacity(1.f - FMath::SmoothStep(0.f, 1.f, PressGone));
+		if (PressLayer->GetVisibility() != ESlateVisibility::Collapsed && PressGone >= 1.f)
+		{
+			PressLayer->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+	if (PressPrompt)
+	{
+		PressPrompt->SetRenderOpacity(0.35f + 0.65f * (0.5f + 0.5f * FMath::Cos(PressTime * 2.6f)));
+	}
 	UpdateClock();
 	// the cards take turns, except while the cursor is on the card or a page is open
 	CardTime += DeltaTime;
@@ -724,6 +804,11 @@ void USDTitleWidget::Refresh()
 
 bool USDTitleWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 {
+	// the press screen takes no menu buttons (any key leaves it: ASDTitleGameMode), nor does the menu as it fades in
+	if (bPress || MenuShown < 0.6f)
+	{
+		return true;
+	}
 	if (Time < 0.4f)
 	{
 		return false;

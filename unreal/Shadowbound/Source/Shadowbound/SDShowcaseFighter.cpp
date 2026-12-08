@@ -1,5 +1,6 @@
 #include "SDShowcaseFighter.h"
 #include "SDFighterActor.h"
+#include "SDLookAsideAnimInstance.h"
 
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetData.h"
@@ -155,10 +156,40 @@ UAnimSequence* ASDShowcaseFighter::FindClip(const FString& Name) const
 
 void ASDShowcaseFighter::PlayIdle()
 {
+	// showcase.json may give a calmer idle for the screens (hands down, face visible): it breathes slowly
+	// back and forth over only the start of the clip (Tick), so the body barely moves
+	if (UAnimSequence* Calm = FindClip(TextOf(CharacterId, TEXT("idle"))))
+	{
+		Mesh->PlayAnimation(Calm, false);
+		Mesh->SetPlayRate(0.f);
+		Mesh->SetPosition(0.f, false);
+		CalmLength = Calm->GetPlayLength();
+		CalmTime = 0.f;
+		return;
+	}
+	CalmLength = 0.f;
+	// else the fight stance, played as made
 	if (UAnimSequence* Idle = FindClip(IdleClip))
 	{
 		Mesh->PlayAnimation(Idle, true);
 		Mesh->SetPlayRate(Speed);
+	}
+}
+
+void ASDShowcaseFighter::StandLookingAside(float Degrees)
+{
+	UAnimSequence* Calm = FindClip(TextOf(CharacterId, TEXT("idle")));
+	UAnimSequence* Clip = Calm ? Calm : FindClip(IdleClip);
+	if (!Clip)
+	{
+		return;
+	}
+	TauntLeft = 0.f;
+	CalmLength = 0.f;   // (the look-aside instance breathes for itself)
+	Mesh->SetAnimInstanceClass(USDLookAsideAnimInstance::StaticClass());
+	if (USDLookAsideAnimInstance* A = Cast<USDLookAsideAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		A->Set(Clip, Speed, Degrees, Calm != nullptr);
 	}
 }
 
@@ -170,6 +201,7 @@ void ASDShowcaseFighter::HoldPose(const FString& Name, float At)
 		Mesh->SetPosition(FMath::Min(At, Clip->GetPlayLength()), false);
 		Mesh->SetPlayRate(0.f);
 		TauntLeft = 0.f;
+		CalmLength = 0.f;
 	}
 }
 
@@ -188,7 +220,8 @@ float ASDShowcaseFighter::PlayClip(const FString& Name, float From)
 	Mesh->PlayAnimation(Clip, false);
 	Mesh->SetPlayRate(Speed);
 	Mesh->SetPosition(From, false);
-	TauntLeft = FMath::Max(Clip->GetPlayLength() - From, 0.01f) / Speed;
+	CalmLength = 0.f;
+	TauntLeft =FMath::Max(Clip->GetPlayLength() - From, 0.01f) / Speed;
 	return TauntLeft;
 }
 
@@ -250,6 +283,15 @@ void ASDShowcaseFighter::Tick(float DeltaSeconds)
 		{
 			PlayIdle();
 		}
+	}
+	if (CalmLength > 0.f)
+	{
+		// one slow breath every kBreathSeconds, over the first kBreathDepth of the calm idle
+		constexpr float kBreathSeconds = 5.f;
+		constexpr float kBreathDepth = 0.25f;
+		CalmTime += DeltaSeconds * Speed;
+		const float In = 0.5f - 0.5f * FMath::Cos(2.f * PI * CalmTime / kBreathSeconds);
+		Mesh->SetPosition(In * kBreathDepth * CalmLength, false);
 	}
 	if (MoveTime < MoveTotal)
 	{

@@ -8,8 +8,10 @@
 #include "Engine/World.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Engine/Engine.h"
+#include "Engine/PointLight.h"
 #include "Engine/PostProcessVolume.h"
 #include "Components/LightComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -41,6 +43,34 @@ namespace
 	constexpr float kBlurFstop = 1.0f;
 	constexpr float kSensorWidth = 36.f;        // mm: full frame (ASDMenuGameMode::Lens)
 	constexpr double kNearFocus = 100.0;        // cm
+
+	// the press screen: Gideon (the host) alone in the dark in the middle of the stage, his back to the camera,
+	// his head turned enough to show the side of his face. The cave's lights do not reach him; only two lights in
+	// front of him (behind him, to the camera) draw his edges: red on one side, cold on the other
+	const TCHAR* kHostId = TEXT("gideon");
+	constexpr float kHostTurn = -125.f;         // SetFacing's turn to the camera: negative, away from it (-80: his face
+	                                            // in profile, to the left; -170: straight away)
+	constexpr float kHeadTurn = -40.f;          // his head turned back over his shoulder (a yaw), the side of his face
+	                                            // to the camera
+	constexpr double kPressDistance = 520.0;
+	constexpr double kPressCreep = 40.0;        // how much closer the camera has come after kPressCreepTime
+	constexpr float kPressCreepTime = 40.f;
+	constexpr double kPressHeight = 120.0;
+	constexpr double kPressLook = 125.0;
+	constexpr float kPressFov = 40.f;
+	constexpr float kHostRim = 750.f;           // cd: the red edge light
+	constexpr float kHostCold = 300.f;          // cd: the cold one
+	constexpr float kPressDim = 0.38f;           // the whole picture darker while he stands there (times its colour)
+	// leaving it: the camera rushes straight in at him, faster and faster, as the screen goes black; then the cut
+	// to the menu's own shot, and the black clears
+	constexpr float kRush = 0.75f;
+	constexpr double kRushTo = 110.0;           // cm from his head where the rush ends (his shoulders filling the picture)
+	constexpr float kRushFov = 30.f;
+	constexpr float kDarkFrom = 0.3f;           // the screen going black, from .. to (seconds after the press)
+	constexpr float kDarkTo = 0.75f;
+	constexpr float kCut = 0.9f;
+	constexpr float kClear = 0.6f;              // seconds after the cut for the black to clear
+	constexpr float kMenuDelay = 1.1f;          // the menu comes in after the cut
 
 	// data/kombat.json, characters.<id> (read once)
 	TSharedPtr<FJsonObject> KombatOf(const FString& Id)
@@ -172,16 +202,104 @@ void ASDTitleGameMode::BeginPlay()
 	}
 	// -sdstory=N (testing): opens the character page of card N
 	int32 Story = -1;
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdstory="), Story))
+	const bool bStory = FParse::Value(FCommandLine::Get(), TEXT("sdstory="), Story);
+	if (bStory)
 	{
 		TitleScreen->ShowStory(Story);
 	}
 	// -sdpage=controls / -sdpage=rulesN (testing): opens the Controls page or How to Play's page N
 	FString Page;
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdpage="), Page))
+	const bool bPage = FParse::Value(FCommandLine::Get(), TEXT("sdpage="), Page);
+	if (bPage)
 	{
 		TitleScreen->OpenPageForTest(Page);
 	}
+	// PRESS ANY BUTTON first, the first time only (not on coming back from a fight; -sdnopress for testing)
+	USDGameInstance* GI = USDGameInstance::Get(this);
+	if (GI && !GI->bPastPressScreen && !bStory && !bPage && !FParse::Param(FCommandLine::Get(), TEXT("sdnopress")))
+	{
+		TitleScreen->ShowPressScreen();
+		bOnPress = true;
+		BuildHost();
+		FParse::Value(FCommandLine::Get(), TEXT("sdleaveat="), LeaveAt);
+		UpdateCamera(0.f);
+	}
+}
+
+void ASDTitleGameMode::BuildHost()
+{
+	// -sdhost=N (testing): card N's character instead
+	int32 Pick = Playable.IndexOfByPredicate([](const FSDCharacterInfo& C) { return C.Id == kHostId; });
+	FParse::Value(FCommandLine::Get(), TEXT("sdhost="), Pick);
+	if (!Playable.IsValidIndex(Pick))
+	{
+		return;
+	}
+	Host = GetWorld()->SpawnActor<ASDShowcaseFighter>(Centre, FRotator::ZeroRotator);
+	if (!Host)
+	{
+		return;
+	}
+	// -sdhostturn=Degrees, -sdheadturn=Degrees (testing): other turns
+	float Turn = kHostTurn;
+	float HeadTurn = kHeadTurn;
+	FParse::Value(FCommandLine::Get(), TEXT("sdhostturn="), Turn);
+	FParse::Value(FCommandLine::Get(), TEXT("sdheadturn="), HeadTurn);
+	Host->SetCharacter(Playable[Pick], kStoryTint, true, Turn);
+	Host->StandLookingAside(HeadTurn);
+	// lit only by his own lights (lighting channel 1), not by the cave's: his back, to the camera, stays dark
+	TArray<UPrimitiveComponent*> Parts;
+	Host->GetComponents(Parts);
+	for (UPrimitiveComponent* P : Parts)
+	{
+		P->SetLightingChannels(false, true, false);
+	}
+	// his edge lights, in front of him: red on the right, cold on the left (they light the mist and the ground
+	// too: a glow beyond him)
+	struct FEdge
+	{
+		FVector At;
+		float Candelas;
+		FLinearColor Color;
+	};
+	const FEdge Edges[] = {{FVector(70.0, -120.0, 200.0), kHostRim, FLinearColor(1.f, 0.14f, 0.07f)},
+		{FVector(-80.0, -130.0, 190.0), kHostCold, FLinearColor(0.6f, 0.72f, 1.f)}};
+	for (const FEdge& E : Edges)
+	{
+		if (APointLight* L = SpawnPointLight(Centre + E.At, E.Candelas, E.Color, 420.f))
+		{
+			UPointLightComponent* C = L->PointLightComponent;
+			C->SetSourceRadius(25.f);
+			C->SetSoftSourceRadius(25.f);
+			C->SetSpecularScale(0.6f);
+			C->SetVolumetricScatteringIntensity(0.1f);   // a faint glow in the mist, not a pink haze
+			C->SetLightingChannels(true, true, false);
+			HostLights.Add(L);
+		}
+	}
+}
+
+void ASDTitleGameMode::LeavePress()
+{
+	bOnPress = false;
+	PushTime = 0.f;
+	if (TitleScreen)
+	{
+		TitleScreen->LeavePressScreen(kMenuDelay);
+	}
+	if (USDGameInstance* GI = USDGameInstance::Get(this))
+	{
+		GI->bPastPressScreen = true;
+	}
+}
+
+void ASDTitleGameMode::PressView(FVector& Pos, FRotator& Rot, float& Fov) const
+{
+	const double Creep = FMath::Clamp(PressClock / kPressCreepTime, 0.f, 1.f);
+	const double Distance = kPressDistance - kPressCreep * (1.0 - FMath::Square(1.0 - Creep));
+	Pos = Centre + FVector(0.0, Distance, kPressHeight);
+	Rot = (Centre + FVector(0.0, 0.0, kPressLook) - Pos).Rotation();
+	Fov = kPressFov;
 }
 
 void ASDTitleGameMode::BuildStoryStage()
@@ -333,6 +451,39 @@ void ASDTitleGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Time += DeltaSeconds;
+	// the press screen: any key or button at all goes on to the menu
+	if (bOnPress && IsWarmedUp())
+	{
+		PressClock += DeltaSeconds;
+		if (TitleScreen && TitleScreen->IsPressReady() && (AnyKeyJustPressed() || (LeaveAt >= 0.f && PressClock >= LeaveAt)))
+		{
+			UE_LOG(LogTemp, Log, TEXT("[SD] press screen left after %.1f s"), PressClock);
+			LeavePress();
+		}
+	}
+	else if (PushTime >= 0.f)
+	{
+		// left: the rush in and the black, then the cut (Gideon and his lights go: the menu is another shot)
+		PushTime += DeltaSeconds;
+		if (PushTime >= kCut && Host)
+		{
+			Host->Destroy();
+			Host = nullptr;
+			for (AActor* L : HostLights)
+			{
+				if (L)
+				{
+					L->Destroy();
+				}
+			}
+			HostLights.Reset();
+		}
+		if (TitleScreen && PushTime < kCut + kClear + 0.5f)
+		{
+			TitleScreen->SetBlackout(PushTime < kCut ? FMath::SmoothStep(kDarkFrom, kDarkTo, PushTime)
+				: 1.f - FMath::SmoothStep(kCut, kCut + kClear, PushTime));
+		}
+	}
 	// the character page: one move after another, a breath in the stance between them
 	if (StoryShown >= 0 && StoryFighter)
 	{
@@ -379,6 +530,27 @@ void ASDTitleGameMode::UpdateCamera(float DeltaSeconds)
 	FRotator Rot = (Look - Pos).Rotation();
 	float Fov = DriftFov;
 	double Focus = kNearFocus;
+
+	// the press screen; once it is left, the rush in at the host until the cut to the shot above
+	if (bOnPress || (PushTime >= 0.f && PushTime < kCut))
+	{
+		FVector PressPos;
+		FRotator PressRot;
+		float PressFov;
+		PressView(PressPos, PressRot, PressFov);
+		Pos = PressPos;
+		Rot = PressRot;
+		Fov = PressFov;
+		if (!bOnPress && Host)
+		{
+			const float U = FMath::Pow(FMath::Clamp(PushTime / kRush, 0.f, 1.f), 3.f);   // faster and faster
+			const FVector Head = HeadOf(Host);
+			const FVector End = Head + (PressPos - Head).GetSafeNormal() * kRushTo;
+			Pos = FMath::Lerp(PressPos, End, double(U));
+			Rot = FQuat::Slerp(PressRot.Quaternion(), (Head - End).Rotation().Quaternion(), U).Rotator();
+			Fov = FMath::Lerp(PressFov, kRushFov, U);
+		}
+	}
 
 	// a page with fighters on it: the camera goes to them (and follows the moves that carry them about);
 	// any page: the stage blurs
@@ -428,6 +600,10 @@ void ASDTitleGameMode::UpdateCamera(float DeltaSeconds)
 	S.DepthOfFieldFstop = 1.f / FMath::Lerp(1.f / 64.f, 1.f / Open, Blur);
 	S.DepthOfFieldMinFstop = Open;
 	S.DepthOfFieldSensorWidth = Sensor;
+	// the press screen (until the cut) darker all over; -sdpressdim=X (testing): another darkness
+	static float Dim = [] { float D = kPressDim; FParse::Value(FCommandLine::Get(), TEXT("sdpressdim="), D); return D; }();
+	S.bOverride_SceneColorTint = bOnPress || (PushTime >= 0.f && PushTime < kCut);
+	S.SceneColorTint = FLinearColor(Dim, Dim, Dim);
 	Lens->PostProcessBlendWeight = 1.f;
 }
 

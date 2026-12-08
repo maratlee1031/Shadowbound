@@ -211,6 +211,37 @@ void ASDMenuGameMode::EnsureSecondPlayer()
 	}
 }
 
+bool ASDMenuGameMode::AnyKeyJustPressed() const
+{
+	static TArray<FKey> Keys;
+	if (Keys.Num() == 0)
+	{
+		EKeys::GetAllKeys(Keys);
+		// buttons only: not the catch-all AnyKey, not the mouse's wheel, not a stick leaning (a worn stick drifts)
+		Keys.RemoveAll([](const FKey& K)
+		{
+			return K.IsAxis1D() || K.IsAxis2D() || K.IsAxis3D() || K.IsTouch() || K.IsGesture() || K == EKeys::AnyKey
+				|| K == EKeys::MouseScrollUp || K == EKeys::MouseScrollDown || K == EKeys::MouseWheelAxis
+				|| K.GetFName().ToString().Contains(TEXT("Stick_"));
+		});
+	}
+	for (int32 Player = 0; Player < 2; ++Player)
+	{
+		if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, Player))
+		{
+			for (const FKey& K : Keys)
+			{
+				if (PC->WasInputKeyJustPressed(K))
+				{
+					UE_LOG(LogTemp, Log, TEXT("[SD] any key: %s (player %d)"), *K.ToString(), Player);
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
 bool ASDMenuGameMode::LoadCave(FVector& Centre)
 {
 	if (!FPackageName::DoesPackageExist(kCaveMaps[0]) || FParse::Param(FCommandLine::Get(), TEXT("sdnocave")))

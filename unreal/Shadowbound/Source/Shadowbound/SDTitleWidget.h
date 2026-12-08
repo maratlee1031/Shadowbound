@@ -11,6 +11,8 @@ class UTexture;
 class UTexture2D;
 class UWidget;
 
+// When the game starts, first only the game's name and PRESS ANY BUTTON under it, over the drifting stage;
+// any key or button brings in the main menu.
 // The main menu, over the stage. Top left: the game's name, a row of tabs (Versus, Practice, Learn;
 // LB / RB or left / right switch them) and the chosen tab's items. Bottom left: a row of icons (Controls,
 // Quit) and the buttons' hints. Controls opens the pad's buttons (and a Keyboard tab); How to Play, pages of rules
@@ -33,6 +35,15 @@ public:
 	void ShowStory(int32 Card);
 	// testing (-sdpage=): "controls", "controlskeys", or "rules" and a page number
 	void OpenPageForTest(const FString& Page);
+	// the start: only the name and PRESS ANY BUTTON, until LeavePressScreen
+	void ShowPressScreen();
+	// its words fade at once; the menu comes in `MenuDelay` seconds later (once the camera has come to it)
+	void LeavePressScreen(float MenuDelay = 0.f);
+	// black over everything, 0..1 (the cut from the press screen to the menu)
+	void SetBlackout(float Alpha);
+	bool IsOnPressScreen() const { return bPress; }
+	// long enough on it that a key still held from before does not skip it
+	bool IsPressReady() const { return bPress && PressTime > 0.6f; }
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
@@ -87,6 +98,21 @@ private:
 	TArray<FCard> Cards;
 	int32 CardShown = -1;
 	float CardTime = 0.f;
+	bool bPress = false;     // on the press screen
+	float PressTime = 0.f;
+	float MenuShown = 1.f;   // 0..1: the menu fading in over the press screen as it goes
+	float PressGone = 1.f;   // 0..1: the press screen's words fading out once it is left
+	float MenuWait = 0.f;    // seconds until the menu starts to come in
+
+	// everything of the menu, and the press screen over it
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> MenuLayer;
+	UPROPERTY(Transient)
+	TObjectPtr<UCanvasPanel> PressLayer;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PressPrompt;
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Blackout;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Heading;

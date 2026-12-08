@@ -42,6 +42,9 @@ public:
 	void SetSpeed(float InSpeed) { Speed = FMath::Max(InSpeed, 0.05f); }
 
 	void PlayIdle();
+	// stands in its idle (as PlayIdle) with its head turned `Degrees` aside (a yaw: positive clockwise from above), for a still
+	// shot; any clip played afterwards ends it
+	void StandLookingAside(float Degrees);
 	// plays the taunt once, then the stance again; returns how long the taunt takes (0 if it has none)
 	float PlayTaunt();
 	// plays a clip once from `From` seconds in, then the stance again; returns how long it plays (0 if it has none)
@@ -70,6 +73,8 @@ private:
 	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under the character's anim folder
 	float TauntLeft = 0.f;
 	float Speed = 1.f;
+	float CalmLength = 0.f;   // the calm idle's length while it breathes (0: not breathing)
+	float CalmTime = 0.f;
 
 	FVector MoveFrom = FVector::ZeroVector;
 	FVector MoveTarget = FVector::ZeroVector;

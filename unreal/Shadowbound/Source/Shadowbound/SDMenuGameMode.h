@@ -37,6 +37,8 @@ protected:
 
 	// a second local player, so a second pad can steer (the window is never split)
 	void EnsureSecondPlayer();
+	// any key or button at all (not a stick's or the mouse's movement) went down this frame, on either player
+	bool AnyKeyJustPressed() const;
 	// the screen opens black (its words hidden, no input) until what it shows is loaded in full: false till then
 	bool IsWarmedUp() const { return bWarm; }
 

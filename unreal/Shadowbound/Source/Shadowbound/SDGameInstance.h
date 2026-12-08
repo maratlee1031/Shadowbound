@@ -107,6 +107,9 @@ public:
 	// false when the fight map was opened straight from the editor: the fight then uses its defaults
 	bool HasMatchSetup() const { return bHasSetup; }
 
+	// the title's "press any button" has been passed (it shows only when the game starts, not on coming back)
+	bool bPastPressScreen = false;
+
 	// written by the fight (ISDFightHost::EndMatch), read by the result screen
 	void SetMatchResult(const FSDMatchResult& InResult) { Result = InResult; }
 	const FSDMatchResult& GetMatchResult() const { return Result; }

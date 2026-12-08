@@ -10,7 +10,8 @@ class ASDShowcaseFighter;
 class USDTitleWidget;
 
 // The title screen (map /Game/SD/Maps/Title): only the stage, the camera drifting slowly round it, with
-// the menu over it. While a page is open (Controls, How to Play, a character's page) the stage behind is
+// the menu over it. The first time, PRESS ANY BUTTON comes first: Gideon (the host) alone in the dark, his back
+// to the camera; a press sends the camera rushing in at him as the screen goes black, then cuts to the menu. While a page is open (Controls, How to Play, a character's page) the stage behind is
 // blurred (the camera's depth of field); on the character page and How to Play a fighter (or two) stands
 // in the middle of the stage, in focus in the left half of the screen, doing its moves in slow motion.
 UCLASS()
@@ -41,6 +42,11 @@ private:
 	// the backdrop (the ASIAN_Cave pack), if it is there; false: none
 	bool LoadCave();
 	void BuildStoryStage();
+	void BuildHost();
+	// off the press screen: its words go, the camera rushes in at the host, black, the cut to the menu
+	void LeavePress();
+	// the press screen's camera: behind the host, closing in very slowly
+	void PressView(FVector& Pos, FRotator& Rot, float& Fov) const;
 	void RunDemoStep();
 	void UpdateCamera(float DeltaSeconds);
 	// where the camera stands to frame the page's fighter(s) in the left half, and its field of view
@@ -65,11 +71,21 @@ private:
 	float Blur = 0.f;                    // 0..1: how far the background has blurred
 	float Framed = 0.f;                  // 0..1: how far the camera has gone from its drift to the page's fighters
 	FVector PageAim = FVector::ZeroVector;   // the point the page camera keeps in the left half (smoothed)
+	bool bOnPress = false;               // PRESS ANY BUTTON is up
+	float PressClock = 0.f;              // seconds on the press screen
+	float LeaveAt = -1.f;                // -sdleaveat=N (testing): leaves the press screen by itself after N seconds
+	float PushTime = -1.f;               // seconds since the press screen was left (-1: it never showed)
 
 	// the page fighters' lights (SpawnFighterLights), and each one's full strength
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ULightComponent>> PageLights;
 	TArray<float> PageLightStrength;
+	// the host's edge lights (gone with it at the cut)
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> HostLights;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ASDShowcaseFighter> Host;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ASDShowcaseFighter> StoryFighter;
