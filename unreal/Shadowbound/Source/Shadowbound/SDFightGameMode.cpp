@@ -28,6 +28,7 @@
 #include "SDFighterActor.h"
 #include "SDGameInstance.h"
 #include "SDHUD.h"
+#include "SDInputSources.h"
 #include "SDPauseMenu.h"
 #include "SDHitSpark.h"
 #include "NiagaraComponent.h"
@@ -66,6 +67,7 @@ void ASDFightGameMode::BeginPlay()
 	}
 
 	// the two characters: from the select screen when the game came through it (the command line still wins)
+	TUniquePtr<InputSource> Cpu;   // the computer, when it plays the right side
 	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
 	{
 		for (int32 i = 0; i < 2; ++i)
@@ -143,12 +145,8 @@ void ASDFightGameMode::BeginPlay()
 		PC->bShowMouseCursor = true;
 	}
 
-	FString Text;
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdscript="), Text, false))
-	{
-		bScripted = true;
-		Text.ParseIntoArray(Script, TEXT(","));
-	}
+	FString Script;
+	bScripted = FParse::Value(FCommandLine::Get(), TEXT("sdscript="), Script, false);
 	Run.Read(FCommandLine::Get());
 	FParse::Value(FCommandLine::Get(), TEXT("sddummy="), DummyMode);
 	// the round's opening shot: -sdintro=silhouette (each fighter, black, turning round to us; the default), faces (each face), versus (the two together)
@@ -161,6 +159,37 @@ void ASDFightGameMode::BeginPlay()
 	const USDGameInstance* SetupGI = USDGameInstance::Get(this);
 	bTraining = FParse::Param(FCommandLine::Get(), TEXT("sdtraining"))
 		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice);
+	// each side's controls: the left is the player (or the script), the right the second player, the
+	// computer or the training dummy
+	if (bScripted)
+	{
+		TUniquePtr<FSDScriptInput> S = MakeUnique<FSDScriptInput>(Script);
+		ScriptPlayer = S.Get();
+		Inputs[0] = MoveTemp(S);
+	}
+	else
+	{
+		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(this, 0);
+		Pads[0] = P.Get();
+		Inputs[0] = MoveTemp(P);
+	}
+	if (bSecondPlayer)
+	{
+		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(this, 1);
+		Pads[1] = P.Get();
+		Inputs[1] = MoveTemp(P);
+	}
+	else if (Cpu && !bScripted)
+	{
+		Inputs[1] = MoveTemp(Cpu);
+	}
+	else
+	{
+		TUniquePtr<FSDDummyInput> D = MakeUnique<FSDDummyInput>(DummyMode);
+		Dummy = D.Get();
+		Inputs[1] = MoveTemp(D);
+	}
+
 	StartFight();
 	if (Run.IsPreview())
 	{
@@ -190,9 +219,12 @@ void ASDFightGameMode::StartFight()
 	Fight = MakeUnique<sd::fight::Fight>(*Library, CharacterIds[0], CharacterIds[1], Distance);
 	ASDHitSpark::Preload();   // the first blow has its spark too
 	Fight->addListener(&Events);
-	if (Cpu)
+	for (TUniquePtr<InputSource>& In : Inputs)
 	{
-		Cpu->reset();   // a new round: it forgets what it planned
+		if (In)
+		{
+			In->reset();   // a new round: the computer forgets what it planned
+		}
 	}
 	Shake = 0.f;
 	if (!Segment.IsEmpty())
@@ -205,32 +237,9 @@ void ASDFightGameMode::StartFight()
 	{
 		Fight->fighter(0).addMeter(sd::fight::Fighter::kMeterMax);
 	}
-	DummyPresses.Reset();
-	FString Presses;
-	if (FParse::Value(Src, TEXT("sddh="), Presses))
+	if (Dummy)
 	{
-		TArray<FString> Items;
-		Presses.ParseIntoArray(Items, TEXT("/"));
-		for (const FString& Item : Items)
-		{
-			FString At, What, Hold;
-			if (!Item.Split(TEXT(":"), &At, &What) || What.IsEmpty()) continue;
-			FDummyPress DP;
-			DP.At = FCString::Atoi(*At);
-			if (What.Split(TEXT("~"), &What, &Hold))   // a direction held a while (a walk)
-			{
-				DP.Hold = FCString::Atoi(*Hold);
-				What += TEXT("0");
-			}
-			FrameInput P;   // the dummy faces left: its forward is to the left
-			const TCHAR D = What.Len() > 1 ? What[0] : TEXT(' ');
-			P.x = D == TEXT('F') ? -1 : D == TEXT('B') ? 1 : 0;
-			P.y = D == TEXT('D') ? -1 : D == TEXT('U') ? 1 : 0;
-			const TCHAR B = What[What.Len() - 1];
-			P.held = B == TEXT('1') ? kButton1 : B == TEXT('2') ? kButton2 : B == TEXT('3') ? kButton3 : B == TEXT('4') ? kButton4 : 0;
-			DP.In = P;
-			DummyPresses.Add(DP);
-		}
+		Dummy->LoadPresses(Src);
 	}
 	int32 Hp = 0;
 	if (FParse::Value(Src, TEXT("sdhp="), Hp) && Hp > 0)
@@ -886,9 +895,16 @@ void ASDFightGameMode::StepFight()
 		return;
 	}
 	++RoundFrame;
-	const FrameInput Left = bScripted ? ScriptInput() : ReadPlayer();
+	const FrameInput Left = Inputs[0]->nextInput(*Fight, 0);
+	if (ScriptPlayer && ScriptPlayer->TakeSegment(Segment))
+	{
+		// the script's next segment of a demo reel: a new fight with its settings
+		Run.MarkSegment();
+		StartFight();
+	}
 	LastInput = Left;
-	const FrameInput Right = bSecondPlayer ? ReadPlayer(1) : (Cpu && !bScripted) ? Cpu->nextInput(*Fight, 1) : DummyInput();
+	const FrameInput Right = Inputs[1]->nextInput(*Fight, 1);
+	bPadSeen = (Pads[0] && Pads[0]->HasSeenPad()) || (Pads[1] && Pads[1]->HasSeenPad());
 	Fight->step(Left, Right);
 	ShowFight();
 }
@@ -1206,218 +1222,6 @@ void ASDFightGameMode::TickBlood(float DeltaSeconds)
 		Smoke->ClearInstances();
 		Smoke->AddInstances(Clouds, false);
 	}
-}
-
-FrameInput ASDFightGameMode::ReadPlayer(int32 Index)
-{
-	FrameInput In;
-	APlayerController* PC = UGameplayStatics::GetPlayerController(this, Index);
-	if (!PC)
-	{
-		return In;
-	}
-	auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); };
-	const float StickX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
-	const float StickY = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
-	const bool Right = Down(EKeys::D) || Down(EKeys::Right) || Down(EKeys::Gamepad_DPad_Right) || StickX > 0.5f;
-	const bool Left = Down(EKeys::A) || Down(EKeys::Left) || Down(EKeys::Gamepad_DPad_Left) || StickX < -0.5f;
-	const bool Up = Down(EKeys::W) || Down(EKeys::Up) || Down(EKeys::Gamepad_DPad_Up) || StickY > 0.5f;
-	const bool Dn = Down(EKeys::S) || Down(EKeys::Down) || Down(EKeys::Gamepad_DPad_Down) || StickY < -0.5f;
-	In.x = (Right ? 1 : 0) - (Left ? 1 : 0);
-	In.y = (Up ? 1 : 0) - (Dn ? 1 : 0);
-	uint8 Held = 0;
-	if (Down(EKeys::U) || Down(EKeys::Gamepad_FaceButton_Left)) Held |= kButton1;     // □
-	if (Down(EKeys::I) || Down(EKeys::Gamepad_FaceButton_Top)) Held |= kButton2;      // △
-	if (Down(EKeys::J) || Down(EKeys::Gamepad_FaceButton_Bottom)) Held |= kButton3;   // ✕
-	if (Down(EKeys::K) || Down(EKeys::Gamepad_FaceButton_Right)) Held |= kButton4;    // ○
-	if (Down(EKeys::L) || Down(EKeys::Gamepad_RightTrigger) || Down(EKeys::Gamepad_RightShoulder)) Held |= kBlock;   // RT 擋
-	if (Down(EKeys::O) || Down(EKeys::Gamepad_LeftShoulder)) Held |= kThrow;                                           // LB 摔
-	if (Down(EKeys::Gamepad_LeftTrigger)) Held |= kStance;                                                               // LT (+RT: fatal blow)
-	if (Down(EKeys::P)) Held |= kStance | kBlock;                                                                        // keyboard fatal blow
-	In.held = Held;
-	for (const FKey& K : {EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top, EKeys::Gamepad_FaceButton_Bottom,
-						  EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})
-	{
-		bPadSeen |= Down(K);
-	}
-	bPadSeen |= FMath::Abs(StickX) > 0.5f || FMath::Abs(StickY) > 0.5f;
-	return In;
-}
-
-FrameInput ASDFightGameMode::DummyInput() const
-{
-	FrameInput In;
-	const int32 Now = Fight->frame();
-	for (const FDummyPress& P : DummyPresses)
-	{
-		if (P.Hold > 0 ? (Now >= P.At && Now < P.At + P.Hold) : (Now == P.At || Now == P.At - 1))   // the direction a frame early, then the button
-		{
-			In = P.In;
-			if (Now == P.At - 1) In.held = 0;
-			return In;
-		}
-	}
-	if (DummyMode == TEXT("block"))
-	{
-		In.held = kBlock;
-	}
-	else if (DummyMode == TEXT("crouch"))
-	{
-		In.y = -1;
-		In.held = kBlock;
-	}
-	return In;
-}
-
-// Plays the script like a player: each input a few frames after the attack before it came out;
-// "air" waits for the other fighter to be launched, "wN" waits N frames.
-FrameInput ASDFightGameMode::ScriptInput()
-{
-	FrameInput In;
-	const Fighter& Me = Fight->fighter(0);
-	if (Pending.Num() > 0)
-	{
-		In = Pending[0];
-		Pending.RemoveAt(0);
-		if (Pending.Num() == 0 && bPendingPress)
-		{
-			bPendingPress = false;
-			ScriptSerial = Me.anim().serial;
-			bScriptWaitSerial = true;
-			ScriptWait = 0;
-		}
-		return In;
-	}
-	if (bScriptWaitAir)
-	{
-		if (!Fight->fighter(1).airborne()) return In;
-		bScriptWaitAir = false;
-		ScriptWait = 6;
-	}
-	if (bScriptWaitSerial)
-	{
-		if (Me.anim().serial == ScriptSerial && ScriptWait-- > -60) return In;
-		bScriptWaitSerial = false;
-		ScriptWait = 6;
-	}
-	if (ScriptWait > 0)
-	{
-		--ScriptWait;
-		return In;
-	}
-	if (ScriptPos >= Script.Num()) return In;
-	FString Tok = Script[ScriptPos++].TrimStartAndEnd();
-	if (Tok == TEXT("R") || Tok.StartsWith(TEXT("R:")))   // the next segment of a demo reel: a new fight
-	{
-		Segment = Tok.Len() > 2 ? Tok.Mid(2).Replace(TEXT(";"), TEXT(" ")) : FString(TEXT(" "));
-		Run.MarkSegment();
-		Pending.Reset();
-		bPendingPress = bScriptWaitSerial = bScriptWaitAir = false;
-		ScriptWait = 0;
-		StartFight();
-		return FrameInput();
-	}
-	// "BF2!": a special enhanced (擋 pressed right after the button)
-	const bool bEnhance = Tok.EndsWith(TEXT("!"));
-	if (bEnhance)
-	{
-		Tok.LeftChopInline(1);
-	}
-	if (Tok == TEXT("air"))
-	{
-		bScriptWaitAir = true;
-		return In;
-	}
-	if (Tok.StartsWith(TEXT("w")))
-	{
-		ScriptWait = FCString::Atoi(*Tok.Mid(1));
-		return In;
-	}
-	auto Stick = [](TCHAR D)
-	{
-		FrameInput S;
-		S.x = D == TEXT('F') ? 1 : D == TEXT('B') ? -1 : 0;
-		S.y = D == TEXT('D') ? -1 : D == TEXT('U') ? 1 : 0;
-		return S;
-	};
-	auto Queue = [&](const FrameInput& F) { Pending.Add(F); };
-	if (Tok == TEXT("HF") || Tok == TEXT("HB"))   // walk forward / back for half a second
-	{
-		FrameInput S;
-		S.x = Tok == TEXT("HF") ? 1 : -1;
-		for (int32 k = 0; k < 30; ++k)
-		{
-			Queue(S);
-		}
-		return ScriptInput();
-	}
-	if (Tok == TEXT("JH"))   // up-forward held a moment: a jump out of a launcher that landed
-	{
-		FrameInput S;
-		S.y = 1;
-		S.x = 1;
-		for (int32 k = 0; k < 8; ++k)
-		{
-			Queue(S);
-		}
-		return ScriptInput();
-	}
-	if (Tok == TEXT("J") || Tok == TEXT("JU") || Tok == TEXT("JB"))
-	{
-		FrameInput S;
-		S.y = 1;
-		S.x = Tok == TEXT("J") ? 1 : Tok == TEXT("JB") ? -1 : 0;
-		Queue(S);
-		return ScriptInput();
-	}
-	if (Tok == TEXT("FF") || Tok == TEXT("BB"))
-	{
-		Queue(Stick(Tok[0]));
-		Queue(FrameInput());
-		Queue(Stick(Tok[0]));
-		ScriptWait = 6;
-		return ScriptInput();
-	}
-	if (Tok == TEXT("T") || Tok == TEXT("BT") || Tok == TEXT("FB"))
-	{
-		FrameInput S = Tok == TEXT("BT") ? Stick(TEXT('B')) : FrameInput();
-		S.held = Tok == TEXT("FB") ? uint8(kBlock | kStance) : uint8(kThrow);
-		Queue(S);
-		Queue(FrameInput());
-		ScriptWait = 10;
-		return ScriptInput();
-	}
-	if (Tok.Len() >= 3 && FChar::IsDigit(Tok[Tok.Len() - 1]))   // a special: a motion, then the button
-	{
-		for (int32 k = 0; k < Tok.Len() - 2; ++k)
-		{
-			Queue(Stick(Tok[k]));
-		}
-		FrameInput Last = Stick(Tok[Tok.Len() - 2]);
-		const TCHAR B = Tok[Tok.Len() - 1];
-		Last.held = B == TEXT('1') ? kButton1 : B == TEXT('2') ? kButton2 : B == TEXT('3') ? kButton3 : kButton4;
-		Queue(Last);
-		Queue(FrameInput());
-		if (bEnhance)
-		{
-			FrameInput Bl;
-			Bl.held = kBlock;
-			Queue(FrameInput());
-			Queue(Bl);
-			Queue(FrameInput());
-		}
-		bPendingPress = true;
-		return ScriptInput();
-	}
-	const TCHAR Dir = Tok.Len() > 1 ? Tok[0] : TEXT(' ');
-	const TCHAR Btn = Tok[Tok.Len() - 1];
-	In.x = Dir == TEXT('F') ? 1 : Dir == TEXT('B') ? -1 : 0;
-	In.y = Dir == TEXT('D') ? -1 : Dir == TEXT('U') ? 1 : 0;
-	In.held = Btn == TEXT('1') ? kButton1 : Btn == TEXT('2') ? kButton2 : Btn == TEXT('3') ? kButton3 : kButton4;
-	ScriptSerial = Me.anim().serial;
-	bScriptWaitSerial = true;
-	ScriptWait = 0;
-	return In;
 }
 
 void ASDFightGameMode::FaceView(int32 Index, FVector& Loc, FVector& Look) const

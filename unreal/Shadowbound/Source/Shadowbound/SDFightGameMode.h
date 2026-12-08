@@ -8,6 +8,9 @@
 #include "SDFightGameMode.generated.h"
 
 class ASDFighterActor;
+class FSDDummyInput;
+class FSDPadInput;
+class FSDScriptInput;
 class ACameraActor;
 class UInstancedStaticMeshComponent;
 class USpotLightComponent;
@@ -69,9 +72,6 @@ private:
 	void StepFight();
 	void ShowFight();
 	void OnFightEvent(const sd::fight::FightEvent& E);
-	sd::fight::FrameInput ReadPlayer(int32 Index = 0);   // player 0 (pad + keyboard) or 1 (the second pad)
-	sd::fight::FrameInput DummyInput() const;
-	sd::fight::FrameInput ScriptInput();
 	void UpdateCamera(float DeltaSeconds);
 	void BuildStage();   // the arena (FSDArenaStage), and the holders of the blood and the smoke
 
@@ -86,8 +86,12 @@ private:
 	bool bPaused = false;
 	bool bAutoRestart = true;
 	bool bSecondPlayer = false;   // 1P vs 2P: the right side is the second pad, not the dummy
-	// 1P vs CPU: the computer plays the right side (FSDMatchSetup::CpuLevel, or -sdcpu=0..2); null: the dummy
-	TUniquePtr<sd::fight::InputSource> Cpu;
+	// each side's controls (0 left, 1 right): a pad, the computer, the training dummy or the script (the
+	// Strategy pattern); and the ones among them the GameMode talks to itself
+	TUniquePtr<sd::fight::InputSource> Inputs[2];
+	FSDPadInput* Pads[2] = {nullptr, nullptr};
+	FSDDummyInput* Dummy = nullptr;
+	FSDScriptInput* ScriptPlayer = nullptr;
 	int32 RoundFrame = 0;
 
 	UPROPERTY(Transient)
@@ -132,29 +136,11 @@ private:
 
 	// scripted run
 	bool bScripted = false;
-	TArray<FString> Script;
-	int32 ScriptPos = 0;
-	int32 ScriptWait = 0;
-	bool bScriptWaitSerial = false;
-	bool bScriptWaitAir = false;
-	uint32 ScriptSerial = 0;
 	// the screenshots (-sdshots=N), the run's end (-sdframes=N) and the clip preview (-sdpreview=clip,clip,...)
 	FSDScriptedRun Run;
-	// the scripted inputs still to send, one per frame (a motion, a jump, a throw)
-	TArray<sd::fight::FrameInput> Pending;
-	bool bPendingPress = false;
 	// a demo reel: the script token "R:sddistance=110;sdhp2=1" starts a new fight with those settings
 	// (the same names as on the command line); where each one began is written to Shots/segments.txt
 	FString Segment;
-	// the dummy's own presses this fight ("sddh=60:2/120:D4/150:F~30": fight frame, then the input;
-	// "F~30" walks forward 30 frames)
-	struct FDummyPress
-	{
-		int32 At = 0;
-		int32 Hold = 0;
-		sd::fight::FrameInput In;
-	};
-	TArray<FDummyPress> DummyPresses;
 	// the fatal blow's camera: frames left of the cinematic view, and who struck
 	int32 CinematicFrames = 0;
 	int32 CinematicTotal = 120;
