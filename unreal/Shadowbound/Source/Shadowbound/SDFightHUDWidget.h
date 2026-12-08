@@ -7,6 +7,7 @@
 
 class UCanvasPanel;
 class USDAnnouncer;
+struct FSDAnnouncement;
 class USDComboCounter;
 class USDHealthBar;
 class USDHudPart;
@@ -25,9 +26,14 @@ class USDFightHUDWidget : public UUserWidget, public ISDFightObserver
 	GENERATED_BODY()
 
 public:
-	void SetClock(int32 Seconds);
+	// seconds left of a round of Total seconds (-1: no clock)
+	void SetClock(int32 Seconds, int32 Total = 0);
 	void SetRounds(int32 Won0, int32 Won1, int32 ToWin);
-	void Announce(const FString& Word, const FLinearColor& Color, float Seconds, const FString& Voice = FString());
+	void Announce(const FSDAnnouncement& Call);
+	void Hush();   // the call gone at once
+	// the bars, meters, combo counters and clock shown or not (the announcer always is): gone for the
+	// winner's shot at the match's end, as in MK1
+	void ShowBars(bool bShow);
 
 	// ISDFightObserver
 	virtual void OnRoundStarted(const FSDFightStatus& Status) override;
@@ -59,5 +65,6 @@ private:
 	TObjectPtr<USDRoundClock> Clock;
 	UPROPERTY(Transient)
 	TObjectPtr<USDAnnouncer> Announcer;
+	float IntroTime = 0.f;   // seconds since the round started: the bars slide in from the sides meanwhile
 	bool bWatching = false;
 };

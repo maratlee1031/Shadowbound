@@ -14,6 +14,7 @@ namespace
 	constexpr float kEdge = 40.f;        // from the screen's sides to the bars
 	constexpr float kBarWidth = 850.f;   // each health bar (the clock fills the gap between them)
 	constexpr float kTop = 48.f;         // the bars' top; the clock's ring is centred on them
+	constexpr float kSlideIn = 0.5f;     // seconds the bars take to slide in at a round's start
 }
 
 template <class T>
@@ -48,7 +49,7 @@ TSharedRef<SWidget> USDFightHUDWidget::RebuildWidget()
 			Meter[s] = AddPart<USDMeterBar>(s, Bottom, FVector2D(Out, -30.f), FVector2D(520.f, 50.f), FVector2D(bLeft ? 0.f : 1.f, 1.f));
 			Combo[s] = AddPart<USDComboCounter>(s, Top, FVector2D(bLeft ? 60.f : -60.f, 190.f), FVector2D(460.f, 200.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
 		}
-		Clock = AddPart<USDRoundClock>(0, FVector2D(0.5f, 0.f), FVector2D(0.f, kTop + 9.f - 48.f) /* the ring's middle on the bars' */, FVector2D(1920.f - 2.f * (kEdge + kBarWidth), 130.f), FVector2D(0.5f, 0.f));
+		Clock = AddPart<USDRoundClock>(0, FVector2D(0.5f, 0.f), FVector2D(0.f, kTop + 11.f - 48.f) /* the ring's middle on the bars' */, FVector2D(1920.f - 2.f * (kEdge + kBarWidth), 130.f), FVector2D(0.5f, 0.f));
 		Announcer = CreateWidget<USDAnnouncer>(this, USDAnnouncer::StaticClass());
 		UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Announcer);
 		Slot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
@@ -61,6 +62,7 @@ TSharedRef<SWidget> USDFightHUDWidget::RebuildWidget()
 void USDFightHUDWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	IntroTime = 0.f;
 	if (ISDFightHost* Host = ISDFightHost::Get(this))
 	{
 		Host->AddFightObserver(this);
@@ -94,17 +96,28 @@ void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 			Meter[s]->Show(S.Fighters[s]);
 		}
 	}
+	// at a round's start the bars and meters slide in from their sides and the clock drops in
+	IntroTime += InDeltaTime;
+	const float T = FMath::Clamp(IntroTime / kSlideIn, 0.f, 1.f);
+	const float Away = 1.f - (1.f - FMath::Pow(1.f - T, 3.f));   // 1 at the start, eased to 0
+	for (int32 s = 0; s < 2; ++s)
+	{
+		const FVector2D Off((s == 0 ? -1.f : 1.f) * 560.f * Away, 0.f);
+		Health[s]->SetRenderTranslation(Off);
+		Meter[s]->SetRenderTranslation(Off);
+	}
+	Clock->SetRenderTranslation(FVector2D(0.f, -170.f * Away));
 	for (USDHudPart* Part : Parts)
 	{
 		Part->Advance(InDeltaTime);
 	}
 }
 
-void USDFightHUDWidget::SetClock(int32 Seconds)
+void USDFightHUDWidget::SetClock(int32 Seconds, int32 Total)
 {
 	if (Clock)
 	{
-		Clock->SetSeconds(Seconds);
+		Clock->SetSeconds(Seconds, Total);
 	}
 }
 
@@ -116,16 +129,36 @@ void USDFightHUDWidget::SetRounds(int32 Won0, int32 Won1, int32 ToWin)
 	}
 }
 
-void USDFightHUDWidget::Announce(const FString& Word, const FLinearColor& Color, float Seconds, const FString& Voice)
+void USDFightHUDWidget::Announce(const FSDAnnouncement& Call)
 {
 	if (Announcer)
 	{
-		Announcer->Say(Word, Color, Seconds, Voice);
+		Announcer->Say(Call);
+	}
+}
+
+void USDFightHUDWidget::Hush()
+{
+	if (Announcer)
+	{
+		Announcer->Clear();
+	}
+}
+
+void USDFightHUDWidget::ShowBars(bool bShow)
+{
+	for (USDHudPart* Part : Parts)
+	{
+		if (Part && Part != Announcer)
+		{
+			Part->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+		}
 	}
 }
 
 void USDFightHUDWidget::OnRoundStarted(const FSDFightStatus& Status)
 {
+	IntroTime = 0.f;
 	for (int32 s = 0; s < 2; ++s)
 	{
 		if (Combo[s])

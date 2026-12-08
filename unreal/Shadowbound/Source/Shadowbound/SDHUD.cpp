@@ -36,7 +36,10 @@ void ASDHUD::Start()
 	}
 	Widget->AddToViewport(0);
 	// training and the scripted runs have no rounds: the host keeps restarting the fight itself
-	if (GM->bTraining || GM->IsScripted())
+	// (-sdrounds=N: a scripted run with a match of N rounds to win, to see the match's end)
+	int32 ScriptRounds = 0;
+	const bool bScriptRounds = GM->IsScripted() && FParse::Value(FCommandLine::Get(), TEXT("sdrounds="), ScriptRounds) && ScriptRounds > 0;
+	if (GM->bTraining || (GM->IsScripted() && !bScriptRounds))
 	{
 		Widget->SetClock(-1);
 		return;
@@ -45,6 +48,10 @@ void ASDHUD::Start()
 	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
 	{
 		Setup = GI->GetMatchSetup();
+	}
+	if (bScriptRounds)
+	{
+		Setup.RoundsToWin = ScriptRounds;
 	}
 	Rounds = NewObject<USDRoundManager>(this);
 	Rounds->Begin(GM, Widget, Setup);

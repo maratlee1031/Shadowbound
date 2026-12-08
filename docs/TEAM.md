@@ -17,7 +17,7 @@ Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are c
 |---|---|---|---|---|
 | Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*`, `SDFighterActor.*`, `SDAnimInstance.*`, map `Arena` | State pattern for fighter states; data-driven moves |
 | Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDResultGameMode.*`, `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select`, `Result` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
-| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDRoundManager.*`, `SDAnnouncer.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
+| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
 | CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
 
 Every file and map has one owner. The shared interfaces below are changed only when all three agree.
@@ -111,11 +111,11 @@ Can be unit-tested in `tests/` by letting two CPUs fight. Once it works it repla
 
 ## Placeholders
 
-- The `Banner` (FINISH HIM, K.O.; the HUD now says SEAL THEIR FATE and "<NAME> WINS") and `Call` (KOUNTER) strings and `ShownCombo` / `ComboTime` in `SDFightGameMode` are
+- The `Banner` (FINISH HIM, K.O.; the HUD now says EXECUTION and "<NAME> WINS") and `Call` (KOUNTER) strings and `ShownCombo` / `ComboTime` in `SDFightGameMode` are
   no longer drawn: the HUD widgets and `USDAnnouncer` show these now, so they can be removed from the GameMode.
 - `SDHUD.cpp` still draws the developer's lines with `DrawText` (what the controls read, the controls band), only when the game is started with `-sddevhud`.
 - Sound: `USDAnnouncer` plays a voice clip for each word if one exists in `Content/SD/Sounds/Announcer/`
-  (`Round1`, `Round2`, `Round3`, `Fight`, `SealTheirFate`, `Time`, `Wins`); there are no clips yet.
+  (`Round1`, `Round2`, `Round3`, `Fight`, `Execution`, `Time`, `Wins`); there are no clips yet.
 - The game starts in Arena; `GameDefaultMap` in `Config/DefaultEngine.ini` moves to Title once it exists.
 
 ## Fonts
@@ -133,7 +133,23 @@ The fight HUD uses Trajan Pro (regular and bold), read from `raw_assets/font/tra
 to 72% of its width so it stands tall and narrow. It is not in the repository either; without it the HUD
 uses Bahnschrift Condensed.
 
+The announcer's big words (ROUND, FIGHT, EXECUTION, WINS) use Windows' Playbill (`PLAYBILL.TTF`), a tall
+narrow slab face, drawn with an MK-style fire fill; without it they use the HUD font.
+Slate ignores `LetterSpacing` for this face, so `FSDHudCanvas` spaces its letters by hand: `Measure` adds the
+spacing and `DrawLine` draws one letter at a time. Big words get 90 by default.
+
 No font files are kept in the repository.
+
+## The dark stage
+
+When the announcer says WINS, TIME or EXECUTION, `USDFateStage` hides every actor that is not a fighter
+(or held by one), a plain `AActor` effects holder, or tagged `SDKeep`, and lights the fighters with its own
+spot lights. ROUND is said on black alone (the fighters hidden too). Then the stage and the fighters come
+back, the camera goes from the left fighter's face to the right one's and out to the fight's view
+(`ISDFightHost::PlayIntroShot`), and FIGHT is said on the lit stage. The stage also comes back while a
+fatality plays. Every word fades in and fades out. All the calls stand in the world on a board behind the fighters (`USDWordBoard`), so the fighters are
+always in front of the words. Anything spawned that must stay visible then (a stage's own effects) should
+carry the `SDKeep` tag.
 
 ## Working on the repository
 
