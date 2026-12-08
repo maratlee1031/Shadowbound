@@ -12,6 +12,8 @@ class USDComboCounter;
 class USDHealthBar;
 class USDHudPart;
 class USDMeterBar;
+class USDPortrait;
+class UTexture;
 class USDRoundClock;
 
 // The fight HUD: both health bars and names across the top, the clock and round marks between them,
@@ -29,9 +31,11 @@ public:
 	// seconds left of a round of Total seconds (-1: no clock)
 	void SetClock(int32 Seconds, int32 Total = 0);
 	void SetRounds(int32 Won0, int32 Won1, int32 ToWin);
+	// the fighters' faces beside their names (from USDPortraitStudio)
+	void SetPortraits(UTexture* Left, UTexture* Right);
 	void Announce(const FSDAnnouncement& Call);
 	void Hush();   // the call gone at once
-	// the bars, meters, combo counters and clock shown or not (the announcer always is): gone for the
+	// the bars, faces, meters, combo counters and clock shown or not (the announcer always is): gone for the
 	// winner's shot at the match's end, as in MK1
 	void ShowBars(bool bShow);
 
@@ -59,6 +63,8 @@ private:
 	TObjectPtr<USDHealthBar> Health[2];
 	UPROPERTY(Transient)
 	TObjectPtr<USDMeterBar> Meter[2];
+	UPROPERTY(Transient)
+	TObjectPtr<USDPortrait> Portrait[2];
 	UPROPERTY(Transient)
 	TObjectPtr<USDComboCounter> Combo[2];
 	UPROPERTY(Transient)

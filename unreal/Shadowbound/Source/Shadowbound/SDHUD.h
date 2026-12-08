@@ -5,6 +5,7 @@
 #include "SDHUD.generated.h"
 
 class USDFightHUDWidget;
+class USDPortraitStudio;
 class USDRoundManager;
 
 // The fight's HUD actor (the fight GameMode's HUDClass). It puts the fight HUD widget on the screen and
@@ -29,5 +30,7 @@ private:
 	TObjectPtr<USDFightHUDWidget> Widget;
 	UPROPERTY(Transient)
 	TObjectPtr<USDRoundManager> Rounds;
+	UPROPERTY(Transient)
+	TObjectPtr<USDPortraitStudio> Studio;   // films the faces for the portraits
 	bool bStarted = false;
 };

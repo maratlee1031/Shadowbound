@@ -9,6 +9,7 @@
 #include "SDFightGameMode.h"
 #include "SDFightHUDWidget.h"
 #include "SDGameInstance.h"
+#include "SDPortraitStudio.h"
 #include "SDRoundManager.h"
 
 ASDHUD::ASDHUD()
@@ -35,6 +36,25 @@ void ASDHUD::Start()
 		return;
 	}
 	Widget->AddToViewport(0);
+	// the faces beside the names: each side's character filmed in a booth of its own
+	if (USDGameInstance* GI = USDGameInstance::Get(this))
+	{
+		Studio = NewObject<USDPortraitStudio>(this);
+		const FSDFightStatus S = GM->GetFightStatus();
+		UTexture* Pictures[2] = {nullptr, nullptr};
+		for (int32 s = 0; s < 2; ++s)
+		{
+			for (const FSDCharacterInfo& Info : GI->GetRoster())
+			{
+				if (Info.Id == S.Fighters[s].Id)
+				{
+					Pictures[s] = Studio->Add(GetWorld(), Info.WithSkin(S.Fighters[s].Skin), s);
+					break;
+				}
+			}
+		}
+		Widget->SetPortraits(Pictures[0], Pictures[1]);
+	}
 	// training and the scripted runs have no rounds: the host keeps restarting the fight itself
 	// (-sdrounds=N: a scripted run with a match of N rounds to win, to see the match's end)
 	int32 ScriptRounds = 0;
@@ -68,6 +88,10 @@ void ASDHUD::Tick(float DeltaSeconds)
 	{
 		Rounds->Tick(DeltaSeconds);
 	}
+	if (Studio)
+	{
+		Studio->Tick(DeltaSeconds);
+	}
 }
 
 void ASDHUD::EndPlay(const EEndPlayReason::Type Reason)
@@ -76,6 +100,11 @@ void ASDHUD::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		Rounds->End();
 		Rounds = nullptr;
+	}
+	if (Studio)
+	{
+		Studio->End();
+		Studio = nullptr;
 	}
 	if (Widget)
 	{

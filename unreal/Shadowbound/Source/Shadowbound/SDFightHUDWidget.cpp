@@ -7,6 +7,7 @@
 #include "SDComboCounter.h"
 #include "SDHealthBar.h"
 #include "SDMeterBar.h"
+#include "SDPortrait.h"
 #include "SDRoundClock.h"
 
 namespace
@@ -14,6 +15,7 @@ namespace
 	constexpr float kEdge = 40.f;        // from the screen's sides to the bars
 	constexpr float kBarWidth = 850.f;   // each health bar (the clock fills the gap between them)
 	constexpr float kTop = 48.f;         // the bars' top; the clock's ring is centred on them
+	constexpr float kPortrait = 72.f;    // the portraits, across
 	constexpr float kSlideIn = 0.5f;     // seconds the bars take to slide in at a round's start
 }
 
@@ -45,6 +47,9 @@ TSharedRef<SWidget> USDFightHUDWidget::RebuildWidget()
 			const FVector2D Bottom(bLeft ? 0.f : 1.f, 1.f);
 			const float Out = bLeft ? kEdge : -kEdge;
 			Health[s] = AddPart<USDHealthBar>(s, Top, FVector2D(Out, kTop), FVector2D(kBarWidth, 70.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
+			// the face under the bar's outer end, the name after it
+			Portrait[s] = AddPart<USDPortrait>(s, Top, FVector2D(Out, kTop + 30.f), FVector2D(kPortrait, kPortrait), FVector2D(bLeft ? 0.f : 1.f, 0.f));
+			Health[s]->SetNameInset(kPortrait + 4.f);
 			// the meters along the bottom
 			Meter[s] = AddPart<USDMeterBar>(s, Bottom, FVector2D(Out, -30.f), FVector2D(520.f, 50.f), FVector2D(bLeft ? 0.f : 1.f, 1.f));
 			Combo[s] = AddPart<USDComboCounter>(s, Top, FVector2D(bLeft ? 60.f : -60.f, 190.f), FVector2D(460.f, 200.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
@@ -94,9 +99,10 @@ void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 		{
 			Health[s]->Show(S.Fighters[s]);
 			Meter[s]->Show(S.Fighters[s]);
+			Portrait[s]->SetDazed(S.Fighters[s].bDazed);
 		}
 	}
-	// at a round's start the bars and meters slide in from their sides and the clock drops in
+	// at a round's start the bars, faces and meters slide in from their sides and the clock drops in
 	IntroTime += InDeltaTime;
 	const float T = FMath::Clamp(IntroTime / kSlideIn, 0.f, 1.f);
 	const float Away = 1.f - (1.f - FMath::Pow(1.f - T, 3.f));   // 1 at the start, eased to 0
@@ -104,6 +110,7 @@ void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	{
 		const FVector2D Off((s == 0 ? -1.f : 1.f) * 560.f * Away, 0.f);
 		Health[s]->SetRenderTranslation(Off);
+		Portrait[s]->SetRenderTranslation(Off);
 		Meter[s]->SetRenderTranslation(Off);
 	}
 	Clock->SetRenderTranslation(FVector2D(0.f, -170.f * Away));
@@ -153,6 +160,15 @@ void USDFightHUDWidget::ShowBars(bool bShow)
 		{
 			Part->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 		}
+	}
+}
+
+void USDFightHUDWidget::SetPortraits(UTexture* Left, UTexture* Right)
+{
+	if (Portrait[0])
+	{
+		Portrait[0]->SetPicture(Left);
+		Portrait[1]->SetPicture(Right);
 	}
 }
 
