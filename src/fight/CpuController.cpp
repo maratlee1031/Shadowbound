@@ -166,7 +166,6 @@ CpuView CpuController::look(const Fight& fight, int self) {
     v.action = other.anim().serial;
     v.attack = other.currentAttack();
     v.phase = other.attackPhase();
-    v.state = other.stateName();
     v.juggled = other.juggled();
     v.airborne = other.airborne();
     v.blocking = other.blocking();
@@ -200,9 +199,9 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
         return {};
     }
 
-    // hit or thrown: nothing to do till it is free again (whatever was planned is off)
-    const std::string state = me.stateName();
-    if (state == "hitstun" || me.juggled() || me.pairedVictim() || state == "dazed") {
+    // hit, thrown or dazed: nothing to do till it is free again (whatever was planned is off). The
+    // fighter is asked what it is going through, never which state it is in by name.
+    if (me.inCombo() || me.pairedVictim() || me.dazed()) {
         plan_.clear();
         follow_.clear();
         lastPhase_ = 0;
@@ -210,8 +209,8 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
     }
 
     // knocked down: once a fall, it decides whether to get up with an attack, and if so keeps
-    // tapping a kick till the attack comes out
-    if (state == "knockdown") {
+    // tapping a kick till the attack comes out (a throw's victim lies down too, but went out above)
+    if (me.lying()) {
         plan_.clear();
         follow_.clear();
         if (knockdownFrames_ < 0) {
@@ -237,7 +236,7 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
     lastPhase_ = phase;
 
     // walking or waiting is cut short when the other fighter starts something to answer
-    const bool alert = v.phase > 0 || v.airborne || v.state == "whiff" || v.state == "landing";
+    const bool alert = v.phase > 0 || v.airborne;
     if (soft_ && v.free && alert && v.action != answered_) {
         plan_.clear();
         soft_ = false;
@@ -284,8 +283,8 @@ bool CpuController::answer(const Fight& fight, int self, const CpuView& v) {
         return false;
     }
 
-    // its attack is over and it can't block yet (a miss, or the recovery after a block): punish
-    if (v.phase == 3 || v.state == "whiff" || v.state == "landing") {
+    // its attack is over and it can't block yet (a miss, the recovery after a block, a landing): punish
+    if (v.phase == 3) {
         if (const Option* o = fastest(inReach(v.distance, hurt)); o && roll(profile_.punishChance)) {
             attackWith(*o, me.facing(), "punish");
             return true;

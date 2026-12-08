@@ -48,8 +48,7 @@ struct CpuView {
     // the other fighter
     std::uint32_t action = 0;   // changes whenever it starts something new
     const AttackData* attack = nullptr;   // the attack it is doing, or nullptr
-    int phase = 0;              // 1 wind-up, 2 blow, 3 recovery (0 not attacking)
-    std::string state;          // its FighterState name
+    int phase = 0;              // 1 wind-up, 2 blow, 3 recovery: after an attack, a miss or a landing (0 none)
     bool juggled = false;       // flying from a launch or an air hit
     bool airborne = false;
     bool blocking = false;
