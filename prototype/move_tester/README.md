@@ -478,8 +478,8 @@ Every move is data; no code changes are needed.
 
 ## How it relates to the C++ code
 
-The combat rules in this page mirror `src/combat/`, which is the reference and is unit-tested in
-`tests/`:
+The combat rules in this page mirror `prototype/old_core/combat/`, which is the reference and is unit-tested in
+`prototype/old_core/tests/`:
 
 - `MoveLibrary`, `MoveData`, `GuardData` (block or dodge), `MovementData` (roll, flip, jump),
   `HitResolver` and `LibraryValidator`.

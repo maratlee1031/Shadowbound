@@ -235,7 +235,7 @@ function secondsBetween(m, a, b){
 }
 
 // ======================= data =======================
-// Mirrors src/combat (MoveLibrary, MoveData, GuardData, HitResolver). The C++ classes are the
+// Mirrors prototype/old_core/combat (MoveLibrary, MoveData, GuardData, HitResolver). The C++ classes are the
 // reference; this page will call them through WebAssembly later.
 class Library {
   static async load(){ return new Library(await (await fetch(DATA_URL, { cache:'no-store' })).json()); }

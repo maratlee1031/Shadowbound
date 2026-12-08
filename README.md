@@ -79,6 +79,14 @@ The project has four layers. Each layer only depends on the layers below it:
 Art and animation packs (Fab and Paragon assets) live in the Unreal project's `Content/` folder and are
 not in the repository.
 
+## Earlier Versions
+
+`prototype/` keeps what came before the Unreal game: the browser prototype (`prototype/move_tester/`,
+played with a phone page) and the first C++ fight core (`prototype/old_core/`, its data in
+`data/moves.json`). That first version did not give good fights, so the rules were written again, a
+different way, as `src/fight/`. The game does not use the old code; see
+[prototype/old_core/README.md](prototype/old_core/README.md) for what went wrong and what changed.
+
 ## Building
 
 - **Core tests:** run `build_tests.bat` (g++ from MSYS2) or build the `core_tests` target with CMake.
