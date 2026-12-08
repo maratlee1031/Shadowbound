@@ -72,7 +72,7 @@ private:
 	sd::fight::FrameInput DummyInput() const;
 	sd::fight::FrameInput ScriptInput();
 	void UpdateCamera(float DeltaSeconds);
-	void BuildStage();
+	void BuildStage();   // the arena (FSDArenaStage), and the holders of the blood and the smoke
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
 	std::string CharacterIds[2] = {"frank", "frank"};
