@@ -82,6 +82,18 @@ void ASDFightGameMode::BeginPlay()
 		{
 			UGameplayStatics::CreatePlayer(this, 1, true);
 		}
+		// 1P vs CPU (practice keeps the dummy)
+		if (GI->GetMatchSetup().bVersusCpu && !GI->GetMatchSetup().bPractice)
+		{
+			Cpu = MakeUnique<sd::fight::CpuController>(sd::fight::CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel), static_cast<uint32>(FMath::Rand()));
+		}
+	}
+	// -sdcpu=0..2: the computer on the right at that level (easy, normal, hard), from the editor too
+	int32 CpuLevel = -1;
+	if (FParse::Value(FCommandLine::Get(), TEXT("sdcpu="), CpuLevel) && CpuLevel >= 0)
+	{
+		Cpu = MakeUnique<sd::fight::CpuController>(sd::fight::CpuProfile::forLevel(CpuLevel), static_cast<uint32>(FMath::Rand()));
+		bSecondPlayer = false;
 	}
 	FString Chars;
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdchars="), Chars, false))
@@ -181,6 +193,10 @@ void ASDFightGameMode::StartFight()
 	Fight = MakeUnique<sd::fight::Fight>(*Library, CharacterIds[0], CharacterIds[1], Distance);
 	ASDHitSpark::Preload();   // the first blow has its spark too
 	Fight->addListener(&Events);
+	if (Cpu)
+	{
+		Cpu->reset();   // a new round: it forgets what it planned
+	}
 	ShownCombo[0] = ShownCombo[1] = 0;
 	ComboTime[0] = ComboTime[1] = 0.f;
 	CallTime[0] = CallTime[1] = 0.f;
@@ -994,7 +1010,8 @@ void ASDFightGameMode::StepFight()
 	++RoundFrame;
 	const FrameInput Left = bScripted ? ScriptInput() : ReadPlayer();
 	LastInput = Left;
-	Fight->step(Left, bSecondPlayer ? ReadPlayer(1) : DummyInput());
+	const FrameInput Right = bSecondPlayer ? ReadPlayer(1) : (Cpu && !bScripted) ? Cpu->nextInput(*Fight, 1) : DummyInput();
+	Fight->step(Left, Right);
 	ShowFight();
 }
 

@@ -95,6 +95,8 @@ private:
 	bool bPaused = false;
 	bool bAutoRestart = true;
 	bool bSecondPlayer = false;   // 1P vs 2P: the right side is the second pad, not the dummy
+	// 1P vs CPU: the computer plays the right side (FSDMatchSetup::CpuLevel, or -sdcpu=0..2); null: the dummy
+	TUniquePtr<sd::fight::InputSource> Cpu;
 	int32 RoundFrame = 0;
 
 	UPROPERTY(Transient)

@@ -7,6 +7,7 @@
 #undef check
 #undef verify
 THIRD_PARTY_INCLUDES_START
+#include "fight/CpuController.h"
 #include "fight/Fight.h"
 #include "fight/KombatData.h"
 THIRD_PARTY_INCLUDES_END
