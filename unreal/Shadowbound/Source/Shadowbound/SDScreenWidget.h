@@ -26,6 +26,9 @@ class USDScreenWidget : public UUserWidget
 public:
 	// a menu button from player 0 or 1; true when the screen used it
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) { return false; }
+	// builds the layout now, if it is not built yet. A screen is built the first time it is shown; a screen
+	// inside another (a title page) is built at once, so the one holding it can use its widgets straight away.
+	void BuildNow();
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;

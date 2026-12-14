@@ -17,13 +17,18 @@
 TSharedRef<SWidget> USDScreenWidget::RebuildWidget()
 {
 	// a widget made in C++ has an empty tree: build it the first time it is shown
+	BuildNow();
+	return Super::RebuildWidget();
+}
+
+void USDScreenWidget::BuildNow()
+{
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
 		RootPanel = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = RootPanel;
 		BuildLayout(RootPanel);
 	}
-	return Super::RebuildWidget();
 }
 
 FSlateFontInfo USDScreenWidget::TitleFont(int32 Size)

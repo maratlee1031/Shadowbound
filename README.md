@@ -58,6 +58,7 @@ The project has four layers. Each layer only depends on the layers below it:
 |---|---|---|
 | Separation of concerns | The core (`src/fight/`) never includes Unreal; the presenter never decides a hit | Rules can be unit-tested; the look can change without touching them |
 | State | `Fighter` holds one `FighterState`: `NeutralState`, `AttackState`, `JuggleState`, ... (15 states) | No large switch statement; a new kind of move is a new state class |
+| State (title screen) | `USDTitleWidget` shows one `USDTitlePage` at a time: `USDTitleMenuPage`, `USDControlsPage`, `USDRulesPage`, `USDStoryPage`; the page shown gets the menu buttons | Each page builds and runs itself; a new page does not touch the others |
 | Strategy | `InputSource` (`nextInput(fight, self)`) for players and the computer opponent | The fight does not care where a fighter's controls come from |
 | Observer | `FightListener` in the core, `ISDFightObserver` in Unreal (HUD, round manager) | Hits reach the HUD, the effects and the announcer without the fight knowing them |
 | Interface segregation | `ISDFightHost`: the narrow face of the fight that the HUD and the rounds see | HUD code cannot reach the fight's internals |
