@@ -40,6 +40,10 @@ if MESH:
         name = str(s.socket_name)
         if name in ('Trail_Start', 'Trail_Start2'):
             TIPS['blade_r' if name == 'Trail_Start' else 'blade_l'] = (CHAINS['hand_r' if str(s.bone_name) == 'hand_r' else 'hand_l'], s.relative_location)
+TIP = os.environ.get('SD_MEASURE_TIP', '')   # or the blade's tip itself, in the right hand's space: "x,y,z"
+if TIP:
+    TIPS['blade_r'] = (CHAINS['hand_r'], unreal.Vector(*(float(v) for v in TIP.split(','))))
+SKIP = [s for s in os.environ.get('SD_MEASURE_SKIP', '').split(',') if s]   # parts of names to leave out
 
 ar = unreal.AssetRegistryHelpers.get_asset_registry()
 ar.search_all_assets(True)
@@ -52,6 +56,8 @@ if os.path.exists(OUT):   # several packs go into one file
 for a in ar.get_assets(flt):
     if str(a.asset_name).endswith('_iP') or 'Aim_Offset' in str(a.asset_name) or 'leaning_poses' in str(a.asset_name):
         continue   # in-place copies and pose sheets
+    if any(s in str(a.asset_name) for s in SKIP):
+        continue
     anim = unreal.load_asset(str(a.package_name))
     if anim is None:
         continue
