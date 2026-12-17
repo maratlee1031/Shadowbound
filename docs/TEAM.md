@@ -35,8 +35,8 @@ USDGameInstance* GI = USDGameInstance::Get(this);
 // Select
 for (const FSDCharacterInfo& C : GI->GetRoster()) { /* C.Id, C.Name */ }
 FSDMatchSetup Setup;
-Setup.Characters[0] = TEXT("frank");
-Setup.Characters[1] = TEXT("frank");
+Setup.Characters[0] = TEXT("murdock");
+Setup.Characters[1] = TEXT("murdock");
 GI->SetMatchSetup(Setup);
 GI->OpenScreen(ESDScreen::Fight);
 
@@ -44,8 +44,8 @@ GI->OpenScreen(ESDScreen::Fight);
 const FSDMatchResult& R = GI->GetMatchResult();   // Winner, RoundsWon[2], Finish, MaxCombo[2]
 ```
 
-The fight reads the setup when it starts. Opened directly from the editor, Arena uses Frank vs Frank.
-Only `frank` is currently playable in Unreal; `boxer` and `blade` come from the earlier browser version.
+The fight reads the setup when it starts. Opened directly from the editor, Arena uses Murdock vs Murdock.
+The characters are the ones in `data/kombat.json` (`murdock`, `monk`, `oni`, `knight`, `twinblast`, `aurora`, `countess`, and the hidden ones with a `"base"`).
 
 ### ISDFightHost / ISDFightObserver (`Source/Shadowbound/SDFightInterfaces.h`)
 
@@ -88,7 +88,8 @@ Round flow (`USDRoundManager`):
 
 1. On start, call `Host->SetAutoRestart(false)`. Without a round manager the host restarts the fight 7 s after a KO.
 2. Round intro: `SetFightPaused(true)`, show ROUND n / FIGHT, then `SetFightPaused(false)`.
-3. A `KO` or `Fatality` event gives the round to the attacker.
+3. `FinishHim` calls the EXECUTION, in every round. A `Fatality` event (the execution, `Frames` long) or a `KO`
+   gives the round to the attacker.
 4. If nobody has `RoundsToWin` yet, call `Host->StartRound()` after a short delay (meter carries over).
 5. Otherwise fill an `FSDMatchResult` and call `Host->EndMatch(Result)`; this opens the Result screen.
 6. On time-out the higher health wins, with `Finish = ESDFinishKind::TimeOver`.

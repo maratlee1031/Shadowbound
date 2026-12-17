@@ -7,8 +7,8 @@ Final project for **Advanced Object-Oriented Programming (AOOP)**, Group 3.
 ## Abstract
 
 Shadowbound is a one-on-one fighting game in the style of modern arcade fighters. Two fighters meet on a
-dark cave stage and fight best-of-three rounds with strings, specials, throws, juggles, a once-a-match
-fatal blow and a fatality to end the match. Each character can be shown in several skins.
+dark cave stage and fight best-of-three rounds with strings, specials, throws, knockdowns, a fatal blow
+and an execution to end every round. Each character can be shown in several skins.
 
 The game is split into two parts. The **fight core** (`src/fight/`) is standard C++17 with no engine
 code: it steps the fight 60 times a second, decides every hit, block, juggle and knockdown, and is
@@ -20,12 +20,19 @@ All characters, moves and timings are data in JSON files, so content changes nee
 
 - **Fight core:** frame data per move (wind-up, active, recovery), hit stop, block and hit stun,
   push-back, combo scaling, strings and special cancels, stick-motion specials, a meter for enhanced
-  specials, throws, jumps and air attacks, juggles with wall and ground bounces, knockdowns and wake-up
-  attacks.
-- **Finishers:** a fatal blow when low on health, and FINISH HIM / fatality at the end of a match.
-- **Roster:** seven characters. Five hero models borrow another character's move set (`"base"` in
-  `data/kombat.json`) in their own body, size and skins.
-- **Presentation:** paired throw and fatality animations, cinematic close-ups, the round-intro camera
+  specials, throws, jump attacks, knockdowns and wake-up attacks. Only a string's last blow or an enhanced
+  special opens a juggle, and at most two more attacks land before the body is down (`"juggleHits"` in
+  `data/kombat.json`). Blocking at the last moment is a perfect block; pressing throw when grabbed breaks free.
+- **Finishers:** a fatal blow when low on health, once a round, and an EXECUTION at the end of every round. A
+  character can have several (`"executions"` in `data/kombat.json`), used in turn through a match; one with none
+  yet knocks the other out. A string landed whole can go on into a move for two (its `"ender"`), once a round.
+- **Roster:** seven characters, each with its own weapon and moves. Murdock boxes and kicks; the Monk fights with
+  kung fu and Muay Thai (a man or a woman, six looks); the Oni with one long Japanese sword; the Knight with a sword
+  and a shield; TwinBlast with a blade in each hand; Aurora with a spear of ice; Countess with a dagger. Four of them
+  can catch a blow and strike back. (Three more hero models borrow a move set, `"base"` in `data/kombat.json`, and
+  are kept out of the select screen with `"selectable": false`.)
+- **Presentation:** paired throw and fatality animations, a close shot for every throw (strings, their enders and
+  specials are filmed from the fight's own view, as in MK; a move can still ask for one with `"closeup"`), the round-intro camera
   on the fighters' faces, hit effects (blood and dust; placeholders for now), and a dark stage for the
   final calls.
 - **HUD:** health and meter bars, round clock, combo counter, live portraits and announcer calls.
@@ -57,13 +64,17 @@ The project has four layers. Each layer only depends on the layers below it:
 | Principle / Pattern | Application | Benefit |
 |---|---|---|
 | Separation of concerns | The core (`src/fight/`) never includes Unreal; the presenter never decides a hit | Rules can be unit-tested; the look can change without touching them |
-| State | `Fighter` holds one `FighterState`: `NeutralState`, `AttackState`, `JuggleState`, ... (15 states) | No large switch statement; a new kind of move is a new state class |
+| State | `Fighter` holds one `FighterState`: `NeutralState`, `AttackState`, `JuggleState`, ... (16 states) | No large switch statement; a new kind of move is a new state class |
 | State (title screen) | `USDTitleWidget` shows one `USDTitlePage` at a time: `USDTitleMenuPage`, `USDControlsPage`, `USDRulesPage`, `USDStoryPage`; the page shown gets the menu buttons | Each page builds and runs itself; a new page does not touch the others |
 | Strategy | `InputSource` (`nextInput(fight, self)`) for players and the computer opponent | The fight does not care where a fighter's controls come from |
 | Observer | `FightListener` in the core, `ISDFightObserver` in Unreal (HUD, round manager) | Hits reach the HUD, the effects and the announcer without the fight knowing them |
 | Interface segregation | `ISDFightHost`: the narrow face of the fight that the HUD and the rounds see | HUD code cannot reach the fight's internals |
 | Template method | `ASDMenuGameMode` and `USDScreenWidget` run the screen; subclasses fill in `CreateScreen`, `BuildLayout` and `OnMenuInput` | Each new screen only writes what is different |
 | Composite | `USDFightHUDWidget` holds `USDHudPart`s (bars, clock, counter, portraits, announcer) | Every part is drawn and updated the same way |
+| Polymorphism / Factory method | `FSDFightStage::Make` gives an `FSDArenaStage` or an `FSDCaveFightStage` (a place in the cave); the fight only calls `Follow` and `Describe` | A new place to fight is a new subclass; the fight code does not change |
+| Value object with presets | `FSDCaveLook::Menu()` and `FSDCaveLook::Fight()`: the cave's exposure, colours, tone curve, mist and lamp strength | Menus and fights share one cave with two looks; tuning one never touches the other |
+| Encapsulation (camera moves) | `FSDCameraFlight` (the title menu's flight up the valley) and `FSDBlackCut` (a cut through black) keep their own time and easing | The title screen only asks where the camera is now and how black the picture is |
+| Encapsulation (feet) | `FSDFootPlant` keeps each foot planted, stepping, or sliding along with a guard pushed back; `USDAnimInstance` only hands it the body's stance each frame | Feet do not slide or shuffle, and neither the clips nor the fight core know of it |
 | Data-driven / Factory | `KombatLibrary::load` builds `CharacterData` from `data/kombat.json` | New characters, moves and skins need no code |
 | Encapsulation | A fighter's health, meter and state change only through `Fighter`'s methods | No other class can leave a fighter in an invalid state |
 
@@ -78,7 +89,13 @@ The project has four layers. Each layer only depends on the layers below it:
 | Tools | Python scripts in `unreal/Shadowbound/Tools/` and `tools/` (clip measuring, maps, diagrams) |
 
 Art and animation packs (Fab and Paragon assets) live in the Unreal project's `Content/` folder and are
-not in the repository.
+not in the repository. Clips that are made from them (copies for another skeleton, and `Flight_U` and `Flight_Down`,
+the two a knocked-down fighter flies in, face up or face down) come from the scripts in `unreal/Shadowbound/Tools/`: run
+`fit_bodies.py`, `adopt_packs.py`, `make_flight_clip.py` and `make_stance_clips.py` once after adding the packs. (`fit_bodies.py` lets
+the hero models play the packs' clips. `adopt_packs.py` gives Murdock the boxing pack's clips, as `Boxer_...`,
+TwinBlast the dual-sword pack's attacks, the Oni the katana and tachi packs' clips, the Knight the two
+one-hand sword packs' clips, and the Monk, Aurora and Countess the kung fu, spear and dagger packs'.
+`make_stance_clips.py` makes the stances no pack has: the Knight's, shield up, and the sword fighters' crouches.)
 
 ## Earlier Versions
 
