@@ -19,20 +19,32 @@ const char* Fighter::stateName() const { return state_->name(); }
 bool Fighter::canAct() const { return state_->canAct(); }
 bool Fighter::airborne() const { return state_->airborne(); }
 bool Fighter::juggled() const { return state_->juggled(); }
+bool Fighter::untouchable() const { return state_->untouchable(*this); }
+int Fighter::framesToFall(double height) const { return state_->framesToFall(*this, height); }
+int Fighter::framesToNextBlow() const { return state_->framesToNextBlow(); }
+double Fighter::travelAhead() const { return state_->travelAhead(*this); }
 bool Fighter::pairedVictim() const { return state_->pairedVictim(); }
 bool Fighter::crouching() const { return state_->crouching(); }
+bool Fighter::linking() const { return state_->linking(); }
+void Fighter::keepReeling() { state_->keepReeling(); }
 bool Fighter::lying() const { return state_->lying(); }
 bool Fighter::inCombo() const { return state_->inCombo(); }
 bool Fighter::armored() const { return state_->armored(); }
 bool Fighter::invulnerable() const { return state_->invulnerable(); }
 bool Fighter::hidden() const { return state_->hidden(); }
+int Fighter::framesToBlow() const { return state_->framesToBlow(); }
 double Fighter::bodyHeight() const { return state_->bodyHeight(*this); }
-double Fighter::apex() const { return state_->apex(*this); }
 const AttackData* Fighter::liveAttack() const { return state_->liveAttack(); }
 const HitInfo* Fighter::liveHit() const { return state_->liveHit(); }
 int Fighter::attackPhase() const { return state_->attackPhase(); }
 const AttackData* Fighter::currentAttack() const { return state_->currentAttack(); }
-void Fighter::connected(bool landed, bool inAir) { state_->connected(landed, inAir); }
+void Fighter::connected(bool landed) { state_->connected(landed); }
+bool Fighter::opensJuggle() const { return state_->opensJuggle(); }
+const KomboString* Fighter::fullString() const { return state_->fullString(); }
+bool Fighter::outCold() const { return health_ <= 0 && opponent_ && opponent_->data().executions.empty(); }
+bool Fighter::grabbing() const { return state_->grabbing(); }
+bool Fighter::canEscape() const { return state_->framesGrabbed(*this) >= 0; }
+bool Fighter::escapes() const { return canEscape() && sinceThrow_ <= state_->framesGrabbed(*this) + kEscapeEarly; }
 
 bool Fighter::fatalBlowReady() const {
     return data_.fatalBlow.valid() && !fatalUsed_ && health_ > 0 && health_ * 10 < data_.health * 3;
@@ -40,11 +52,15 @@ bool Fighter::fatalBlowReady() const {
 
 bool Fighter::blocking() const { return state_->blocking(); }
 
+bool Fighter::perfectBlock() const { return blocking() && freshBlock_ && sinceBlock_ < lib_.rules().perfectBlock; }
+
 bool Fighter::blocks(Height h) const {
     if (!state_->blocking()) return false;
     if (state_->crouching()) return h == Height::Mid || h == Height::Low;
     return h != Height::Low;
 }
+
+bool Fighter::catches(Height h) const { return state_->shielded() && h != Height::Low; }
 
 void Fighter::setState(std::unique_ptr<FighterState> next) { next_ = std::move(next); }
 
@@ -55,14 +71,13 @@ void Fighter::applyNext() {
     }
 }
 
-void Fighter::play(const std::string& clip, double time, int blend) {
+void Fighter::play(const std::string& clip, double time, int blend, int most) {
     anim_.clip = clip;
     anim_.time = time;
     anim_.blend = blend;
+    anim_.blendMost = std::max(blend, most);
     anim_.anchor = lib_.hasClip(clip) ? lib_.clip(clip).anchor() : 0.0;
     anim_.upper.clear();
-    anim_.layer.clear();
-    anim_.layerWeight = 0.0;
     ++anim_.serial;
 }
 
@@ -94,20 +109,21 @@ bool Fighter::motionDone(const std::vector<int>& motion) const {
     return false;
 }
 
-int Fighter::recentUp(int frames) const {
-    for (auto it = dirs_.rbegin(); it != dirs_.rend(); ++it) {
-        if (it->second >= 7) return it->second - 8;   // 7, 8, 9: up-back, up, up-forward
-        if (clock_ - it->first > frames) break;        // this direction began before the window
-    }
-    return -2;
-}
-
 void Fighter::readInput(const FrameInput& in, bool ageBuffer) {
     ++clock_;
     stickX_ = in.x;
     stickY_ = in.y;
     pressedNow_ = static_cast<std::uint8_t>(in.held & ~held_);
     held_ = in.held;
+    if (ageBuffer) {
+        ++sinceBlock_;
+        ++sinceThrow_;
+    }
+    if (pressed(kBlock)) {
+        freshBlock_ = sinceBlock_ >= kBlockMash;
+        sinceBlock_ = 0;
+    }
+    if (pressed(kThrow)) sinceThrow_ = 0;
 
     // the stick in numpad terms, relative to the facing (6 = towards the other fighter)
     int fwd = stickForward();
@@ -142,7 +158,6 @@ void Fighter::readInput(const FrameInput& in, bool ageBuffer) {
             if (s.button == names[b] && motionDone(s.motion)) { p.special = data_.attack(s.attack); break; }
         for (const Special& s : data_.airSpecials)
             if (s.button == names[b] && motionDone(s.motion)) { p.airSpecial = data_.attack(s.attack); break; }
-        p.fatality = data_.fatality.valid() && data_.fatalityButton == names[b];   // (EXECUTION: the button alone)
         presses_.push_back(p);
     }
 }
@@ -168,20 +183,23 @@ std::optional<Fighter::Press> Fighter::takePressIf(const std::function<bool(cons
 void Fighter::update() {
     state_->update(*this);
     applyNext();
-    if (!state_->inCombo() && !state_->lying()) wallBounced_ = groundBounced_ = false;
-    // out of health: once back on its feet it stands there dazed, waiting for the finish
+    // out of health: once back on its feet it stands there dazed, waiting for the execution (or drops, with
+    // nobody to execute it)
     if (health_ <= 0 && finish_ == Finish::Alive && state_->canAct()) {
-        finish_ = Finish::Dazed;
-        setState(std::make_unique<FinishHimState>());
+        if (outCold()) collapse();
+        else {
+            finish_ = Finish::Dazed;
+            setState(std::make_unique<FinishHimState>());
+        }
         applyNext();
     }
     dazedFrames_ = finish_ == Finish::Dazed ? dazedFrames_ + 1 : 0;
 }
 
-void Fighter::hitWall() {
-    if (!data_.juggle.wallBounce) return;   // MK1: the edge is an invisible boundary
-    state_->hitWall(*this);
-    applyNext();
+void Fighter::collapse() {
+    finish_ = Finish::Done;
+    setState(std::make_unique<KnockdownState>(data_.koFall.anim, data_.koFall.frames, data_.knockdown.rise,
+                                              data_.knockdown.riseFrames, data_.knockdown.lieFrames));
 }
 
 void Fighter::takeDamage(int damage) {
@@ -191,38 +209,31 @@ void Fighter::takeDamage(int damage) {
 
 void Fighter::takeHit(const HitInfo& hit) {
     takeDamage(hit.damage);
-    if (finish_ == Finish::Dazed) {   // finished with a blow: knocked out
-        finish_ = Finish::Done;
-        setState(std::make_unique<KnockdownState>(data_.koFall.anim, data_.koFall.frames, data_.knockdown.rise,
-                                                  data_.knockdown.riseFrames, data_.knockdown.lieFrames));
-        applyNext();
-        return;
-    }
     if (!state_->takeHit(*this, hit)) {
-        if (hit.groundBounce && !groundBounced_) {
-            // slammed into the floor: it bounces up into a juggle
-            groundBounced_ = true;
-            setState(std::make_unique<JuggleState>(JuggleState::kBounceSpeed, JuggleState::kFromFloor, std::string("bound")));
-        } else if (state_->airborne()) {
+        if (state_->airborne()) {
             // hit out of a jump: knocked out of the air
-            setState(std::make_unique<JuggleState>(std::max(hit.launch, 150.0), state_->bodyHeight(*this), hit.air));
+            setState(std::make_unique<JuggleState>(std::max(hit.launch, JuggleState::kOutOfAirSpeed), state_->bodyHeight(*this), hit));
         } else if (hit.launch > 0.0) {
-            setState(std::make_unique<JuggleState>(hit.launch, -1.0, std::string()));
+            setState(std::make_unique<JuggleState>(hit.launch, -1.0, hit));
         } else if (hit.reaction == "knockdown") {
-            const Knockdown& k = data_.knockdown;
-            setState(std::make_unique<KnockdownState>(k.fall, k.fallFrames, k.rise, k.riseFrames, k.lieFrames));
+            // the same flight, only lower (a low blow just takes the legs away)
+            const double up = hit.height == Height::Low ? JuggleState::kTripSpeed : JuggleState::kKnockdownSpeed;
+            setState(std::make_unique<JuggleState>(up, -1.0, hit));
         } else {
-            auto it = data_.reactions.find(hit.reaction);
-            const AnimRef& r = it != data_.reactions.end() ? it->second : data_.reactions.begin()->second;
-            setState(std::make_unique<HitstunState>(r, hit.hitstun, hit.pushHit, hit.hitstop, hit.counter));
+            // (a low blow takes the legs, it doesn't throw the body back)
+            auto stun = std::make_unique<HitstunState>(data_.reaction(hit.reaction), hit.hitstun, hit.pushHit, hit.hitstop, hit.counter,
+                                                       hit.height == Height::Low ? 0.0 : HitstunState::kLeastBack);
+            if (state_->inCombo() && !airborne()) stun->fromReeling();
+            setState(std::move(stun));
         }
     }
     applyNext();
 }
 
-void Fighter::takeBlock(const HitInfo& hit) {
-    addMeter(4);
-    setState(std::make_unique<BlockstunState>(hit.blockstun, hit.pushBlock, state_->crouching()));
+void Fighter::takeBlock(const HitInfo& hit, bool perfect) {
+    addMeter(perfect ? 10 : 4);
+    if (perfect) freshBlock_ = false;   // (one press, one perfect block)
+    setState(std::make_unique<BlockstunState>(perfect ? kPerfectStun : hit.blockstun, perfect ? 0.0 : hit.pushBlock, state_->crouching()));
     applyNext();
 }
 
@@ -232,26 +243,38 @@ const Paired* Fighter::pairedMove(PairedKind k) const {
         case PairedKind::ThrowBack:
             return data_.throwBack.valid() ? &data_.throwBack : data_.throwForward.valid() ? &data_.throwForward : nullptr;
         case PairedKind::FatalBlow: return data_.fatalBlow.valid() ? &data_.fatalBlow : nullptr;
-        case PairedKind::Fatality: return data_.fatality.valid() ? &data_.fatality : nullptr;
+        case PairedKind::Fatality:
+            return data_.executions.empty() ? nullptr
+                 : &data_.executions[static_cast<std::size_t>(executionsDone_) % data_.executions.size()];
+        case PairedKind::Ender:   // (its string has it: Fight)
         case PairedKind::None: break;
     }
     return nullptr;
 }
 
-void Fighter::startPairedAttacker(const Paired& p) {
-    setState(std::make_unique<PairedState>(p, true, p.start + p.startup * kFrameTime));
+void Fighter::startPairedAttacker(const Paired& p, PairedKind kind, double t, double off, int settle) {
+    setState(std::make_unique<PairedState>(p, kind, true, t, off, settle));
     applyNext();
 }
 
-void Fighter::startPairedVictim(const Paired& p, int attackerFacing) {
-    setFacing(-attackerFacing);
+void Fighter::startPairedVictim(const Paired& p, PairedKind kind, double t, double off, int settle, int attackerFacing) {
+    setFacing(p.fromBehind ? attackerFacing : -attackerFacing);
     y_ = 0.0;
-    setState(std::make_unique<PairedState>(p, false, p.start + p.startup * kFrameTime));
+    setState(std::make_unique<PairedState>(p, kind, false, t, off, settle));
     applyNext();
 }
 
 void Fighter::pairedWhiff(const Paired& p) {
     setState(std::make_unique<WhiffState>(p.whiff.clip.empty() ? data_.idle : p.whiff, p.whiffFrames));
+    applyNext();
+}
+
+void Fighter::breakThrow(bool attacker) {
+    const ThrowBreak& b = data_.throwBreak;
+    const AnimRef& a = attacker ? b.attacker : b.victim;
+    pairedRequest_ = PairedKind::None;
+    outgoing_.clear();
+    setState(std::make_unique<ThrowBreakState>(a.clip.empty() ? data_.block : a, b.frames, b.push));
     applyNext();
 }
 

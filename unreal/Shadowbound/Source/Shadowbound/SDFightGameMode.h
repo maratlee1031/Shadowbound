@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "SDCoreIncludes.h"
 #include "SDFightInterfaces.h"
+#include "SDFightStage.h"
 #include "SDScriptedRun.h"
 #include "SDFightGameMode.generated.h"
 
@@ -24,7 +25,8 @@ class USDVictoryShot;
 //   the picture      its components, each a USDFightPart: the camera (USDFightCamera), the blood and smoke
 //                    (USDFightFx), the round's opening shot (USDIntroShot) and the match's closing shot
 //                    (USDVictoryShot); the fighters' bodies are ASDFighterActor
-//   the arena        FSDArenaStage
+//   the place        an FSDFightStage: the plain arena (FSDArenaStage) or a place in the cave
+//                    (FSDCaveFightStage), as picked on the select screen
 //   the checks       FSDScriptedRun: -sdscript=B1,1,1,2,air,1,1,2 plays the left fighter by itself, -sdshots=N
 //                    saves a screenshot every N frames, then the game quits; a check that needs no player
 // It is the fight's host (ISDFightHost): the HUD, the rounds and the menus reach the fight only through that.
@@ -44,7 +46,6 @@ public:
 	virtual void RemoveFightObserver(ISDFightObserver* Observer) override;
 	virtual void StartRound() override;
 	virtual void SetFightPaused(bool bInPaused) override { bPaused = bInPaused; }
-	virtual void SetExecutable(int32 Fighter, bool bExecutable) override;
 	virtual bool IsFightPaused() const override { return bPaused; }
 	virtual void PlayIntroShot(bool bPlay) override;
 	virtual bool IsIntroShotOn() const override;
@@ -82,7 +83,7 @@ private:
 	FString CharacterId(int32 i) const { return UTF8_TO_TCHAR(CharacterIds[i].c_str()); }
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
-	std::string CharacterIds[2] = {"frank", "frank"};
+	std::string CharacterIds[2] = {"murdock", "murdock"};
 	int32 Skins[2] = {0, 0};   // each one's look (FSDMatchSetup::Skins)
 	TUniquePtr<sd::fight::Fight> Fight;
 	FEvents Events;
@@ -112,6 +113,7 @@ private:
 	TObjectPtr<USDIntroShot> IntroShot;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDVictoryShot> VictoryShot;
+	TUniquePtr<FSDFightStage> Stage;
 
 	// the runs that play by themselves
 	bool bScripted = false;

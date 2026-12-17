@@ -23,6 +23,8 @@ public class Shadowbound : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "Json" });
 		// effects: Niagara systems and geometry caches (the Alembic blood)
 		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache" });
+		// the two-bone solver that keeps the feet on their spot (FSDFootPlant)
+		PrivateDependencyModuleNames.Add("AnimationCore");
 
 		string repo = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", ".."));
 		string src = Path.Combine(repo, "src");

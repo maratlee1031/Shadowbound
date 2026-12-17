@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "SDCaveStage.h"
 #include "SDScreenWidget.h"
 #include "SDMenuGameMode.generated.h"
 
@@ -49,16 +50,14 @@ protected:
 	void SpawnLook(float ExposureBias, float Saturation);
 	// a thin haze that thickens with distance
 	void SpawnFog(const FLinearColor& Color, float Density);
-	// the menus' backdrop: the ASIAN_Cave pack (Fab; not in git) and its night lights, turned and moved so a
-	// spot on its floor is the middle of the stage, with its own look (only the exposure fixed). Centre: that
-	// spot, on the floor. False when the pack is not there (or -sdnocave): the screen builds a stand-in
+	// the menus' backdrop: the ASIAN_Cave pack (FSDCaveStage), a spot on its floor the middle of the stage.
+	// Centre: that spot, on the floor. False when the pack is not there (or -sdnocave): the screen builds a stand-in
 	bool LoadCave(FVector& Centre);
 	// the blur behind a menu's fighter: a real camera's (a full-frame sensor, a fast lens). Much more blur
 	// (a bigger sensor, a wider aperture) makes people look like toys: that is how a close-up of a model looks.
 	// -sdlens=SensorWidth,Fstop (testing) overrides the screen's own
 	static void Lens(float& SensorWidth, float& Fstop);
-	// a menu fighter's own lights, as the cave is dark: a cold key from the front, a red rim from behind, a
-	// cold shaft from above (its feet at Feet)
+	// a menu fighter's own lights, as the cave is dark (FSDCaveStage::SpawnFighterLights; its feet at Feet)
 	TArray<ULightComponent*> SpawnFighterLights(const FVector& Feet);
 	// a live picture of a character from the shoulders up, Width x Height pixels: the character stands in
 	// a booth of its own far below the stage, filmed by its own camera every frame
@@ -75,6 +74,8 @@ protected:
 	TObjectPtr<USDScreenWidget> Screen;
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
+	// the backdrop, once LoadCave has loaded it (where its own points are now: Cave.ToWorld)
+	FSDCaveStage Cave;
 
 private:
 	void ReadPlayer(int32 Player);

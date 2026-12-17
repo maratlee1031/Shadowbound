@@ -82,23 +82,22 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	{
 		return;   // (words and camera work: the HUD's and USDFightCamera's)
 	}
+	if (E.type == FightEvent::Type::ThrowEscape)   // hands knocked away
+	{
+		ASDHitSpark::Spawn(GetWorld(), FVector(E.x, 0.0, E.z), 80.f, FLinearColor(1.f, 0.95f, 0.85f), 0.22f);
+		return;
+	}
 	if (E.type == FightEvent::Type::Block)
 	{
 		if (Fighters.IsValidIndex(1 - E.attacker))
 		{
-			Fighters[1 - E.attacker]->FlashShield(E.z);
+			Fighters[1 - E.attacker]->FlashShield(E.z, E.perfect);
 		}
 		return;
 	}
 	const Fighter& A = Fight->fighter(E.attacker);
 	const FVector At(E.x, 0.0, E.z);
-	// a body knocked into or about the air swings and flails (a big blow flips it right over)
 	const Fighter& V = Fight->fighter(1 - E.attacker);
-	if (Fighters.IsValidIndex(1 - E.attacker) && !E.paired && (V.airborne() || E.type == FightEvent::Type::Launch))
-	{
-		const bool bBig = E.type == FightEvent::Type::Knockdown;   // a blow that ends it: right over backwards
-		Fighters[1 - E.attacker]->Knocked(E.type == FightEvent::Type::Launch ? 110.f : 70.f, bBig ? 9.f : 6.f, bBig);
-	}
 	// MK1's hit spark: a see-through pale flash where the blow lands, bigger for a heavy one or a close-up, red-tinged
 	// on a Kounter
 	const FLinearColor SparkTint = E.counter ? FLinearColor(1.f, 0.5f, 0.45f) : FLinearColor(0.8f, 0.9f, 1.f);
@@ -106,12 +105,17 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	// blood, the way MK has it: a little on every blow, a burst on a close-up, a lot in a fatality. It comes
 	// out of the body that was hit, just behind where the blow landed (not out of the attacker's fist, not
 	// out of the victim's back), and flies on the way the blow went
-	const FVector Wound(V.x() - A.facing() * V.data().width * 0.4, 0.0, E.z);
+	FVector Wound(V.x() - A.facing() * V.data().width * 0.4, 0.0, E.z);
+	if (E.paired && Fighters.IsValidIndex(1 - E.attacker))   // (held up, thrown, on the floor: wherever the body is)
+	{
+		const FVector Body = Fighters[1 - E.attacker]->Mesh->GetBoneLocation(TEXT("spine_02"));
+		Wound = FVector(Body.X, 0.0, FMath::Max(20.0, Body.Z));
+	}
 	const double Out = A.facing();
 	const bool Fatal = E.paired && Camera && Camera->IsFatalityPlaying();
-	if (Fatal)
+	if (Fatal && E.hitstop > 2)
 	{
-		if (!SpawnPackBlood(Wound + FVector(0.0, 0.0, 20.0), Out, 3, 1 - E.attacker)) SpawnBlood(Wound + FVector(0.0, 0.0, 20.0), Out, 90, 1.8f);
+		if (!SpawnPackBlood(Wound, Out, 3, 1 - E.attacker)) SpawnBlood(Wound, Out, 90, 1.8f);
 	}
 	else if (E.closeup)
 	{

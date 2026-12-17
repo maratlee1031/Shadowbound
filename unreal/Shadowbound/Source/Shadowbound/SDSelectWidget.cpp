@@ -1,9 +1,12 @@
 #include "SDSelectWidget.h"
 
 #include "Components/Border.h"
+#include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Blueprint/WidgetTree.h"
+#include "SDStagePicker.h"
 
 namespace
 {
@@ -74,7 +77,26 @@ void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 
 	AddText(Root, TEXT("A / ENTER   CONFIRM          B / ESC   BACK          LB RB / Q E   SKIN"), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
 		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
+
+	// last (so over everything): the place to fight in, hidden until both have chosen
+	StagePicker = WidgetTree->ConstructWidget<USDStagePicker>(USDStagePicker::StaticClass());
+	StagePicker->Init(StageNames);
+	StagePicker->BuildNow();
+	UCanvasPanelSlot* PickerSlot = Root->AddChildToCanvas(StagePicker);
+	PickerSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+	PickerSlot->SetOffsets(FMargin(0.f));
+	StagePicker->SetVisibility(ESlateVisibility::Hidden);
 	Refresh();
+}
+
+void USDSelectWidget::ShowStage(int32 Index)
+{
+	if (!StagePicker)
+	{
+		return;
+	}
+	StagePicker->SetVisibility(StageNames.IsValidIndex(Index) ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	StagePicker->ShowChoice(Index);
 }
 
 void USDSelectWidget::SetHalves(UTexture* Left, UTexture* Right)

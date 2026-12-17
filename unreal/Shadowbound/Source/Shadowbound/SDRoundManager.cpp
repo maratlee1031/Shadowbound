@@ -8,11 +8,11 @@
 namespace
 {
 	constexpr float kRoundWordFor = 1.9f;    // "ROUND n" stays this long (on black), then the opening shot
-	constexpr int32 kFatalityFrames = 150;   // the kill's length in fight frames (the host's cinematic)
+	constexpr int32 kKillLook = 20;          // fight frames more on an execution once it has played
 	constexpr float kFightWordFor = 1.4f;    // "FIGHT" is up this long
 	// the match won: seconds from the last blow to the winner's shot (MK1: about 2) ...
 	constexpr float kVictoryAfter = 1.8f;
-	constexpr float kKillAfter = 0.8f;       // ... from the end of a fatality's kill
+	constexpr float kKillAfter = 0.8f;       // ... from the end of an execution
 	constexpr float kPlateFor = 1.9f;        // "<NAME> WINS" up under the last pose this long, then the result
 	constexpr float kVictoryAtMost = 15.f;   // (the shot cut off after this long, whatever happens)
 }
@@ -146,11 +146,6 @@ void USDRoundManager::StartIntro(bool bNewRound)
 		Hud->SetClock(FMath::CeilToInt(TimeLeft), FMath::RoundToInt(RoundSeconds));
 	}
 	Host->PlayIntroShot(false);
-	// EXECUTION only in a round that wins the match: out of health there, a fighter waits for it
-	for (int32 i = 0; i < 2; ++i)
-	{
-		Host->SetExecutable(i, Won[1 - i] + 1 >= RoundsToWin);
-	}
 	// the match's first round: the two fighters shown first (on the dark stage), its ROUND after them
 	bOpening = !bOpened;
 	bOpened = true;
@@ -293,9 +288,9 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		{
 			Hud->SetClock(FMath::CeilToInt(TimeLeft), FMath::RoundToInt(RoundSeconds));
 		}
-		if (FatalityFrame >= 0 && S.Frame - FatalityFrame >= kFatalityFrames)
+		if (FatalityFrame >= 0 && S.Frame - FatalityFrame >= FatalityFrames)
 		{
-			// the kill has played: the round (and the match) is over; the winner's name comes on its shot
+			// the kill has played: the round is over; the winner's name comes now, or the match's on its shot
 			FatalityFrame = -1;
 			const bool bMatch = Won[FatalityBy] + 1 >= RoundsToWin;
 			if (!bMatch)
@@ -316,7 +311,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 	}
 
 	case EPhase::RoundOver:
-		if (PhaseTime >= Wait && FatalityFrame < 0)
+		if (PhaseTime >= Wait)
 		{
 			const int32 Leader = Won[0] >= RoundsToWin ? 0 : (Won[1] >= RoundsToWin ? 1 : -1);
 			if (Leader >= 0)
@@ -439,9 +434,8 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 	MaxCombo[E.Attacker] = FMath::Max(MaxCombo[E.Attacker], E.Combo);
 	if (E.Type == ESDFightEventType::Fatality)
 	{
-		// EXECUTION goes the moment the kill starts (the kill's own cuts take over); its word comes once
-		// the kill has played (Tick), the stage still black; a kill on a body left dazed after a round was
-		// already decided just holds the next round back until it is over
+		// EXECUTION goes the moment the kill starts (the kill's own cuts take over); who won is said once
+		// the kill has played (Tick), the stage still black
 		if (Board && Board->IsOn())
 		{
 			Board->Hush();
@@ -451,12 +445,8 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 			Hud->Hush();
 		}
 		FatalityFrame = Status.Frame;
+		FatalityFrames = E.Frames + kKillLook;
 		FatalityBy = E.Attacker;
-		if (Phase == EPhase::RoundOver)
-		{
-			Wait = FMath::Max(Wait, PhaseTime + kFatalityFrames / 60.f / 0.55f + 1.f);
-			FatalityFrame = -1;
-		}
 		return;
 	}
 	if (Phase != EPhase::Fight)
@@ -465,23 +455,16 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 	}
 	if (E.Type == ESDFightEventType::FinishHim)
 	{
-		if (Won[E.Attacker] + 1 >= RoundsToWin)
-		{
-			bFinishing = true;
-			Darken();
-			// (up till the kill starts, or till the body falls by itself: FinishHimState's 7 s)
-			Say(ESDAnnounceStyle::Fate, TEXT("EXECUTION"), 7.5f, TEXT("Execution"));
-		}
-		else
-		{
-			SayWinner(E.Attacker, Status, 2.5f);
-			EndRound(E.Attacker, ESDFinishKind::KO, 3.5f);
-		}
+		bFinishing = true;
+		Darken();
+		// (up till the kill starts, or till the body falls by itself: FinishHimState's 7 s)
+		Say(ESDAnnounceStyle::Fate, TEXT("EXECUTION"), 7.5f, TEXT("Execution"));
 		return;
 	}
 	if (E.Type == ESDFightEventType::KO)
 	{
-		// the blow that wins the match: no words (EXECUTION gone too); the winner's shot comes a moment later
+		// knocked out (nobody executed it, or the winner has no execution). In the match's last round: no words
+		// (EXECUTION gone too); the winner's shot comes a moment later
 		const bool bMatch = Won[E.Attacker] + 1 >= RoundsToWin;
 		if (bMatch)
 		{

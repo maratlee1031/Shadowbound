@@ -18,11 +18,13 @@ CpuProfile CpuProfile::easy() {
     p.thinkFrames = 30;
     p.blockChance = 0.2;
     p.readLowChance = 0.1;
+    p.perfectChance = 0.0;
     p.punishChance = 0.15;
     p.antiAirChance = 0.1;
     p.stringChance = 0.2;
     p.specialChance = 0.05;
     p.throwChance = 0.05;
+    p.escapeChance = 0.1;
     p.wakeupChance = 0.05;
     p.fatalBlowChance = 0.2;
     p.fatalityChance = 0.2;
@@ -37,11 +39,13 @@ CpuProfile CpuProfile::normal() {
     p.thinkFrames = 18;
     p.blockChance = 0.5;
     p.readLowChance = 0.4;
+    p.perfectChance = 0.1;
     p.punishChance = 0.45;
     p.antiAirChance = 0.35;
     p.stringChance = 0.55;
     p.specialChance = 0.15;
     p.throwChance = 0.25;
+    p.escapeChance = 0.35;
     p.wakeupChance = 0.2;
     p.fatalBlowChance = 0.4;
     p.fatalityChance = 0.6;
@@ -56,11 +60,13 @@ CpuProfile CpuProfile::hard() {
     p.thinkFrames = 10;
     p.blockChance = 0.85;
     p.readLowChance = 0.8;
+    p.perfectChance = 0.35;
     p.punishChance = 0.85;
     p.antiAirChance = 0.7;
     p.stringChance = 0.9;
     p.specialChance = 0.25;
     p.throwChance = 0.5;
+    p.escapeChance = 0.65;
     p.wakeupChance = 0.4;
     p.fatalBlowChance = 0.8;
     p.fatalityChance = 1.0;
@@ -152,6 +158,8 @@ void CpuController::reset() {
     wait_ = 0;
     knockdownFrames_ = -1;
     wakeup_ = false;
+    grabbed_ = false;
+    escapeIn_ = -1;
     doing_.clear();
 }
 
@@ -169,7 +177,8 @@ CpuView CpuController::look(const Fight& fight, int self) {
     v.juggled = other.juggled();
     v.airborne = other.airborne();
     v.blocking = other.blocking();
-    v.lying = other.lying();
+    // (a body knocked away through the air is as good as lying: nothing can touch it)
+    v.lying = other.lying() || other.untouchable();
     v.dazed = other.dazed();
     v.reeling = other.inCombo();
     v.closing = lastDistance_ < 0.0 ? 0.0 : lastDistance_ - v.distance;
@@ -199,13 +208,24 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
         return {};
     }
 
-    // hit, thrown or dazed: nothing to do till it is free again (whatever was planned is off). The
-    // fighter is asked what it is going through, never which state it is in by name.
+    // hit, thrown or dazed: nothing to do till it is free again (whatever was planned is off), but break
+    // off a throw that has only just taken hold, once a throw, a moment after the grab. The fighter is
+    // asked what it is going through, never which state it is in by name.
+    const bool grabbed = me.canEscape();
+    if (grabbed && !grabbed_ && roll(profile_.escapeChance))
+        escapeIn_ = std::min(profile_.reactFrames / 2, me.lib().rules().throwEscape - 2);
+    if (!grabbed) escapeIn_ = -1;
+    grabbed_ = grabbed;
     if (me.inCombo() || me.pairedVictim() || me.dazed()) {
         plan_.clear();
         follow_.clear();
         lastPhase_ = 0;
-        return {};
+        FrameInput in;
+        if (escapeIn_ >= 0 && escapeIn_-- == 0) {
+            in.held = kThrow;
+            doing_ = "escape";
+        }
+        return in;
     }
 
     // knocked down: once a fall, it decides whether to get up with an attack, and if so keeps
@@ -270,11 +290,24 @@ bool CpuController::answer(const Fight& fight, int self, const CpuView& v) {
     // a blow coming that can reach it: block, crouching for a low one
     if (v.attack && (v.phase == 1 || v.phase == 2) && !v.airborne) {
         double reach = reachOf(other, *v.attack) + me.data().hurt + 30.0;
+        // a slow one it can catch on a shield held out, and answer (the stick's motion takes a few frames)
+        const int left = v.attack->startup - profile_.reactFrames;
+        if (v.phase == 1 && v.distance <= reach && v.attack->hit.height != Height::Low) {
+            for (const Option* o : inReach(v.distance, hurt)) {
+                const int motionFrames = o->special ? 2 * static_cast<int>(o->special->motion.size()) + 1 : 0;
+                if (!o->attack->guardStartup || motionFrames >= left || !roll(0.4 * profile_.punishChance)) continue;
+                attackWith(*o, me.facing(), "counter");
+                return true;
+            }
+        }
         if (v.distance <= reach && roll(profile_.blockChance)) {
             FrameInput in;
             in.held = kBlock;
             if (v.attack->hit.height == Height::Low && roll(profile_.readLowChance)) in.y = -1;
             int frames = v.attack->startup + v.attack->active + v.attack->hit.blockstun / 2;
+            // a slow blow seen early: it can wait and press at the last moment
+            const int early = v.attack->startup - profile_.reactFrames - me.lib().rules().perfectBlock / 2;
+            if (early > 0 && roll(profile_.perfectChance)) hold({}, early);
             hold(in, std::max(10, frames));
             soft_ = false;
             doing_ = "block";
@@ -321,30 +354,15 @@ void CpuController::play(const Fight& fight, int self, const CpuView& v) {
     FrameInput back;
     back.x = -v.toward;
 
-    // EXECUTION: waits out the delay, then the fatality's button (from anywhere)
-    if (other.awaitingExecution() && d.fatality.valid()) {
+    // EXECUTION: waits out the delay, then its button (from anywhere)
+    if (v.dazed) {
         if (other.executionOpen() && roll(profile_.fatalityChance)) {
-            if (d.fatalityMotion.empty()) press(d.fatalityButton, facing);   // (the button alone)
-            else motion(d.fatalityMotion, d.fatalityButton, facing);
+            press("3", facing);
             doing_ = "fatality";
         } else {
             hold({}, 6);
             soft_ = true;
             doing_ = "wait";
-        }
-        return;
-    }
-    // "Finish him" with no EXECUTION: the fatality when it is near enough, otherwise any blow
-    if (v.dazed) {
-        if (d.fatality.valid() && v.distance <= d.fatality.range && roll(profile_.fatalityChance)) {
-            motion(d.fatalityMotion, d.fatalityButton, facing);
-            doing_ = "fatality";
-        } else if (const Option* o = fastest(inRange)) {
-            attackWith(*o, facing, "finish");
-        } else {
-            hold(forward, 6);
-            soft_ = true;
-            doing_ = "approach";
         }
         return;
     }
@@ -359,6 +377,21 @@ void CpuController::play(const Fight& fight, int self, const CpuView& v) {
             doing_ = "wait";
         }
         soft_ = true;
+        return;
+    }
+
+    // it has knocked the other up: hit it again on its way down, with a string if it can
+    if (v.juggled) {
+        std::vector<const Option*> follow;
+        for (const Option* o : inRange)
+            if (!o->special && !o->strings.empty() && o->attack->hit.height != Height::Low) follow.push_back(o);
+        if (const Option* o = any(follow); o && roll(profile_.stringChance)) {
+            attackWith(*o, facing, "juggle");
+        } else {
+            hold({}, 4);
+            soft_ = true;
+            doing_ = "wait";
+        }
         return;
     }
 

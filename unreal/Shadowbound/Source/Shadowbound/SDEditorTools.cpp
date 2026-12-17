@@ -30,7 +30,7 @@ FString USDEditorTools::BoneNames(USkeleton* Skeleton)
 	}
 	const FReferenceSkeleton& Ref = Skeleton->GetReferenceSkeleton();
 	TArray<FString> Names;
-	for (int32 i = 0; i < Ref.GetNum(); ++i)
+	for (int32 i = 0; i < Ref.GetRawBoneNum(); ++i)   // (not the virtual bones: they have no such setting)
 	{
 		Names.Add(Ref.GetBoneName(i).ToString());
 	}
@@ -46,7 +46,7 @@ int32 USDEditorTools::UseSkeletonBoneLengths(USkeleton* Skeleton)
 	}
 	const FReferenceSkeleton& Ref = Skeleton->GetReferenceSkeleton();
 	int32 Set = 0;
-	for (int32 i = 0; i < Ref.GetNum(); ++i)
+	for (int32 i = 0; i < Ref.GetRawBoneNum(); ++i)   // (not the virtual bones: they have no such setting)
 	{
 		const FString Name = Ref.GetBoneName(i).ToString();
 		const bool bMoves = i == 0 || Name == TEXT("pelvis") || Name.StartsWith(TEXT("ik_"));
@@ -60,6 +60,31 @@ int32 USDEditorTools::UseSkeletonBoneLengths(USkeleton* Skeleton)
 #endif
 }
 
+int32 USDEditorTools::FitBodyToClips(USkeleton* Body, USkeleton* ClipSkeleton)
+{
+#if WITH_EDITOR
+	if (!Body || !ClipSkeleton)
+	{
+		return 0;
+	}
+	Body->AddCompatibleSkeleton(ClipSkeleton);
+	Body->SetUseRetargetModesFromCompatibleSkeleton(false);
+	const FReferenceSkeleton& Ref = Body->GetReferenceSkeleton();
+	for (int32 i = 0; i < Ref.GetRawBoneNum(); ++i)   // (not the virtual bones: they have no such setting)
+	{
+		const FString Name = Ref.GetBoneName(i).ToString();
+		const EBoneTranslationRetargetingMode::Type Mode = i == 0 ? EBoneTranslationRetargetingMode::Animation
+			: (Name == TEXT("pelvis") || Name.StartsWith(TEXT("ik_"))) ? EBoneTranslationRetargetingMode::AnimationScaled
+			: EBoneTranslationRetargetingMode::Skeleton;
+		Body->SetBoneTranslationRetargetingMode(i, Mode, false);
+	}
+	Body->MarkPackageDirty();
+	return Ref.GetRawBoneNum();
+#else
+	return 0;
+#endif
+}
+
 int32 USDEditorTools::UseAnimationBoneLengths(USkeleton* Skeleton)
 {
 #if WITH_EDITOR
@@ -68,12 +93,12 @@ int32 USDEditorTools::UseAnimationBoneLengths(USkeleton* Skeleton)
 		return 0;
 	}
 	const FReferenceSkeleton& Ref = Skeleton->GetReferenceSkeleton();
-	for (int32 i = 0; i < Ref.GetNum(); ++i)
+	for (int32 i = 0; i < Ref.GetRawBoneNum(); ++i)   // (not the virtual bones: they have no such setting)
 	{
 		Skeleton->SetBoneTranslationRetargetingMode(i, EBoneTranslationRetargetingMode::Animation, false);
 	}
 	Skeleton->MarkPackageDirty();
-	return Ref.GetNum();
+	return Ref.GetRawBoneNum();
 #else
 	return 0;
 #endif

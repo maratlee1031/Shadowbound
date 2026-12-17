@@ -190,6 +190,10 @@ void USDFightHUDWidget::OnFightEvent(const FSDFightEvent& E, const FSDFightStatu
 	{
 		return;
 	}
+	if (E.bPerfect || E.Type == ESDFightEventType::ThrowEscape)   // the defender's doing: on its side
+	{
+		Combo[1 - E.Attacker]->Call(E.bPerfect ? TEXT("PERFECT BLOCK") : TEXT("THROW ESCAPE"));
+	}
 	const bool bBlow = E.Type == ESDFightEventType::Hit || E.Type == ESDFightEventType::Launch
 		|| E.Type == ESDFightEventType::Knockdown || E.Type == ESDFightEventType::Armor;
 	if (!bBlow)

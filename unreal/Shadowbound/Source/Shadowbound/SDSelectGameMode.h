@@ -12,8 +12,9 @@ class USDSelectWidget;
 // The select screen (map /Game/SD/Maps/Select). Each side moves a cursor up and down the column of
 // character tiles; the character under it fills that half of the screen, its face to the camera (each side
 // has its own stage and camera, so the two never overlap). Choosing (locking) it turns it to face the other
-// side and plays its taunt while its camera pulls back to the waist. When both sides have chosen, "VS", then the fight.
-// Against the computer, player 1 chooses both: first their own fighter, then the opponent.
+// side and plays its taunt while its camera pulls back to the waist. When both sides have chosen, the place to
+// fight in (the cave's places, FSDCaveStage::FightPlaces; no choice when the cave is not there), "VS", then the fight.
+// Against the computer, player 1 chooses both: first their own fighter, then the opponent, then the place.
 UCLASS()
 class ASDSelectGameMode : public ASDMenuGameMode
 {
@@ -40,6 +41,12 @@ private:
 	void Lock(int32 Side);
 	void Unlock(int32 Side);
 	void ShowHovered(int32 Side);
+	// the place to fight in: the choice comes up, moves to the next (Step 1) or the one before (-1), goes
+	void OpenStages();
+	void MoveStage(int32 Step);
+	void CloseStages();
+	// a button while the place is being chosen
+	void OnStageInput(int32 Player, ESDMenuInput Input);
 	// each side's camera and the way its character turns
 	void UpdateViews(float DeltaSeconds);
 	void StartFight();
@@ -55,11 +62,17 @@ private:
 	// a side that just chose and is taunting: which side, and how long it lasts
 	int32 FocusSide = -1;
 	float FocusLeft = 0.f;
-	// both have chosen: time until the fight
+	// both have chosen: the place to fight in, being chosen, and chosen
+	bool bStages = false;          // there is a choice (the cave is in the project)
+	bool bPickingStage = false;
+	bool bStageChosen = false;
+	int32 StageCursor = 0;         // in FSDCaveStage::FightPlaces
+	float StageTime = 0.f;         // seconds since the choice came up
+	// the place chosen: time until the fight
 	bool bVersus = false;
 	float VersusLeft = 0.f;
 
-	// -sdlock=N (testing): side 0 (and with N=2 side 1) chooses by itself after a moment
+	// -sdlock=N (testing): side 0 (and with N=2 side 1, and the place) chooses by itself after a moment
 	int32 AutoLock = 0;
 	// each side's character's head, followed slowly by its camera (Z < 0: not known yet)
 	FVector Head[2] = {FVector(0.0, 0.0, -1.0), FVector(0.0, 0.0, -1.0)};

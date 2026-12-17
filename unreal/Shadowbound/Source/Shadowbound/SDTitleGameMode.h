@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SDCameraFlight.h"
 #include "SDGameInstance.h"
 #include "SDMenuGameMode.h"
 #include "SDTitleGameMode.generated.h"
@@ -9,11 +10,13 @@ class ULightComponent;
 class ASDShowcaseFighter;
 class USDTitleWidget;
 
-// The title screen (map /Game/SD/Maps/Title): only the stage, the camera drifting slowly round it, with
-// the menu over it. The first time, PRESS ANY BUTTON comes first: Gideon (the host) alone in the dark, his back
+// The title screen (map /Game/SD/Maps/Title): the menu over the cave, the camera flying straight up the valley
+// towards the temple and stopping there (FSDCameraFlight; round a stand-in stage, drifting, when the cave is not
+// there). The first time, PRESS ANY BUTTON comes first: Gideon (the host) alone in the dark, his back
 // to the camera; a press sends the camera rushing in at him as the screen goes black, then cuts to the menu. While a page is open (Controls, How to Play, a character's page) the stage behind is
 // blurred (the camera's depth of field); on the character page and How to Play a fighter (or two) stands
-// in the middle of the stage, in focus in the left half of the screen, doing its moves in slow motion.
+// in the middle of the stage, in focus in the left half of the screen, doing its moves in slow motion (far from
+// where the flight ends: the camera cuts to them, and back, through black, FSDBlackCut).
 UCLASS()
 class ASDTitleGameMode : public ASDMenuGameMode
 {
@@ -29,7 +32,7 @@ public:
 	// the character page: shows the playable character `Index` (in roster order) moving; -1 when it closes
 	void ShowStory(int32 Index);
 	// How to Play: a demonstration on the same stage ("attacks", "specials": one fighter; "block",
-	// "throw", "fatal_blow", "fatality": two); empty stops it
+	// "throw", "fatal_blow", "executions": two); empty stops it
 	void ShowDemo(const FString& Demo);
 	// a page over the menu: the stage behind it blurs (and clears again when it closes)
 	void SetPageOpen(bool bOpen) { bPageOpen = bOpen; }
@@ -51,10 +54,18 @@ private:
 	void UpdateCamera(float DeltaSeconds);
 	// where the camera stands to frame the page's fighter(s) in the left half, and its field of view
 	void PageView(FVector& Pos, FRotator& Rot, float& Fov, double& Focus) const;
+	// the menu's own shot: the flight up the valley, or the drift round the stand-in stage
+	void MenuView(FVector& Pos, FRotator& Rot, float& Fov) const;
 
 	float Time = 0.f;
 	FVector Centre = FVector::ZeroVector;   // the middle of the stage, on its floor
-	// the drifting menu camera: its distance from the middle, its height, the height it looks at, its view angle
+	// the menu's flight (the cave there), from when the menu's shot comes up
+	FSDCameraFlight MenuFlight;
+	bool bFlight = false;
+	// to a page's fighters and back
+	FSDBlackCut PageCut;
+	bool bCutDark = false;               // the cut's black was on last frame
+	// (no cave) the drifting menu camera: its distance from the middle, its height, the height it looks at, its view angle
 	double DriftOrbit = 430.0;
 	double DriftHeight = 140.0;
 	double DriftLook = 115.0;

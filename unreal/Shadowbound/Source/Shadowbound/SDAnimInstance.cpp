@@ -8,36 +8,89 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
-void USDAnimInstance::SetPose(UAnimSequence* Clip, float Time, uint32 Serial, int32 InBlendFrames, float InAnchor, float Height,
-	UAnimSequence* InUpper, float InUpperTime)
+namespace
 {
+// what is left of a change `Elapsed` fight frames after it began, when it takes `Length` (1 .. 0)
+float BlendLeft(float Elapsed, float Length)
+{
+	const float S = Length > 0.f ? FMath::Clamp(Elapsed / Length, 0.f, 1.f) : 1.f;
+	return 1.f - S * S * (3.f - 2.f * S);
+}
+
+// how far a speed of one a frame, dying away over the same time, has carried it by then
+float SpeedLeft(float Elapsed, float Length)
+{
+	const float S = Length > 0.f ? FMath::Clamp(Elapsed / Length, 0.f, 1.f) : 1.f;
+	return Length * S * (1.f - S) * (1.f - S);
+}
+
+// how fast BlendLeft and SpeedLeft change there (a frame)
+float BlendLeftPace(float Elapsed, float Length)
+{
+	const float S = FMath::Clamp(Elapsed / Length, 0.f, 1.f);
+	return -6.f * S * (1.f - S) / Length;
+}
+float SpeedLeftPace(float Elapsed, float Length)
+{
+	const float S = FMath::Clamp(Elapsed / Length, 0.f, 1.f);
+	return (1.f - S) * (1.f - 3.f * S);
+}
+
+// a blend of one frame is a snap (a blow's contact): half way there on that frame, there on the next
+float BlendLength(int32 Frames)
+{
+	return Frames < 1 ? 0.f : float(Frames + 1);
+}
+}
+
+void USDAnimInstance::SetPose(UAnimSequence* Clip, float Time, uint32 Serial, int32 InBlendFrames, float InAnchor, float Height,
+	UAnimSequence* InUpper, float InUpperTime, int32 InBlendMost)
+{
+	++Shown;
+	if (BlendFrames > 0)
+	{
+		BlendFrames = FMath::Max(BlendFrames, GetProxyOnGameThread<FSDAnimProxy>().FramesNeeded(LastSerial));
+	}
 	if (Serial != LastSerial)
 	{
 		if (Current && InBlendFrames > 0)
 		{
 			// what is left of a blend still going on, plus this frame's jump
-			const bool bWasBlending = Previous && BlendDone < BlendFrames;
-			const float Left = bWasBlending ? HeightFrom * FMath::Square(1.f - float(BlendDone + 1) / float(BlendFrames + 1)) : 0.f;
-			HeightFrom = Left + (LastHeight - Height);
-			Previous = Current;
-			PreviousTime = CurrentTime;
-			PreviousUpper = Upper;
-			PreviousUpperTime = UpperTime;
-			PreviousAnchor = CurrentAnchor;
+			const float Done = float(BlendDone + 1), Whole = BlendLength(BlendFrames);
+			const float Left = BlendLeft(Done, Whole);
+			HeightFrom = HeightFrom * BlendLeft(Done - HeightSince, Whole - HeightSince)
+				+ HeightPace * SpeedLeft(Done - HeightSince, Whole - HeightSince) + (LastHeight - Height);
+			HeightPace = HeightSpeed;
+			HeightSince = 0.f;
+			PreviousAnchor = FMath::Lerp(CurrentAnchor, PreviousAnchor, Left);
 			BlendFrames = InBlendFrames;
+			BlendMost = InBlendMost;
 			BlendDone = 0;
 		}
 		else
 		{
-			Previous = nullptr;
 			BlendFrames = 0;
-			HeightFrom = 0.f;
+			HeightFrom = HeightPace = 0.f;
 		}
 		LastSerial = Serial;
+		HeightSpeed = 0.f;
 	}
-	else if (BlendDone < BlendFrames)
+	else
 	{
-		++BlendDone;
+		HeightSpeed = Height - LastHeight;
+		if (BlendDone <= BlendFrames)
+		{
+			++BlendDone;
+		}
+		if (BlendDone == 1 && BlendFrames > 0)
+		{
+			// the new action begins to rise or fall by itself: from here on only the difference dies away
+			const float Whole = BlendLength(BlendFrames);
+			const float Fix = HeightFrom * BlendLeft(1.f, Whole) + HeightPace * SpeedLeft(1.f, Whole);
+			HeightPace = HeightFrom * BlendLeftPace(1.f, Whole) + HeightPace * SpeedLeftPace(1.f, Whole) - HeightSpeed;
+			HeightFrom = Fix;
+			HeightSince = 1.f;
+		}
 	}
 	StepPrevTime = (Serial == LastSerial && Clip == Current) ? CurrentTime : Time;
 	Current = Clip;
@@ -51,26 +104,29 @@ void USDAnimInstance::SetPose(UAnimSequence* Clip, float Time, uint32 Serial, in
 void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 {
 	FAnimInstanceProxy::PreUpdate(InAnimInstance, DeltaSeconds);
-	const USDAnimInstance* I = CastChecked<USDAnimInstance>(InAnimInstance);
+	USDAnimInstance* I = CastChecked<USDAnimInstance>(InAnimInstance);
 	Current = I->Current;
+	Upper = I->Upper.Get();
+	UpperTime = I->UpperTime;
+	Most = I->BlendMost;
 	const float A = I->RenderAlpha;
 	// part way between the last two fight frames (not across a loop's wrap or a jump in the clip)
 	const float Step = I->CurrentTime - I->StepPrevTime;
 	CurrentTime = (Step >= 0.f && Step < 0.25f) ? FMath::Lerp(I->StepPrevTime, I->CurrentTime, A) : I->CurrentTime;
-	const bool bBlending = I->Previous && I->BlendDone < I->BlendFrames;
-	Previous = bBlending ? I->Previous.Get() : nullptr;
-	PreviousTime = I->PreviousTime;
-	Alpha = bBlending ? FMath::Min(1.f, (float(I->BlendDone) + A) / float(I->BlendFrames + 1)) : 1.f;
-	Anchor = bBlending ? FMath::Lerp(I->PreviousAnchor, I->CurrentAnchor, Alpha) : I->CurrentAnchor;
-	HeightFix = bBlending ? I->HeightFrom * FMath::Square(1.f - Alpha) : 0.f;
-	Upper = I->Upper.Get();
-	UpperTime = I->UpperTime;
-	PreviousUpper = bBlending ? I->PreviousUpper.Get() : nullptr;
-	PreviousUpperTime = I->PreviousUpperTime;
-	Flail = I->Flail;
-	Layer = I->LayerWeight > 0.f ? I->Layer.Get() : nullptr;
-	LayerTime = I->LayerTime;
-	LayerWeight = I->LayerWeight;
+	Serial = I->LastSerial;
+	Length = BlendLength(I->BlendFrames > 0 ? FMath::Max(I->BlendFrames, FramesNeeded(Serial)) : 0);
+	Elapsed = float(I->BlendDone) + A;
+	Now = float(I->Shown) + A;
+	const float Left = BlendLeft(Elapsed, Length);
+	Anchor = FMath::Lerp(I->CurrentAnchor, I->PreviousAnchor, Left);
+	HeightFix = I->HeightFrom * BlendLeft(Elapsed - I->HeightSince, Length - I->HeightSince)
+		+ I->HeightPace * SpeedLeft(Elapsed - I->HeightSince, Length - I->HeightSince);
+	if (I->BlendDone == 0)
+	{
+		HeightFix += I->LastHeight - I->Stance.Height;   // (drawn between two fight frames: the actor isn't there yet)
+	}
+	Pace = Step >= 0.f && Step < 0.25f ? Step * 60.f : 1.f;
+	Stance = I->Stance;
 }
 
 namespace
@@ -162,59 +218,206 @@ void SnapIkBones(FPoseContext& Pose)
 
 namespace
 {
-// A body knocked about in the air (MK1): bones turned about the body's own axes (in the mesh's
-// space: X across the body, Y the way it faces, Z up), as much as `S`. The back arches and the head
-// goes back; the arms and legs swing forward, out to the sides, the knees bend: towards where the
-// blow came from, as a body flying back trails them.
-void ApplyFlail(FPoseContext& Pose, float S)
+// the turn from `B` to `A`, the short way round, as axis * radians
+FVector TurnBetween(const FQuat& A, const FQuat& B)
 {
-	if (S <= 0.01f || Pose.Pose.GetNumBones() == 0)
+	FQuat D = A * B.Inverse();
+	D.EnforceShortestArcWith(FQuat::Identity);
+	return D.ToRotationVector();
+}
+
+// speed `V` (a frame) kept from carrying the bone more than `Most` past where it is over `Length` frames
+FVector HeldBack(const FVector& V, float Length, float Most)
+{
+	const float Past = 0.148f * Length * float(V.Size());   // (4/27: the peak of the cubic's speed term)
+	return Past > Most ? V * (Most / Past) : V;
+}
+}
+
+// How many fight frames (at most `Most`) a person would take from the pose on the screen into the new action's:
+// the hips and the chest turn only so fast, and the feet take their time to get to their new places.
+int32 FSDAnimProxy::FramesToComeRound(const FPoseContext& To, int32 Most) const
+{
+	constexpr double kTurnPace = 5.0;   // degrees a frame
+	constexpr double kFootPace = 4.5;   // cm a frame
+	const FBoneContainer& Bones = To.Pose.GetBoneContainer();
+	// a chain of bones in both poses, from the root down
+	auto Walk = [&](std::initializer_list<const TCHAR*> Names, FTransform& Old, FTransform& New)
+	{
+		Old = New = FTransform::Identity;
+		for (const TCHAR* Name : Names)
+		{
+			const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(FName(Name));
+			const FCompactPoseBoneIndex I = Mesh == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+			if (I.GetInt() < 0)
+			{
+				return false;
+			}
+			Old = Last[I.GetInt()] * Old;
+			New = To.Pose[I] * New;
+		}
+		return true;
+	};
+	auto Turned = [](const FTransform& Old, const FTransform& New)   // degrees round the upright
+	{
+		const FQuat D = New.GetRotation() * Old.GetRotation().Inverse();
+		return FMath::Abs(FMath::UnwindDegrees(FMath::RadiansToDegrees(2.0 * FMath::Atan2(D.Z, D.W))));
+	};
+	FTransform OldHips, NewHips, Old, New;
+	if (!Walk({TEXT("root"), TEXT("pelvis")}, OldHips, NewHips))
+	{
+		return 0;
+	}
+	double Frames = Turned(OldHips, NewHips) / kTurnPace;
+	if (Walk({TEXT("root"), TEXT("pelvis"), TEXT("spine_01"), TEXT("spine_02"), TEXT("spine_03")}, Old, New))
+	{
+		Frames = FMath::Max(Frames, Turned(Old, New) / kTurnPace);
+	}
+	for (const TCHAR* Side : {TEXT("l"), TEXT("r")})
+	{
+		const FString Thigh = FString(TEXT("thigh_")) + Side, Calf = FString(TEXT("calf_")) + Side, Foot = FString(TEXT("foot_")) + Side;
+		if (Walk({TEXT("root"), TEXT("pelvis"), *Thigh, *Calf, *Foot}, Old, New))
+		{
+			const FVector Way = (New.GetLocation() - NewHips.GetLocation()) - (Old.GetLocation() - OldHips.GetLocation());
+			Frames = FMath::Max(Frames, Way.Size2D() / kFootPace);
+		}
+	}
+	return FMath::Min(FMath::RoundToInt32(Frames), Most);
+}
+
+// How fast the clip itself moves each foot. A foot that stands in the clip may still slide over the fight's floor
+// (the body doesn't go as far as the clip's steps do), and one that stands on the floor may move in the clip (a
+// walk recorded on the spot): only one that moves in both is on its way somewhere.
+void FSDAnimProxy::WatchFeet(const FPoseContext& Clip)
+{
+	static const TCHAR* Legs[2][6] = {{TEXT("root"), TEXT("pelvis"), TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"), TEXT("ball_l")},
+									  {TEXT("root"), TEXT("pelvis"), TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"), TEXT("ball_r")}};
+	const FBoneContainer& Bones = Clip.Pose.GetBoneContainer();
+	const float Dt = Now - FeetAt;
+	const bool bSame = FeetSerial == Serial && Dt < 5.f;
+	if (bSame && Dt < 0.2f)
+	{
+		return;   // (drawn again within the same moment)
+	}
+	for (int32 L = 0; L < 2; ++L)
+	{
+		FTransform T = FTransform::Identity;
+		FVector Root = FVector::ZeroVector;
+		for (int32 B = 0; B < 6; ++B)
+		{
+			const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(FName(Legs[L][B]));
+			if (Mesh == INDEX_NONE)
+			{
+				return;
+			}
+			T = Clip.Pose[Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh))] * T;
+			Root = B == 0 ? T.GetLocation() : Root;
+		}
+		const FVector At = T.GetLocation();
+		const FVector2D Own(At.X * Stance.Scale, At.Y * Stance.Scale);
+		const FVector2D Over((At.X - Root.X) * Stance.Scale, Stance.X + Stance.Facing * Stance.Scale * (At.Y - Root.Y));
+		FeetSpeed[L] = bSame ? float(FMath::Min(FVector2D::Distance(Own, FeetOwn[L]), FVector2D::Distance(Over, FeetOver[L]))) / Dt : 0.f;
+		FeetOwn[L] = Own;
+		FeetOver[L] = Over;
+	}
+	FeetSerial = Serial;
+	FeetAt = Now;
+}
+
+// Remembers, bone by bone, how far the pose on the screen is from the new action's and how fast it
+// was moving against it.
+void FSDAnimProxy::StartBlend(const FPoseContext& To)
+{
+	BlendSerial = Serial;
+	From = 0.f;
+	Offsets.Reset();
+	const int32 Num = To.Pose.GetNumBones();
+	Needed = 0;
+	if (Length <= 0.f || Last.Num() != Num)
 	{
 		return;
 	}
-	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
-	FCSPose<FCompactPose> CS;   // the pose before any of this: the parents' turns
-	CS.InitPose(Pose.Pose);
-	auto Turn = [&](const TCHAR* Name, const FVector& Axis, float Degrees, bool bOutward)
+	if (float(Most + 1) > Length)
 	{
-		const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(FName(Name));
-		if (Mesh == INDEX_NONE)
+		Needed = FramesToComeRound(To, Most);
+		Length = FMath::Max(Length, BlendLength(Needed));
+	}
+	// the new clip's own speed at this moment
+	FPoseContext Next(To);
+	SamplePose(Current, FMath::Min(CurrentTime + 1.f / 60.f, Current->GetPlayLength()), Next);
+	OverlayUpper(Next, Upper, UpperTime + 1.f / 60.f);
+	const float Dt = LastAt - BeforeAt;
+	const bool bMoving = Before.Num() == Num && Dt > 0.05f && Dt < 5.f && Now - LastAt < 5.f;
+	Offsets.SetNum(Num);
+	for (FCompactPoseBoneIndex I : To.Pose.ForEachBoneIndex())
+	{
+		const int32 K = I.GetInt();
+		const FTransform& New = To.Pose[I];
+		FOffset& O = Offsets[K];
+		O.Turn = TurnBetween(Last[K].GetRotation(), New.GetRotation());
+		O.Move = Last[K].GetTranslation() - New.GetTranslation();
+		if (bMoving)
 		{
-			return;
+			O.TurnSpeed = HeldBack(TurnBetween(Last[K].GetRotation(), Before[K].GetRotation()) / Dt, Length, 0.2f);
+			O.MoveSpeed = HeldBack((Last[K].GetTranslation() - Before[K].GetTranslation()) / Dt, Length, 4.f);
 		}
-		const FCompactPoseBoneIndex I = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
-		const FCompactPoseBoneIndex P = Bones.GetParentBoneIndex(I);
-		if (I.GetInt() < 0 || P.GetInt() < 0)
-		{
-			return;
-		}
-		float Deg = Degrees * S;
-		if (bOutward)   // away from the body's middle, whichever side it is on
-		{
-			Deg *= CS.GetComponentSpaceTransform(I).GetLocation().X > 0.0 ? -1.f : 1.f;
-		}
-		const FQuat Q(Axis, FMath::DegreesToRadians(Deg));
-		const FQuat Parent = CS.GetComponentSpaceTransform(P).GetRotation();
-		FTransform& Local = Pose.Pose[I];
-		Local.SetRotation((Parent.Inverse() * Q * Parent) * Local.GetRotation());
-	};
-	const FVector X(1.0, 0.0, 0.0), Y(0.0, 1.0, 0.0);
-	Turn(TEXT("spine_01"), X, 5.f, false);
-	Turn(TEXT("spine_02"), X, 8.f, false);
-	Turn(TEXT("spine_03"), X, 9.f, false);
-	Turn(TEXT("neck_01"), X, 10.f, false);
-	Turn(TEXT("head"), X, 14.f, false);
-	Turn(TEXT("upperarm_l"), X, 45.f, false);
-	Turn(TEXT("upperarm_r"), X, 45.f, false);
-	Turn(TEXT("upperarm_l"), Y, 30.f, true);
-	Turn(TEXT("upperarm_r"), Y, 30.f, true);
-	Turn(TEXT("thigh_l"), X, 26.f, false);
-	Turn(TEXT("thigh_r"), X, 32.f, false);
-	Turn(TEXT("thigh_l"), Y, 10.f, true);
-	Turn(TEXT("thigh_r"), Y, 10.f, true);
-	Turn(TEXT("calf_l"), X, -30.f, false);
-	Turn(TEXT("calf_r"), X, -22.f, false);
+		O.NewTurnSpeed = TurnBetween(Next.Pose[I].GetRotation(), New.GetRotation());
+		O.NewMoveSpeed = Next.Pose[I].GetTranslation() - New.GetTranslation();
+	}
 }
+
+// The new clip stands at its first pose for the action's first frame and moves from the second on, as fast
+// as the fight runs it (a blow held back, a string's wait: not at all). From there on the offsets only make
+// up for the difference in speed. (Taking the clip's speed off from the start made every change of action
+// step back for a frame.)
+void FSDAnimProxy::KeepPace()
+{
+	for (FOffset& O : Offsets)
+	{
+		const FVector Turn = O.Turn * BlendLeft(1.f, Length) + O.TurnSpeed * SpeedLeft(1.f, Length);
+		const FVector Move = O.Move * BlendLeft(1.f, Length) + O.MoveSpeed * SpeedLeft(1.f, Length);
+		const FVector Turning = O.Turn * BlendLeftPace(1.f, Length) + O.TurnSpeed * SpeedLeftPace(1.f, Length) - O.NewTurnSpeed * Pace;
+		const FVector Moving = O.Move * BlendLeftPace(1.f, Length) + O.MoveSpeed * SpeedLeftPace(1.f, Length) - O.NewMoveSpeed * Pace;
+		O.Turn = Turn;
+		O.Move = Move;
+		O.TurnSpeed = HeldBack(Turning, Length - 1.f, 0.2f);
+		O.MoveSpeed = HeldBack(Moving, Length - 1.f, 4.f);
+	}
+	From = 1.f;
+}
+
+// The new clip's pose with what is left of the old one's way on top: a cubic that starts with the
+// old offset and speed and ends at none of either.
+void FSDAnimProxy::AddOffsets(FPoseContext& Pose) const
+{
+	if (Elapsed >= Length || Offsets.Num() != Pose.Pose.GetNumBones())
+	{
+		return;
+	}
+	const float Place = BlendLeft(Elapsed - From, Length - From);
+	const float Speed = SpeedLeft(Elapsed - From, Length - From);
+	for (FCompactPoseBoneIndex I : Pose.Pose.ForEachBoneIndex())
+	{
+		const FOffset& O = Offsets[I.GetInt()];
+		FTransform& T = Pose.Pose[I];
+		T.SetRotation((FQuat::MakeFromRotationVector(O.Turn * Place + O.TurnSpeed * Speed) * T.GetRotation()).GetNormalized());
+		T.AddToTranslation(O.Move * Place + O.MoveSpeed * Speed);
+	}
+}
+
+void FSDAnimProxy::Remember(const FPoseContext& Pose)
+{
+	if (Now - LastAt > 0.05f || Now < LastAt)   // (drawn again within the same moment: only the newest counts)
+	{
+		Swap(Last, Before);
+		BeforeAt = LastAt;
+		LastAt = Now;
+	}
+	Last.SetNum(Pose.Pose.GetNumBones(), EAllowShrinking::No);
+	for (FCompactPoseBoneIndex I : Pose.Pose.ForEachBoneIndex())
+	{
+		Last[I.GetInt()] = Pose.Pose[I];
+	}
 }
 
 bool FSDAnimProxy::Evaluate(FPoseContext& Output)
@@ -224,57 +427,34 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 		Output.ResetToRefPose();
 		return true;
 	}
-	auto Sample = [](UAnimSequence* Seq, float Time, FPoseContext& Ctx)
+	SamplePose(Current, CurrentTime, Output);
+	WatchFeet(Output);
+	OverlayUpper(Output, Upper, UpperTime);
+	if (Serial != BlendSerial)
 	{
-		FAnimationPoseData Data(Ctx);
-		Seq->GetAnimationPose(Data, FAnimExtractContext(double(Time), false));
-	};
-	if (Previous && Alpha < 1.f)
-	{
-		FPoseContext From(Output);
-		FPoseContext To(Output);
-		Sample(Previous, PreviousTime, From);
-		Sample(Current, CurrentTime, To);
-		OverlayUpper(From, PreviousUpper, PreviousUpperTime);
-		OverlayUpper(To, Upper, UpperTime);
-		// ease out: most of the change happens in the first blend frames, so the new action reads at once
-		const float W = 1.f - FMath::Square(1.f - Alpha);
-		FAnimationPoseData OutData(Output);
-		FAnimationRuntime::BlendTwoPosesTogether(FAnimationPoseData(To), FAnimationPoseData(From), W, OutData);
+		StartBlend(Output);
 	}
-	else
+	if (From < 1.f && Elapsed > 1.f && Length > 1.f)
 	{
-		Sample(Current, CurrentTime, Output);
-		OverlayUpper(Output, Upper, UpperTime);
+		KeepPace();
 	}
-	// a flinch blended over it (the root stays the base pose's: where the body is is physics)
-	if (Layer && LayerWeight > 0.f && Output.Pose.GetNumBones() > 0)
-	{
-		FPoseContext L(Output);
-		Sample(Layer, LayerTime, L);
-		const FTransform Root = Output.Pose[FCompactPoseBoneIndex(0)];
-		FPoseContext Base(Output);
-		Base.Pose.CopyBonesFrom(Output.Pose);
-		Base.Curve.CopyFrom(Output.Curve);
-		FAnimationPoseData OutData(Output);
-		FAnimationRuntime::BlendTwoPosesTogether(FAnimationPoseData(L), FAnimationPoseData(Base), LayerWeight, OutData);
-		Output.Pose[FCompactPoseBoneIndex(0)] = Root;
-	}
-	static const bool bNoFlail = FParse::Param(FCommandLine::Get(), TEXT("sdnoflail"));   // (to compare without)
+	AddOffsets(Output);
+	Remember(Output);
 	static const bool bNoSnap = FParse::Param(FCommandLine::Get(), TEXT("sdnosnap"));
-	if (!bNoFlail)
-	{
-		ApplyFlail(Output, Flail);
-	}
-	if (Output.Pose.GetNumBones() > 0 && !bNoSnap)
-	{
-		SnapIkBones(Output);
-	}
-	// keep the body over the actor (only the root's height stays); the mannequin faces +Y
+	static const bool bNoFeet = FParse::Param(FCommandLine::Get(), TEXT("sdnofeet"));
 	if (Output.Pose.GetNumBones() > 0)
 	{
+		// keep the body over the actor (only the root's height stays); the mannequin faces +Y
 		FTransform& Root = Output.Pose[FCompactPoseBoneIndex(0)];
 		Root.SetTranslation(FVector(0.0, -Anchor, Root.GetTranslation().Z + HeightFix));
+		if (!bNoFeet)
+		{
+			Feet.Apply(Output, Stance, Now, FeetSpeed);
+		}
+		if (!bNoSnap)
+		{
+			SnapIkBones(Output);
+		}
 	}
 	return true;
 }

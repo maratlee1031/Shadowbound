@@ -19,7 +19,7 @@ struct FSDMatchResult;
 // One fighter, as the HUD needs it
 struct FSDFighterStatus
 {
-	FString Id;                // character id in data/kombat.json ("frank")
+	FString Id;                // character id in data/kombat.json ("murdock")
 	int32 Skin = 0;            // its look (FSDCharacterInfo::WithSkin)
 	FString Name;              // the name to show (may be Chinese: needs a font with Chinese glyphs)
 	int32 Health = 0;
@@ -28,7 +28,7 @@ struct FSDFighterStatus
 	int32 MeterBars = 2;
 	int32 MeterPerBar = 100;
 	bool bFatalBlowReady = false;
-	bool bDazed = false;       // at no health, waiting for the finishing blow ("FINISH HIM")
+	bool bDazed = false;       // at no health, waiting for its EXECUTION
 	int32 Combo = 0;           // hits of this fighter's current combo (0 when not comboing)
 	int32 ComboDamage = 0;     // damage that combo has done, in health points
 
@@ -47,7 +47,7 @@ struct FSDFightStatus
 
 enum class ESDFightEventType : uint8
 {
-	Hit, Block, Launch, Knockdown, Throw, FatalBlow, Armor, FinishHim, Fatality, KO
+	Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FatalBlow, Armor, FinishHim, Fatality, KO
 };
 
 // Something that happened between the fighters this frame
@@ -61,6 +61,8 @@ struct FSDFightEvent
 	bool bCounter = false;                    // it hit the other in its wind-up ("KOUNTER")
 	bool bPunish = false;                     // it hit the other in its recovery or a miss ("PUNISH")
 	bool bCloseUp = false;                    // a flashy blow the camera closes in on
+	bool bPerfect = false;                    // a Block at the last moment ("PERFECT BLOCK")
+	int32 Frames = 0;                         // Throw, Fatality: how long the two will be in it; FatalBlow: till its last blow
 	FVector Location = FVector::ZeroVector;   // where the blow landed, in the world
 };
 
@@ -96,9 +98,6 @@ public:
 
 	// freezes the fight (the pause menu, the "ROUND 1 ... FIGHT" intro, time over); the camera still moves
 	virtual void SetFightPaused(bool bPaused) = 0;
-	// whether fighter Fighter, out of health, waits for its EXECUTION (the round decides the match for
-	// the other) rather than the round just ending; reset to true by every new fight
-	virtual void SetExecutable(int32 Fighter, bool bExecutable) = 0;
 	virtual bool IsFightPaused() const = 0;
 
 	// the camera's look at the two before a round: the left fighter's face filling the picture, held still

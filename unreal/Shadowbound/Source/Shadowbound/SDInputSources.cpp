@@ -91,14 +91,15 @@ void FSDDummyInput::LoadPresses(const TCHAR* Settings)
 		if (What.Split(TEXT("~"), &What, &Hold))   // a direction held a while (a walk)
 		{
 			DP.Hold = FCString::Atoi(*Hold);
-			What += TEXT("0");
+			if (What.Len() == 1 && FString(TEXT("FBDU")).Contains(What)) What += TEXT("0");   // (no button)
 		}
 		FrameInput P;   // the dummy faces left: its forward is to the left
 		const TCHAR D = What.Len() > 1 ? What[0] : TEXT(' ');
 		P.x = D == TEXT('F') ? -1 : D == TEXT('B') ? 1 : 0;
 		P.y = D == TEXT('D') ? -1 : D == TEXT('U') ? 1 : 0;
 		const TCHAR B = What[What.Len() - 1];
-		P.held = B == TEXT('1') ? kButton1 : B == TEXT('2') ? kButton2 : B == TEXT('3') ? kButton3 : B == TEXT('4') ? kButton4 : 0;
+		P.held = B == TEXT('1') ? kButton1 : B == TEXT('2') ? kButton2 : B == TEXT('3') ? kButton3 : B == TEXT('4') ? kButton4
+			: B == TEXT('K') ? kBlock : B == TEXT('T') ? kThrow : 0;
 		DP.In = P;
 		Presses.Add(DP);
 	}
@@ -201,17 +202,6 @@ FrameInput FSDScriptInput::nextInput(const Fight& InFight, int Self)
 		}
 		return nextInput(InFight, Self);
 	}
-	if (Tok == TEXT("JH"))   // up-forward held a moment: a jump out of a launcher that landed
-	{
-		FrameInput S;
-		S.y = 1;
-		S.x = 1;
-		for (int32 k = 0; k < 8; ++k)
-		{
-			Queue(S);
-		}
-		return nextInput(InFight, Self);
-	}
 	if (Tok == TEXT("J") || Tok == TEXT("JU") || Tok == TEXT("JB"))
 	{
 		FrameInput S;
@@ -256,7 +246,7 @@ FrameInput FSDScriptInput::nextInput(const Fight& InFight, int Self)
 			Queue(Bl);
 			Queue(FrameInput());
 		}
-		bPendingPress = true;
+		bPendingPress = !bEnhance;   // (an enhanced one has begun long before its presses are through)
 		return nextInput(InFight, Self);
 	}
 	const TCHAR Dir = Tok.Len() > 1 ? Tok[0] : TEXT(' ');

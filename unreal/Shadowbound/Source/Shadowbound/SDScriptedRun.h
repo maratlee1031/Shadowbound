@@ -9,6 +9,8 @@ class ASDFighterActor;
 //   -sdshots=N        a screenshot every N rendered frames into Saved/Shots (from frame -sdshotsfrom=M on)
 //   -sdframes=N       the game quits after N frames (300 by default)
 //   -sdpreview=a,b,c  the clip preview: those clips played on the left fighter, one after another, then it quits
+//   -sdbones          every frame, where each fighter's bones and weapon ends are drawn, into Saved/Shots/bones.txt
+namespace sd::fight { class Fight; }
 class FSDScriptedRun
 {
 public:
@@ -25,15 +27,21 @@ public:
 	void AfterPreviewFrame();
 	// a demo reel's next segment starts now: where each one began goes to Saved/Shots/segments.txt
 	void MarkSegment();
+	// -sdbones: the pose drawn for the last fight frame (call before the next one is stepped)
+	void LogBones(const TArray<TObjectPtr<ASDFighterActor>>& Bodies, const sd::fight::Fight& Fight);
 
 private:
 	int32 ShotEvery = 0;
 	int32 ShotFrom = 0;      // -sdshotsfrom=N: no screenshots before rendered frame N
 	int32 MaxFrames = 300;
 	int32 FramesRun = 0;
+	double SecondStart = 0.0;   // the frame rate, logged about once a second
+	int32 SecondFrames = 0;
 	FString ShotDir;
 	TArray<int32> SegmentStarts;
 	TArray<FString> Preview;
 	int32 PreviewIndex = 0;
 	int32 PreviewFrame = 0;
+	bool bBones = false;
+	FString BoneLines;
 };

@@ -4,6 +4,8 @@
 #include "Engine/GameInstance.h"
 #include "SDGameInstance.generated.h"
 
+namespace sd::fight { class CharacterData; }
+
 // The screens of the game, in the order a player meets them. Each is its own map with its own GameMode.
 enum class ESDScreen : uint8
 {
@@ -21,7 +23,7 @@ enum class ESDFinishKind : uint8 { KO, Fatality, TimeOver };
 // What the select screen hands the fight
 struct FSDMatchSetup
 {
-	FString Characters[2] = {TEXT("frank"), TEXT("frank")};   // character ids in data/kombat.json
+	FString Characters[2] = {TEXT("murdock"), TEXT("murdock")};   // character ids in data/kombat.json
 	int32 Skins[2] = {0, 0};   // each one's look (FSDCharacterInfo::WithSkin; 0: its own)
 	FString Stage = TEXT("arena");
 	bool bVersusCpu = true;    // the right side is played by the computer
@@ -42,7 +44,7 @@ struct FSDMatchResult
 	float Seconds = 0.f;             // how long the match took
 };
 
-// A model attached to a character (a sword in each hand)
+// A model attached to a character (a sword in each hand, a shield)
 struct FSDPropInfo
 {
 	FString MeshPath;
@@ -50,6 +52,11 @@ struct FSDPropInfo
 	FVector Location = FVector::ZeroVector;
 	FRotator Rotation = FRotator::ZeroRotator;
 	float Scale = 1.f;
+	TArray<FString> Material;   // drawn in the wearer's own material whose name contains one of these, or in the one at this path
+	bool bWorn = false;         // on the whole body, moving with its bones (hair, a hat), not at a socket
+
+	// the ones in data/kombat.json, and what the character wears in look `Skin` (0: its own, 1, 2, ...: its skins)
+	static TArray<FSDPropInfo> Of(const sd::fight::CharacterData& Character, int32 Skin = 0);
 };
 
 // Another look of a character: another model on the same skeleton
@@ -58,12 +65,13 @@ struct FSDSkinInfo
 	FString Name;          // "Crypt Goddess"
 	FString MeshPath;
 	TArray<FString> HideMaterials;   // more parts left out, on top of the character's own
+	TArray<FSDPropInfo> Props;       // all it carries and wears in this look
 };
 
 // A character the select screen can offer, and what the menus need to show it
 struct FSDCharacterInfo
 {
-	FString Id;           // "frank"
+	FString Id;           // "murdock"
 	FString Name;         // the name in data/kombat.json (menus show DisplayName())
 	FString MeshPath;     // its model (empty: not playable in Unreal yet)
 	FString AnimFolder;   // where its clips are
@@ -74,7 +82,7 @@ struct FSDCharacterInfo
 	TArray<FSDSkinInfo> Skins;       // its other looks (data/kombat.json "skins")
 
 	bool IsPlayable() const { return !MeshPath.IsEmpty(); }
-	// the name the menus show: the id in capitals ("FRANK"); the game shows no Chinese
+	// the name the menus show: the id in capitals ("MURDOCK"); the game shows no Chinese
 	FString DisplayName() const { return Id.ToUpper(); }
 	// how many looks it has: its own (0) and its skins (1, 2, ...)
 	int32 SkinCount() const { return Skins.Num() + 1; }
@@ -88,6 +96,7 @@ struct FSDCharacterInfo
 		{
 			Out.MeshPath = Skins[Skin - 1].MeshPath;
 			Out.HideMaterials.Append(Skins[Skin - 1].HideMaterials);
+			Out.Props = Skins[Skin - 1].Props;
 		}
 		return Out;
 	}
@@ -114,7 +123,7 @@ public:
 	void SetMatchResult(const FSDMatchResult& InResult) { Result = InResult; }
 	const FSDMatchResult& GetMatchResult() const { return Result; }
 
-	// every character in data/kombat.json, in id order (read once, then kept)
+	// every character in data/kombat.json the player can pick, in id order (read once, then kept)
 	const TArray<FSDCharacterInfo>& GetRoster();
 
 	// goes to a screen (opens its map)

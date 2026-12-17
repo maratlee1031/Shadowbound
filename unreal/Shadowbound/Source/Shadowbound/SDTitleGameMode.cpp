@@ -26,7 +26,15 @@
 
 namespace
 {
-	// the camera drifts round the middle of the stage (ASDTitleGameMode::Centre), never stopping
+	// the menu's shot in the cave: the camera flies straight up the valley towards the temple in kFlyTime and
+	// stops there, from SD_Title_Start to SD_Title_Start2 (cine cameras placed in the editor; the pack's own
+	// coordinates), looking a little up, with their lens (16.8 mm: 70 degrees across)
+	const FVector kFlyFrom(-2451.0, 1057.0, 425.0);
+	const FVector kFlyTo(138.0, 127.0, 502.0);
+	const FRotator kFlyLook(10.81, -20.79, 0.0);
+	constexpr float kFlyFov = 70.4f;
+	constexpr float kFlyTime = 8.f;
+	// (no cave: the camera drifts round the middle of the stand-in stage, ASDTitleGameMode::Centre, never stopping)
 
 	// the page's fighters stand in the middle of the stage (hidden while the menu shows); the camera frames
 	// them in the left half of the screen from the front (+Y), the stage behind them out of focus
@@ -90,7 +98,7 @@ namespace
 		return Root->TryGetObjectField(TEXT("characters"), Chars) && (*Chars)->TryGetObjectField(Id, Char) ? *Char : nullptr;
 	}
 
-	// a two-fighter move (a throw, the fatal blow, the fatality): both clips start at `From`, `Distance` apart
+	// a two-fighter move (a throw, the fatal blow, the first execution): both clips start at `From`, `Distance` apart
 	struct FPaired
 	{
 		FString Attacker, Victim;
@@ -100,10 +108,12 @@ namespace
 	bool PairedOf(const FString& Id, const FString& Key, FPaired& Out)
 	{
 		const TSharedPtr<FJsonObject> C = KombatOf(Id);
+		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
 		const TSharedPtr<FJsonObject>* P = nullptr;
 		const TSharedPtr<FJsonObject>* A = nullptr;
 		const TSharedPtr<FJsonObject>* V = nullptr;
-		if (!C || !C->TryGetObjectField(Key, P) || !(*P)->TryGetObjectField(TEXT("attacker"), A) || !(*P)->TryGetObjectField(TEXT("victim"), V)
+		const bool bFound = C && (C->TryGetArrayField(Key, List) ? List->Num() > 0 && (*List)[0]->TryGetObject(P) : C->TryGetObjectField(Key, P));
+		if (!bFound || !(*P)->TryGetObjectField(TEXT("attacker"), A) || !(*P)->TryGetObjectField(TEXT("victim"), V)
 			|| !(*A)->TryGetStringField(TEXT("clip"), Out.Attacker) || !(*V)->TryGetStringField(TEXT("clip"), Out.Victim))
 		{
 			return false;
@@ -190,7 +200,7 @@ void ASDTitleGameMode::BeginPlay()
 	for (const FSDCharacterInfo& C : Playable)
 	{
 		FPaired P;
-		if (PairedOf(C.Id, TEXT("throw_forward"), P) && PairedOf(C.Id, TEXT("fatal_blow"), P) && PairedOf(C.Id, TEXT("fatality"), P))
+		if (PairedOf(C.Id, TEXT("throw_forward"), P) && PairedOf(C.Id, TEXT("fatal_blow"), P) && PairedOf(C.Id, TEXT("executions"), P))
 		{
 			DemoCharacter = C;
 			break;
@@ -214,6 +224,7 @@ void ASDTitleGameMode::BeginPlay()
 	{
 		TitleScreen->OpenPageForTest(Page);
 	}
+	PageCut.Reset(StoryShown >= 0 || !Demo.IsEmpty());
 	// PRESS ANY BUTTON first, the first time only (not on coming back from a fight; -sdnopress for testing)
 	USDGameInstance* GI = USDGameInstance::Get(this);
 	if (GI && !GI->bPastPressScreen && !bStory && !bPage && !FParse::Param(FCommandLine::Get(), TEXT("sdnopress")))
@@ -398,7 +409,7 @@ void ASDTitleGameMode::RunDemoStep()
 	}
 	else
 	{
-		// a paired move: a throw (forward, then back), the fatal blow, the fatality
+		// a paired move: a throw (forward, then back), the fatal blow, the first execution
 		const FString Key = Demo == TEXT("throw") ? (DemoCount % 2 == 0 ? TEXT("throw_forward") : TEXT("throw_back")) : Demo;
 		FPaired P;
 		if (PairedOf(Id, Key, P))
@@ -423,6 +434,11 @@ void ASDTitleGameMode::BuildScene()
 		SpawnLight(FRotator(-30.0, -60.0, 0.0), 2.f, FLinearColor(0.75f, 0.8f, 0.95f), true, 2);
 		SpawnLight(FRotator(-20.0, 90.0, 0.0), 4.f, FLinearColor(1.f, 0.2f, 0.12f), false, 1);
 		SpawnLook(0.f, 0.55f);
+	}
+	else
+	{
+		MenuFlight = FSDCameraFlight(Cave.ToWorld(kFlyFrom), Cave.ToWorld(kFlyLook), Cave.ToWorld(kFlyTo), Cave.ToWorld(kFlyLook), kFlyTime, kFlyFov);
+		bFlight = true;
 	}
 	Camera = SpawnCamera(Centre + FVector(0.0, DriftOrbit, DriftHeight), FRotator(0.0, -90.0, 0.0), DriftFov);
 	UpdateCamera(0.f);
@@ -493,6 +509,11 @@ void ASDTitleGameMode::Tick(float DeltaSeconds)
 			StoryMoveLeft = FMath::Max(StoryFighter->PlayRandomMove(), 0.5f) + kStoryPause;
 		}
 	}
+	// the menu's flight goes once its shot is up (after the press screen's cut; not while the screen is still black)
+	if (bFlight && IsWarmedUp() && !bOnPress && (PushTime < 0.f || PushTime >= kCut))
+	{
+		MenuFlight.Advance(DeltaSeconds);
+	}
 	// How to Play: the demonstration again and again
 	if (!Demo.IsEmpty() && StoryFighter && DemoPartner)
 	{
@@ -516,19 +537,31 @@ void ASDTitleGameMode::PageView(FVector& Pos, FRotator& Rot, float& Fov, double&
 	Focus = Distance;
 }
 
+void ASDTitleGameMode::MenuView(FVector& Pos, FRotator& Rot, float& Fov) const
+{
+	if (bFlight)
+	{
+		MenuFlight.View(Pos, Rot, Fov);
+		return;
+	}
+	// the stand-in stage: a slow swing round the middle, moving in and out a little, never stopping
+	const double Angle = FMath::DegreesToRadians(25.0 * FMath::Sin(Time * 0.11) - 8.0);
+	const double Range = DriftOrbit + 45.0 * FMath::Sin(Time * 0.23);
+	Pos = Centre + FVector(FMath::Sin(Angle) * Range, FMath::Cos(Angle) * Range, DriftHeight + 12.0 * FMath::Sin(Time * 0.17));
+	Rot = (Centre + FVector(0.0, 0.0, DriftLook) - Pos).Rotation();
+	Fov = DriftFov;
+}
+
 void ASDTitleGameMode::UpdateCamera(float DeltaSeconds)
 {
 	if (!Camera)
 	{
 		return;
 	}
-	// it never stops: a slow swing round the middle, moving in and out a little
-	const double Angle = FMath::DegreesToRadians(25.0 * FMath::Sin(Time * 0.11) - 8.0);
-	const double Range = DriftOrbit + 45.0 * FMath::Sin(Time * 0.23);
-	FVector Pos = Centre + FVector(FMath::Sin(Angle) * Range, FMath::Cos(Angle) * Range, DriftHeight + 12.0 * FMath::Sin(Time * 0.17));
-	const FVector Look = Centre + FVector(0.0, 0.0, DriftLook);
-	FRotator Rot = (Look - Pos).Rotation();
-	float Fov = DriftFov;
+	FVector Pos;
+	FRotator Rot;
+	float Fov;
+	MenuView(Pos, Rot, Fov);
 	double Focus = kNearFocus;
 
 	// the press screen; once it is left, the rush in at the host until the cut to the shot above
@@ -556,7 +589,22 @@ void ASDTitleGameMode::UpdateCamera(float DeltaSeconds)
 	// any page: the stage blurs
 	const bool bFighters = StoryShown >= 0 || !Demo.IsEmpty();
 	Blur = FMath::FInterpTo(Blur, bPageOpen ? 1.f : 0.f, DeltaSeconds, 5.f);
-	Framed = FMath::FInterpTo(Framed, bFighters ? 1.f : 0.f, DeltaSeconds, 4.f);
+	if (bFlight)
+	{
+		// the fighters stand far from the flight's end: a cut through black to them, and back
+		PageCut.Want(bFighters);
+		PageCut.Advance(DeltaSeconds);
+		Framed = PageCut.Shown() ? 1.f : 0.f;
+		if (TitleScreen && (PageCut.IsCutting() || bCutDark))
+		{
+			TitleScreen->SetBlackout(PageCut.Black());
+		}
+		bCutDark = PageCut.IsCutting();
+	}
+	else
+	{
+		Framed = FMath::FInterpTo(Framed, bFighters ? 1.f : 0.f, DeltaSeconds, 4.f);
+	}
 	if (bFighters && StoryFighter && DemoPartner)
 	{
 		const FVector Aim = bPair ? (HeadOf(StoryFighter) + HeadOf(DemoPartner)) / 2 : HeadOf(StoryFighter);

@@ -25,7 +25,7 @@ namespace
 		{TEXT("Left stick"), {{TEXT("LS"), TEXT("Move, as the D-pad")}}},
 		{TEXT("D-pad"), {{TEXT("Up"), TEXT("Jump")}, {TEXT("Down"), TEXT("Crouch")}, {TEXT("Left"), TEXT("Walk left")}, {TEXT("Right"), TEXT("Walk right")}}},
 		{TEXT("Face buttons"), {{TEXT("Y"), TEXT("Back punch")}, {TEXT("X"), TEXT("Front punch")}, {TEXT("B"), TEXT("Back kick")}, {TEXT("A"), TEXT("Front kick")}}},
-		{TEXT("Together"), {{TEXT("LT+RT"), TEXT("Fatal Blow")}, {TEXT("LB"), TEXT("Hold back: back throw")}, {TEXT("RT"), TEXT("In a special: stronger")}, {TEXT("Right+Right"), TEXT("Dash")}}},
+		{TEXT("Together"), {{TEXT("LT+RT"), TEXT("Fatal Blow")}, {TEXT("LB"), TEXT("Hold back: back throw")}, {TEXT("LB"), TEXT("When grabbed: break free")}, {TEXT("RT"), TEXT("In a special: stronger")}, {TEXT("Right+Right"), TEXT("Dash")}}},
 	};
 	constexpr double kPadWidth = 620.0;    // on screen; the picture is 1570 x 1180
 	constexpr double kPadHeight = kPadWidth * 1180.0 / 1570.0;

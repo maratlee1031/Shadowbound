@@ -6,10 +6,9 @@
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Components/MeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -75,7 +74,7 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 	}
 
 	// the props (swords): the old ones go, the new character's are attached
-	for (UStaticMeshComponent* P : Props)
+	for (UMeshComponent* P : Props)
 	{
 		if (P)
 		{
@@ -85,19 +84,11 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 	Props.Reset();
 	for (const FSDPropInfo& P : Info.Props)
 	{
-		UStaticMesh* PropMesh = LoadObject<UStaticMesh>(nullptr, *P.MeshPath);
-		if (!PropMesh || !Model)
+		UMeshComponent* C = Model ? ASDFighterActor::AttachProp(Mesh, P, Info.HideMaterials) : nullptr;
+		if (C)
 		{
-			continue;
+			Props.Add(C);
 		}
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-		C->SetStaticMesh(PropMesh);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetupAttachment(Mesh, P.Socket);
-		C->SetRelativeLocationAndRotation(P.Location, P.Rotation);
-		C->SetRelativeScale3D(FVector(P.Scale));
-		C->RegisterComponent();
-		Props.Add(C);
 	}
 	TauntLeft = 0.f;
 	PlayIdle();
@@ -131,7 +122,7 @@ void ASDShowcaseFighter::MakeSilhouette()
 	{
 		Mesh->SetMaterial(i, Black);
 	}
-	for (UStaticMeshComponent* P : Props)
+	for (UMeshComponent* P : Props)
 	{
 		for (int32 i = 0; P && i < P->GetNumMaterials(); ++i)
 		{
@@ -303,7 +294,7 @@ void ASDShowcaseFighter::Tick(float DeltaSeconds)
 
 FString ASDShowcaseFighter::TextOf(const FString& Id, const FString& Field)
 {
-	// data/showcase.json: { "frank": { "taunt": "Frank_FS3_Provoke", "intro": "..." }, ... }, read once
+	// data/showcase.json: { "murdock": { "taunt": "Frank_FS3_Provoke", "intro": "..." }, ... }, read once
 	static TMap<FString, TMap<FString, FString>> Texts;
 	static bool bRead = false;
 	if (!bRead)

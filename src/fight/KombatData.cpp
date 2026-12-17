@@ -18,6 +18,16 @@ Height parseHeight(const std::string& text) {
     throw std::invalid_argument("unknown height \"" + text + "\" (expected high, mid, low or overhead)");
 }
 
+namespace {
+// "flight": "face_up" or "face_down"; `usual` where a blow doesn't say
+bool faceDown(const JsonValue& blow, bool usual) {
+    const std::string way = blow.string("flight", usual ? "face_down" : "face_up");
+    if (way != "face_up" && way != "face_down")
+        throw std::invalid_argument("unknown flight \"" + way + "\" (expected face_up or face_down)");
+    return way == "face_down";
+}
+}  // namespace
+
 const char* toString(Height height) {
     switch (height) {
         case Height::High: return "high";
@@ -56,28 +66,117 @@ double ClipInfo::aheadAt(const std::string& limb, double t) const {
     return sample(it->second, t);
 }
 
+const ClipInfo::Swing* ClipInfo::swing(const std::string& limb, double blow) const {
+    auto it = swings_.find(limb);
+    if (it == swings_.end()) return nullptr;
+    for (const Swing& s : it->second)
+        if (std::abs(s.blow - blow) < 0.5 * kFrameTime && s.from < blow) return &s;
+    return nullptr;
+}
+
+const ClipInfo::Touch* ClipInfo::touch(const std::string& limb, double blow) const {
+    auto it = touches_.find(limb);
+    if (it == touches_.end()) return nullptr;
+    for (const Touch& t : it->second)
+        if (std::abs(t.blow - blow) < 0.5 * kFrameTime) return &t;
+    return nullptr;
+}
+
+// ---------------------------------------------------------------- HitInfo
+
+double HitInfo::touchTime(double dist) const {
+    if (touchAt.empty() || touchStep <= 0.0) return time;
+    const long last = static_cast<long>(touchAt.size()) - 1;
+    const double x = std::clamp((dist - touchNear) / touchStep, 0.0, static_cast<double>(last));
+    const long i = std::min(static_cast<long>(x), last), j = std::min(i + 1, last);
+    const double a = touchAt[static_cast<std::size_t>(i)], b = touchAt[static_cast<std::size_t>(j)];
+    double at = a >= 0.0 && b >= 0.0 ? a + (b - a) * (x - static_cast<double>(i))   // between two that touch
+                                     : touchAt[static_cast<std::size_t>(x - static_cast<double>(i) < 0.5 ? i : j)];
+    return at < 0.0 ? time : std::min(at, time);
+}
+
+double KombatLibrary::touchOf(HitInfo& hit, const ClipInfo::Touch* touch) const {
+    if (!touch) return 0.0;
+    hit.touchAt = touch->at;
+    hit.touchNear = touchNear_;
+    hit.touchStep = touchStep_;
+    double far = 0.0;
+    for (std::size_t i = 0; i < touch->at.size(); ++i)
+        if (touch->at[i] >= 0.0) far = touchNear_ + touchStep_ * static_cast<double>(i);
+    return far;
+}
+
+// ---------------------------------------------------------------- Paired
+
+int Paired::framesFrom(double t) const {
+    return static_cast<int>(std::ceil(std::max(0.0, std::max(attacker.to, victim.to) - t) / kFrameTime));
+}
+
 // ---------------------------------------------------------------- AttackData
+
+double AttackData::touchLead(double dist) const {
+    return std::clamp(hit.time - hit.touchTime(dist), 0.0, kMostLead);
+}
 
 double AttackData::windupStart() const {
     return std::clamp(hit.time - startup * kFrameTime * startupRate, anim.from, hit.time);
 }
 
 int AttackData::startupFrom(double start) const {
-    double from = windupStart();
-    if (start < 0.0 || start <= from) return startup;
-    double part = std::clamp((hit.time - start) / std::max(1e-6, hit.time - from), 0.0, 1.0);
-    return std::max(1, static_cast<int>(std::lround(startup * part)));
+    if (start < 0.0) return startup;
+    const double left = std::max(0.0, hit.time - std::max(start, anim.from));
+    return std::max(kLeastSwing, static_cast<int>(std::lround(left / (kFrameTime * startupRate))));
 }
 
 double AttackData::clipTimeAt(int frame, double start) const {
-    double from = std::max(start, windupStart());
+    double from = start < 0.0 ? windupStart() : std::clamp(start, anim.from, hit.time);
     int s = startupFrom(start);
-    if (frame < s) return from + (hit.time - from) * frame / s;
-    frame -= s;
+    if (frame < s) return paced(from + (hit.time - from) * frame / s, from, s);
+    if (!more.empty() && frame >= s + active) return paced(evenTimeAt(frame - s), from, s);
+    return evenTimeAt(frame - s);
+}
+
+double AttackData::paced(double t, double from, int frames) const {
+    // the stretch of the clip between two blows (or the start and the first): [a, b]
+    double a = from;
+    const HitInfo* next = &hit;
+    for (std::size_t i = 0; t >= next->time; ++i) {
+        a = next->time + (next == &hit ? active * kFrameTime * activeRate : 0.0);
+        if (i >= more.size()) return t;
+        next = &more[i];
+    }
+    const double b = next->time, swing = next->setsOff;
+    if (swing <= a || swing >= b || t <= a) return t;
+    // the pace there: the clip seconds one frame takes
+    const double pace = next == &hit ? (b - a) / std::max(1, frames) : kFrameTime * recoveryRate;
+    const double most = std::min(kSwingFrames * pace, kSwingShare * (b - a));
+    const double drawn = (b - a) - (swing - a) * pace / (kDrawRate * kFrameTime);   // what a quick draw leaves
+    const double least = std::max(std::min(most, drawn), std::min(kLeastFrames * pace, most));
+    if (b - swing >= least) return t;
+    const double set = b - least;   // at this even time the swing sets off
+    if (t < set) return a + (swing - a) * (t - a) / (set - a);
+    // the clip time at which the limb has gone this share of its path: slow off, quickest at the blow
+    const double u = std::pow((t - set) / least, kSnap);
+    const std::vector<double>& path = next->path;
+    if (path.size() < 2) return swing + (b - swing) * u;
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        if (path[i] < u) continue;
+        const double k = path[i] > path[i - 1] ? (u - path[i - 1]) / (path[i] - path[i - 1]) : 1.0;
+        return std::min(b, swing + (static_cast<double>(i - 1) + k) * (b - swing) / static_cast<double>(path.size() - 1));
+    }
+    return b;
+}
+
+double AttackData::evenTimeAt(int frame) const {
     if (frame < active) return hit.time + frame * kFrameTime * activeRate;
     frame -= active;
     double activeEnd = hit.time + active * kFrameTime * activeRate;
-    return std::min(anim.to, activeEnd + frame * kFrameTime * recoveryRate);
+    const double left = std::max(0.0, anim.to - activeEnd), pace = kFrameTime * recoveryRate;
+    if (frame >= recovery) return std::min(anim.to, activeEnd + frame * pace);
+    if (recovery * pace <= left) return activeEnd + frame * pace;
+    if (left <= 0.0) return anim.to;
+    // the clip stops before the recovery is over: it settles into that pose, it doesn't freeze in mid-swing
+    return anim.to - left * std::pow(1.0 - static_cast<double>(frame) / recovery, recovery * pace / left);
 }
 
 // ---------------------------------------------------------------- CharacterData
@@ -85,6 +184,13 @@ double AttackData::clipTimeAt(int frame, double start) const {
 const AttackData* CharacterData::attack(const std::string& attackId) const {
     auto it = attacks.find(attackId);
     return it == attacks.end() ? nullptr : &it->second;
+}
+
+const AnimRef& CharacterData::reaction(const std::string& id) const {
+    auto it = reactions.find(id);
+    if (it == reactions.end() && id.rfind("low_", 0) == 0) it = reactions.find("low");
+    if (it == reactions.end()) it = reactions.find(id.rfind("side", 0) == 0 || id == "stagger_head" ? "head" : "body");
+    return it == reactions.end() ? reactions.begin()->second : it->second;
 }
 
 const AttackData* CharacterData::attackFor(const std::string& input) const {
@@ -113,6 +219,23 @@ AnimRef animRef(const JsonValue& v, const std::map<std::string, ClipInfo>& clips
     a.rate = v.number("rate", 1.0);
     a.upper = v.string("upper", "");
     return a;
+}
+
+Paired pairedMove(const JsonValue& v, const std::map<std::string, ClipInfo>& clips) {
+    Paired p;
+    p.attacker = animRef(v.at("attacker"), clips);
+    p.victim = animRef(v.at("victim"), clips);
+    p.start = v.number("start", 0.0);
+    p.startup = static_cast<int>(v.number("startup", 7));
+    p.distance = v.number("distance", 130.0);
+    p.range = v.number("range", 110.0);
+    for (const JsonValue& h : v.at("hits").asArray())
+        p.hits.emplace_back(h.asArray().at(0).asNumber(), static_cast<int>(h.asArray().at(1).asNumber()));
+    if (const JsonValue* w = v.find("whiff")) p.whiff = animRef(*w, clips);
+    p.whiffFrames = static_cast<int>(v.number("whiffFrames", 30));
+    p.vanish = static_cast<int>(v.number("vanish", 0));
+    p.fromBehind = v.boolean("fromBehind", false);
+    return p;
 }
 
 std::vector<std::string> splitMotion(const std::string& s) {
@@ -156,6 +279,7 @@ static std::vector<CharacterData::Skin> skins(const JsonValue* v) {
         skin.mesh = j.at("mesh").asString();
         skin.name = j.string("name", "");
         skin.hideMaterials = strings(j.find("hideMaterials"));
+        skin.wear = strings(j.find("wear"));
         out.push_back(skin);
     }
     return out;
@@ -174,6 +298,43 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             for (std::size_t k = 0; k < h->keys().size(); ++k) height[h->keys()[k]] = numbers(h->valueAt(k));
         lib.clips_[clipObj.keys()[i]] = ClipInfo(c.at("length").asNumber(), numbers(c.at("travel")), std::move(ahead),
                                                  c.number("anchor", 0.0), std::move(height));
+        if (const JsonValue* sw = c.find("swings")) {
+            ClipInfo::Swings swings;
+            for (const std::string& limb : sw->keys())
+                for (const JsonValue& s : sw->at(limb).asArray()) {
+                    const auto& v = s.asArray();
+                    swings[limb].push_back({v.at(0).asNumber(), v.at(1).asNumber(), v.size() > 2 ? numbers(v.at(2)) : std::vector<double>{}});
+                }
+            lib.clips_[clipObj.keys()[i]].setSwings(std::move(swings));
+        }
+        if (const JsonValue* to = c.find("touches")) {
+            ClipInfo::Touches touches;
+            for (const std::string& limb : to->keys())
+                for (const JsonValue& s : to->at(limb).asArray())
+                    touches[limb].push_back({s.asArray().at(0).asNumber(), numbers(s.asArray().at(1))});
+            lib.clips_[clipObj.keys()[i]].setTouches(std::move(touches));
+        }
+    }
+    if (const JsonValue* t = clipsJson.find("touch")) {
+        lib.touchNear_ = t->number("near", lib.touchNear_);
+        lib.touchStep_ = t->number("step", lib.touchStep_);
+        lib.touchBody_ = t->number("body", lib.touchBody_);
+    }
+
+    if (const JsonValue* r = kombat.find("rules")) {
+        auto frames = [r](const char* key, int& v) { v = std::max(0, static_cast<int>(r->number(key, v))); };
+        frames("stringHold", lib.rules_.stringHold);
+        frames("stringSwing", lib.rules_.stringSwing);
+        frames("stringLast", lib.rules_.stringLast);
+        frames("stringCoil", lib.rules_.stringCoil);
+        frames("specialCoil", lib.rules_.specialCoil);
+        frames("stringRecovery", lib.rules_.stringRecovery);
+        frames("juggleBeat", lib.rules_.juggleBeat);
+        frames("juggleHits", lib.rules_.juggleHits);
+        frames("perfectBlock", lib.rules_.perfectBlock);
+        frames("throwEscape", lib.rules_.throwEscape);
+        lib.rules_.landApart = r->number("landApart", lib.rules_.landApart);
+        lib.rules_.leastFlight = r->number("leastFlight", lib.rules_.leastFlight);
     }
 
     const JsonValue& chars = kombat.at("characters");
@@ -192,6 +353,8 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         ch.meshScale = j.number("meshScale", 1.0);
         ch.hideMaterials = strings(j.find("hideMaterials"));
         ch.skins = skins(j.find("skins"));
+        ch.wear = strings(j.find("wear"));
+        ch.selectable = j.boolean("selectable", true);
         if (const JsonValue* ps = j.find("props")) {
             for (const JsonValue& p : ps->asArray()) {
                 CharacterData::Prop prop;
@@ -204,6 +367,7 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
                 triple("loc", prop.loc);
                 triple("rot", prop.rot);
                 prop.scale = p.number("scale", 1.0);
+                prop.material = strings(p.find("material"));
                 ch.props.push_back(prop);
             }
         }
@@ -236,7 +400,6 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             at.startupRate = a.number("startupRate", 1.5);
             at.activeRate = a.number("activeRate", 0.7);
             at.recoveryRate = a.number("recoveryRate", 0.9);
-            at.hitCancel = static_cast<int>(a.number("hitCancel", -1));
             const JsonValue& h = a.at("hit");
             HitInfo& hit = at.hit;
             hit.time = h.at("time").asNumber();
@@ -254,6 +417,10 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             if (ci != lib.clips_.end()) {
                 hit.reach = h.number("reach", ci->second.aheadAt(hit.limb, hit.time));
                 hit.z = ci->second.heightAt(hit.limb, hit.time);
+                if (const ClipInfo::Swing* s = ci->second.swing(hit.limb, hit.time)) hit.setsOff = s->from, hit.path = s->path;
+                // as far as it really touches a body standing up
+                const double far = lib.touchOf(hit, ci->second.touch(hit.limb, hit.time));
+                if (far > 0.0 && !h.find("reach")) hit.reach = far - lib.touchBody_;
             }
             at.special = a.boolean("special", false);
             at.enhanced = a.string("enhanced", "");
@@ -261,11 +428,10 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             at.dive = a.number("dive", 0.0);
             at.forwardOnly = a.boolean("forwardOnly", false);
             at.stopOnHit = a.boolean("stopOnHit", false);
-            at.followJump = a.boolean("followJump", false);
-            hit.groundBounce = h.boolean("groundBounce", false);
-            hit.air = h.string("air", "");
-            at.closeup = a.string("closeup", "");
+            hit.faceDown = faceDown(h, false);
+            at.closeup = a.boolean("closeup", false);
             at.invulnStartup = a.boolean("invulnStartup", false);
+            at.guardStartup = a.boolean("guardStartup", false);
             if (const JsonValue* v = a.find("vanish")) {
                 at.vanishFrom = static_cast<int>(v->asArray().at(0).asNumber());
                 at.vanishTo = static_cast<int>(v->asArray().at(1).asNumber());
@@ -282,14 +448,18 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
                     x.height = parseHeight(m.string("height", toString(hit.height)));
                     x.reaction = m.string("reaction", hit.reaction);
                     x.launch = m.number("launch", 0.0);
-                    x.air = m.string("air", hit.air);
+                    x.faceDown = faceDown(m, hit.faceDown);
                     x.hitstop = static_cast<int>(m.number("hitstop", hit.hitstop));
                     x.pushHit = m.number("push", 8.0);   // the blows in between barely push: the rest must land
-                    x.groundBounce = m.boolean("groundBounce", false);
                     if (ci != lib.clips_.end()) {
                         // a little more reach: the body reels while the move goes on
                         x.reach = m.number("reach", ci->second.aheadAt(x.limb, x.time) + 30.0);
                         x.z = ci->second.heightAt(x.limb, x.time);
+                        x.setsOff = -1.0, x.path.clear();
+                        if (const ClipInfo::Swing* s = ci->second.swing(x.limb, x.time)) x.setsOff = s->from, x.path = s->path;
+                        // (the reach is left wide: the body it follows up on was just pushed back by the blow before)
+                        x.touchAt.clear();
+                        lib.touchOf(x, ci->second.touch(x.limb, x.time));
                     }
                     at.more.push_back(x);
                 }
@@ -316,15 +486,37 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             for (const JsonValue& s : strs->asArray()) {
                 KomboString ks;
                 ks.name = s.string("name", "");
+                ks.closeup = s.boolean("closeup", false);
+                if (const JsonValue* e = s.find("ender")) ks.ender = pairedMove(*e, lib.clips_);
                 for (const JsonValue& st : s.at("steps").asArray()) {
                     StringStep step;
                     step.input = st.at("input").asString();
                     step.attack = st.at("attack").asString();
-                    step.cancel = st.number("cancel", 1e9);
                     step.start = st.number("start", -1.0);
                     ks.steps.push_back(step);
                 }
+                // the next blow comes round from stringSwing frames before it, but not from before the blow
+                // it follows, where the two are out of one clip
+                for (std::size_t i = 1; i < ks.steps.size(); ++i) {
+                    auto a = ch.attacks.find(ks.steps[i].attack), p = ch.attacks.find(ks.steps[i - 1].attack);
+                    if (a == ch.attacks.end() || ks.steps[i].start >= 0.0) continue;
+                    const AttackData& at = a->second;
+                    const int swing = i + 1 == ks.steps.size() ? lib.rules_.stringLast : lib.rules_.stringSwing;
+                    double from = std::max(at.anim.from, at.hit.time - swing * kFrameTime * at.startupRate);
+                    if (p != ch.attacks.end() && p->second.anim.clip == at.anim.clip && p->second.hit.time < at.hit.time)
+                        from = std::max(from, p->second.hit.time + p->second.active * kFrameTime * p->second.activeRate);
+                    ks.steps[i].start = std::min(from, at.hit.time);
+                }
                 ch.strings.push_back(ks);
+            }
+            const int least = lib.rules_.stringRecovery;
+            for (const KomboString& ks : ch.strings) {
+                for (std::size_t i = 0; i + 1 < ks.steps.size(); ++i) {
+                    auto at = ch.attacks.find(ks.steps[i].attack);
+                    if (at == ch.attacks.end()) continue;
+                    at->second.recovery = std::max(at->second.recovery, least);
+                    at->second.hit.blockstun = std::max(at->second.hit.blockstun, least);
+                }
             }
         }
 
@@ -332,8 +524,6 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         for (std::size_t k = 0; k < re.keys().size(); ++k) ch.reactions[re.keys()[k]] = animRef(re.valueAt(k), lib.clips_);
 
         const JsonValue& kd = j.at("knockdown");
-        ch.knockdown.fall = animRef(kd.at("fall"), lib.clips_);
-        ch.knockdown.fallFrames = static_cast<int>(kd.at("fall").number("frames", 40));
         ch.knockdown.lie = animRef(kd.at("lie"), lib.clips_);
         ch.knockdown.lieFrames = static_cast<int>(kd.at("lie").number("frames", 20));
         ch.knockdown.rise = animRef(kd.at("rise"), lib.clips_);
@@ -341,42 +531,20 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
 
         const JsonValue& ju = j.at("juggle");
         Juggle& jg = ch.juggle;
-        jg.clip = ju.at("clip").asString();
-        jg.from = ju.number("from", 0.0);
-        jg.air = ju.number("air", 0.5);
-        jg.land = ju.number("land", 0.9);
-        jg.to = ju.number("to", 1.3);
-        jg.landFrames = static_cast<int>(ju.number("landFrames", 20));
-        jg.rise = animRef(ju.at("rise"), lib.clips_);
-        jg.riseFrames = static_cast<int>(ju.at("rise").number("frames", 40));
-        jg.gravity = ju.number("gravity", 1800.0);
-        jg.pop = ju.number("pop", 380.0);
-        jg.popDecay = ju.number("popDecay", 0.85);
-        jg.carry = ju.number("carry", 40.0);
-        jg.upFrames = static_cast<int>(ju.number("upFrames", 8));
-        jg.relift = ju.number("relift", 150.0);
-        jg.reliftDrop = ju.number("reliftDrop", 9.0);
-        jg.knockAway = ju.number("knockAway", 260.0);
-        jg.wallBounce = ju.boolean("wallBounce", true);
-        auto timed = [&](const JsonValue& v, TimedAnim& out) {
-            out.anim = animRef(v, lib.clips_);
-            out.frames = static_cast<int>(v.number("frames", 12));
+        auto flight = [&](const JsonValue& v, BodyFlight& out) {
+            out.clip = v.at("clip").asString();
+            out.from = v.number("from", 0.0);
+            out.land = v.number("land", 0.9);
+            out.landing = AnimRef{out.clip, out.land, v.number("to", 1.3), 1.0, {}};
+            if (const JsonValue* l = v.find("landing")) out.landing = animRef(*l, lib.clips_);
+            out.landFrames = static_cast<int>(v.number("landFrames", 20));
+            out.rise = animRef(v.at("rise"), lib.clips_);
+            out.riseFrames = static_cast<int>(v.at("rise").number("frames", 40));
         };
-        if (const JsonValue* v = ju.find("launch")) timed(*v, jg.launch);
-        if (const JsonValue* v = ju.find("float")) {
-            timed(*v, jg.floating);
-            jg.floatApex = v->number("apex", 0.5 * (jg.floating.anim.from + jg.floating.anim.to));
-        }
-        else jg.launch = {AnimRef{jg.clip, jg.from, jg.air, 1.0, {}}, 14};
-        if (const JsonValue* v = ju.find("airReactions")) {
-            for (std::size_t k = 0; k < v->keys().size(); ++k) timed(v->valueAt(k), jg.airReactions[v->keys()[k]]);
-        } else {
-            jg.airReactions["arch"] = {AnimRef{jg.clip, std::max(jg.from, jg.air - 0.08), jg.air, 1.0, {}}, 8};
-        }
-        if (const JsonValue* v = ju.find("fall")) timed(*v, jg.fall);
-        else jg.fall = {AnimRef{jg.clip, jg.air, jg.air, 1.0, {}}, 1};
-        if (const JsonValue* v = ju.find("landing")) timed(*v, jg.landing);
-        else jg.landing = {AnimRef{jg.clip, jg.land, jg.to, 1.0, {}}, jg.landFrames};
+        flight(ju.at("faceUp"), jg.faceUp);
+        flight(ju.at("faceDown"), jg.faceDown);
+        jg.gravity = ju.number("gravity", 1800.0);
+        jg.knockAway = ju.number("knockAway", 400.0);
 
         if (const JsonValue* mv = j.find("move")) {
             Movement& m = ch.move;
@@ -412,27 +580,18 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         specials("specials", ch.specials);
         specials("airSpecials", ch.airSpecials);
         auto paired = [&](const char* key, Paired& p) {
-            const JsonValue* v = j.find(key);
-            if (!v) return;
-            p.attacker = animRef(v->at("attacker"), lib.clips_);
-            p.victim = animRef(v->at("victim"), lib.clips_);
-            p.start = v->number("start", 0.0);
-            p.startup = static_cast<int>(v->number("startup", 7));
-            p.distance = v->number("distance", 130.0);
-            p.range = v->number("range", 110.0);
-            for (const JsonValue& h : v->at("hits").asArray())
-                p.hits.emplace_back(h.asArray().at(0).asNumber(), static_cast<int>(h.asArray().at(1).asNumber()));
-            if (const JsonValue* w = v->find("whiff")) p.whiff = animRef(*w, lib.clips_);
-            p.whiffFrames = static_cast<int>(v->number("whiffFrames", 30));
-            p.vanish = static_cast<int>(v->number("vanish", 0));
+            if (const JsonValue* v = j.find(key)) p = pairedMove(*v, lib.clips_);
         };
         paired("throw_forward", ch.throwForward);
         paired("throw_back", ch.throwBack);
         paired("fatal_blow", ch.fatalBlow);
-        paired("fatality", ch.fatality);
-        if (const JsonValue* fa = j.find("fatality")) {
-            for (const std::string& d : splitMotion(fa->string("motion", ""))) ch.fatalityMotion.push_back(numpad(d));
-            ch.fatalityButton = fa->string("button", "");
+        if (const JsonValue* list = j.find("executions"))
+            for (const JsonValue& v : list->asArray()) ch.executions.push_back(pairedMove(v, lib.clips_));
+        if (const JsonValue* v = j.find("throw_break")) {
+            ch.throwBreak.attacker = animRef(v->at("attacker"), lib.clips_);
+            ch.throwBreak.victim = animRef(v->at("victim"), lib.clips_);
+            ch.throwBreak.frames = static_cast<int>(v->number("frames", 30));
+            ch.throwBreak.push = v->number("push", 60.0);
         }
         if (const JsonValue* fh = j.find("finishHim")) {
             auto timedOf = [&](const JsonValue& v, TimedAnim& out) {
@@ -443,14 +602,14 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
             if (const JsonValue* v = fh->find("loop")) ch.dazeLoop = animRef(*v, lib.clips_);
             if (const JsonValue* v = fh->find("ko")) timedOf(*v, ch.koFall);
         }
+        if (ch.dazeLoop.clip.empty()) ch.dazeLoop = ch.idle;
+        if (ch.koFall.anim.clip.empty()) ch.koFall.anim = ch.knockdown.lie;
         if (const JsonValue* v = j.find("victory")) ch.victory = animRef(*v, lib.clips_);
         ch.dashAttack = j.string("dashAttack", "");
         if (const JsonValue* wk = j.find("wakeup")) {
             ch.wakeupMid = wk->string("mid", "");
             ch.wakeupLow = wk->string("low", "");
         }
-        if (const JsonValue* ac = j.find("airChain"))
-            for (std::size_t k = 0; k < ac->keys().size(); ++k) ch.airChain[ac->keys()[k]] = ac->valueAt(k).asString();
 
         lib.characters_[ch.id] = std::move(ch);
     }
@@ -470,6 +629,8 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         ch.meshScale = j.number("meshScale", 1.0);
         ch.hideMaterials = strings(j.find("hideMaterials"));
         ch.skins = skins(j.find("skins"));
+        ch.wear = strings(j.find("wear"));
+        ch.selectable = j.boolean("selectable", true);
         ch.props.clear();   // the base's props were placed on the base's body
         lib.characters_[ch.id] = std::move(ch);
     }
@@ -513,9 +674,13 @@ std::vector<std::string> KombatLibrary::validate() const {
     };
     for (const auto& [cid, ch] : characters_) {
         for (const AnimRef* a : {&ch.idle, &ch.walkF, &ch.walkB, &ch.crouch, &ch.block, &ch.crouchBlock,
-                                 &ch.knockdown.fall, &ch.knockdown.lie, &ch.knockdown.rise})
+                                 &ch.knockdown.lie, &ch.knockdown.rise})
             needClip(cid, a->clip);
-        needClip(cid + " juggle", ch.juggle.clip);
+        for (const BodyFlight* f : {&ch.juggle.faceUp, &ch.juggle.faceDown}) {
+            needClip(cid + " flight", f->clip);
+            needClip(cid + " flight", f->landing.clip);
+            needClip(cid + " flight", f->rise.clip);
+        }
         for (const auto& [rid, r] : ch.reactions) needClip(cid + " reaction " + rid, r.clip);
         for (const auto& [aid, a] : ch.attacks) {
             needClip(cid + " attack " + aid, a.anim.clip);
@@ -529,18 +694,20 @@ std::vector<std::string> KombatLibrary::validate() const {
         for (const auto* list : {&ch.specials, &ch.airSpecials})
             for (const Special& s : *list)
                 if (!ch.attack(s.attack)) problems.push_back(cid + " special: unknown attack \"" + s.attack + "\"");
-        for (const auto& [aid, a] : ch.attacks)
-            if (!a.hit.air.empty() && !ch.juggle.airReactions.count(a.hit.air))
-                problems.push_back(cid + " attack " + aid + ": unknown air reaction \"" + a.hit.air + "\"");
         for (const auto& [input, aid] : ch.airButtons)
             if (!ch.attack(aid)) problems.push_back(cid + " air button " + input + ": unknown attack \"" + aid + "\"");
         for (const auto& [aid, a] : ch.attacks)
             if (!a.enhanced.empty() && !ch.attack(a.enhanced)) problems.push_back(cid + " attack " + aid + ": unknown enhanced form");
-        for (const Paired* p : {&ch.throwForward, &ch.throwBack, &ch.fatalBlow}) {
+        std::vector<const Paired*> forTwo{&ch.throwForward, &ch.throwBack, &ch.fatalBlow};
+        for (const Paired& p : ch.executions) forTwo.push_back(&p);
+        for (const KomboString& s : ch.strings) forTwo.push_back(&s.ender);
+        for (const Paired* p : forTwo) {
             if (!p->valid()) continue;
             needClip(cid + " paired", p->attacker.clip);
             needClip(cid + " paired", p->victim.clip);
         }
+        for (const AnimRef* a : {&ch.throwBreak.attacker, &ch.throwBreak.victim})
+            if (!a->clip.empty()) needClip(cid + " throw break", a->clip);
         for (const auto& [input, aid] : ch.buttons)
             if (!ch.attack(aid)) problems.push_back(cid + " button " + input + ": unknown attack \"" + aid + "\"");
         for (const KomboString& s : ch.strings) {
@@ -551,8 +718,6 @@ std::vector<std::string> KombatLibrary::validate() const {
                 if (!a) { problems.push_back(cid + " string " + s.name + ": unknown attack \"" + st.attack + "\""); continue; }
                 if (i == 0 && ch.attackFor(st.input) != a)
                     problems.push_back(cid + " string " + s.name + ": its first input doesn't give its first attack");
-                if (i + 1 < s.steps.size() && st.cancel <= a->hit.time)
-                    problems.push_back(cid + " string " + s.name + ": step " + std::to_string(i + 1) + " is cancelled before its blow");
                 if (st.start >= 0.0 && st.start >= a->hit.time)
                     problems.push_back(cid + " string " + s.name + ": step " + std::to_string(i + 1) + " starts after its blow");
             }

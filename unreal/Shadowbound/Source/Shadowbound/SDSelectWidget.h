@@ -9,10 +9,12 @@ class UBorder;
 class UImage;
 class UTexture;
 class UTextBlock;
+class USDStagePicker;
 
 // What the select screen shows: a column of square portraits down the middle with each side's cursor on it,
 // and at the bottom the two names, "FRANK  VS  BLADE". Behind it all, the two halves of the screen: each
-// side's character, as its own camera sees it. It only shows; ASDSelectGameMode decides.
+// side's character, as its own camera sees it. Once both are chosen, the place to fight in over it all
+// (USDStagePicker). It only shows; ASDSelectGameMode decides.
 UCLASS()
 class USDSelectWidget : public USDScreenWidget
 {
@@ -33,6 +35,10 @@ public:
 	int32 GetColumns() const;
 	void ShowLocked(int32 Side, bool bLocked);
 	void ShowVersus();
+	// before the screen is shown: the places to fight in (none: no choice to make)
+	void SetStages(const TArray<FString>& Names) { StageNames = Names; }
+	// the place picked so far, over the screen; -1: the choice goes away
+	void ShowStage(int32 Index);
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
@@ -63,4 +69,7 @@ private:
 	TObjectPtr<UTextBlock> SkinNames[2];   // "< CRYPT GODDESS  2/3 >" above each name
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Versus;
+	TArray<FString> StageNames;
+	UPROPERTY(Transient)
+	TObjectPtr<USDStagePicker> StagePicker;
 };

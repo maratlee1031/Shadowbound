@@ -10,9 +10,13 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
-void FSDArenaStage::Build(UWorld* World, double HalfWidth)
+bool FSDArenaStage::Build(UWorld* World, double HalfWidth)
 {
 	UWorld* W = World;
+	if (!W)
+	{
+		return false;
+	}
 	if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")))
 	{
 		// from under the camera to the back wall, dark stone (MK1: the floor is a strip at the bottom)
@@ -96,4 +100,5 @@ void FSDArenaStage::Build(UWorld* World, double HalfWidth)
 	PP->Settings.AutoExposureApplyPhysicalCameraExposure = 0;
 	PP->Settings.bOverride_MotionBlurAmount = true;
 	PP->Settings.MotionBlurAmount = 0.f;
+	return true;
 }

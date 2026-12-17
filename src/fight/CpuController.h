@@ -20,14 +20,16 @@ struct CpuProfile {
     int thinkFrames = 16;          // with nothing to answer, it picks something new to do this often
     double blockChance = 0.5;      // blocks a blow it sees coming
     double readLowChance = 0.5;    // ... crouching for a low one
+    double perfectChance = 0.1;    // ... waiting till the last moment for a perfect block, when it sees the blow early enough
     double punishChance = 0.5;     // hits back when the other's attack misses or is blocked
     double antiAirChance = 0.4;    // meets a jump-in with an attack
     double stringChance = 0.5;     // goes on with the string it started
     double specialChance = 0.15;   // picks a special when it attacks
     double throwChance = 0.3;      // throws a fighter that blocks up close
+    double escapeChance = 0.3;     // breaks off a throw that took hold of it
     double wakeupChance = 0.2;     // gets up with a wake-up attack
     double fatalBlowChance = 0.3;  // uses the fatal blow when it can
-    double fatalityChance = 0.5;   // finishes with the fatality (otherwise any blow)
+    double fatalityChance = 0.5;   // executes at once (asked again every few frames)
     double aggression = 0.5;       // attacks when in reach (0 never .. 1 always); keeps away the less it is
 
     static CpuProfile easy();
@@ -118,6 +120,8 @@ private:
     int wait_ = 0;                        // frames till it picks something new
     int knockdownFrames_ = -1;            // frames lying (or -1 when standing)
     bool wakeup_ = false;                 // it chose to get up with an attack
+    bool grabbed_ = false;                // in a throw it could still break off
+    int escapeIn_ = -1;                   // ... and frames till it does (-1: it doesn't)
     std::string doing_;
 };
 

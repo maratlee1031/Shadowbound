@@ -4,11 +4,14 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "SDFighterActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "SDCoreIncludes.h"
 #include "UnrealClient.h"
 
 void FSDScriptedRun::Read(const TCHAR* CommandLine)
@@ -17,6 +20,7 @@ void FSDScriptedRun::Read(const TCHAR* CommandLine)
 	FParse::Value(CommandLine, TEXT("sdshotsfrom="), ShotFrom);
 	FParse::Value(CommandLine, TEXT("sdframes="), MaxFrames);
 	ShotDir = FPaths::ProjectSavedDir() / TEXT("Shots");
+	bBones = FParse::Param(CommandLine, TEXT("sdbones"));
 	FString Text;
 	if (FParse::Value(CommandLine, TEXT("sdpreview="), Text, false))
 	{
@@ -32,6 +36,19 @@ bool FSDScriptedRun::WindowReady(const UWorld* World) const
 
 void FSDScriptedRun::AfterFightFrame()
 {
+	// the frame rate over about each second ("[SD] fps 58.2 at frame 1200")
+	const double Now = FPlatformTime::Seconds();
+	if (SecondFrames == 0)
+	{
+		SecondStart = Now;
+	}
+	else if (Now - SecondStart >= 1.0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[SD] fps %.1f at frame %d"), SecondFrames / (Now - SecondStart), FramesRun);
+		SecondStart = Now;
+		SecondFrames = 0;
+	}
+	++SecondFrames;
 	if (ShotEvery > 0 && FramesRun >= ShotFrom && FramesRun % ShotEvery == 0)
 	{
 		// (-sdshotsui: with the HUD on them)
@@ -40,6 +57,10 @@ void FSDScriptedRun::AfterFightFrame()
 	}
 	if (++FramesRun >= MaxFrames)
 	{
+		if (bBones)
+		{
+			FFileHelper::SaveStringToFile(BoneLines, *(ShotDir / TEXT("bones.txt")));
+		}
 		FPlatformMisc::RequestExit(false, TEXT("SD script done"));
 	}
 }
@@ -85,4 +106,45 @@ void FSDScriptedRun::MarkSegment()
 		Lines += FString::Printf(TEXT("%d %d\n"), i, SegmentStarts[i]);
 	}
 	FFileHelper::SaveStringToFile(Lines, *(ShotDir / TEXT("segments.txt")));
+}
+
+void FSDScriptedRun::LogBones(const TArray<TObjectPtr<ASDFighterActor>>& Bodies, const sd::fight::Fight& Fight)
+{
+	if (!bBones || FramesRun == 0)
+	{
+		return;
+	}
+	static const TCHAR* Names[] = {TEXT("pelvis"), TEXT("spine_03"), TEXT("neck_01"), TEXT("head"), TEXT("upperarm_r"), TEXT("lowerarm_r"),
+		TEXT("hand_r"), TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"),
+		TEXT("ball_r"), TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"), TEXT("ball_l")};
+	for (int32 i = 0; i < Bodies.Num() && i < 2; ++i)
+	{
+		const sd::fight::Fighter& F = Fight.fighter(i);
+		const sd::fight::AttackData* A = F.currentAttack();
+		FString Line = FString::Printf(TEXT("%d %d %.2f %d %d %s %.4f %s"), FramesRun - 1, i, F.x(), F.facing(), F.health(),
+			UTF8_TO_TCHAR(F.anim().clip.c_str()), F.anim().time, A ? UTF8_TO_TCHAR(A->id.c_str()) : TEXT("-"));
+		USkeletalMeshComponent* M = Bodies[i]->Mesh;
+		for (const TCHAR* N : Names)
+		{
+			const FVector P = M->GetBoneIndex(N) != INDEX_NONE ? M->GetBoneLocation(N) : FVector::ZeroVector;
+			Line += FString::Printf(TEXT(" %s=%.1f,%.1f,%.1f"), N, P.X, P.Y, P.Z);
+		}
+		// a weapon's two ends: along the longest side of what is held in a hand
+		for (USceneComponent* C : M->GetAttachChildren())
+		{
+			UMeshComponent* Part = Cast<UMeshComponent>(C);
+			if (!Part || Part == static_cast<UMeshComponent*>(Bodies[i]->Shield.Get()) || !Part->GetAttachSocketName().ToString().StartsWith(TEXT("hand")))
+			{
+				continue;
+			}
+			const FBoxSphereBounds B = Part->CalcBounds(FTransform::Identity);
+			const FVector E = B.BoxExtent;
+			const FVector Axis = E.X >= E.Y && E.X >= E.Z ? FVector(E.X, 0, 0) : E.Y >= E.Z ? FVector(0, E.Y, 0) : FVector(0, 0, E.Z);
+			const FTransform T = Part->GetComponentTransform();
+			const FVector P0 = T.TransformPosition(B.Origin - Axis), P1 = T.TransformPosition(B.Origin + Axis);
+			Line += FString::Printf(TEXT(" %s=%.1f,%.1f,%.1f;%.1f,%.1f,%.1f"), *Part->GetAttachSocketName().ToString(),
+				P0.X, P0.Y, P0.Z, P1.X, P1.Y, P1.Z);
+		}
+		BoneLines += Line + TEXT("\n");
+	}
 }

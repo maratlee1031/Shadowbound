@@ -18,10 +18,10 @@ class USDFightHUDWidget;
 //   then FIGHT is said.
 //   The other calls (WINS, TIME, EXECUTION) are said on a black stage, only the fighters lit (USDFateStage).
 //   The clock runs down while both fighters can still fight; it stops at EXECUTION.
-//   A knockout wins the round. In a round that would not end the match, a fighter brought to no health
-//   is simply knocked out; in the round that would, the announcer calls EXECUTION (the stage goes dark,
-//   USDFateStage) and the round ends with the finishing blow or a fatality (once the kill has played). A round's end shows
-//   who won it ("FRANK WINS").
+//   Every round ends with an execution: a fighter brought to no health stands dazed, the announcer calls
+//   EXECUTION (the stage goes dark, USDFateStage) and the round is over once the other one's kill has played,
+//   or when the dazed one drops by itself. A winner with no execution of its own knocks it out instead. The
+//   end of a round that does not decide the match shows who won it ("MURDOCK WINS").
 //   Time over: the fighter with more health wins the round (equal health: nobody, the round is replayed).
 //   The deciding round is called FINAL ROUND; a round won without being hit is a FLAWLESS VICTORY.
 //   When a fighter has won enough rounds (MK1): no words at the last blow; a moment later a cut to the
@@ -92,10 +92,11 @@ private:
 	bool bOpened = false;       // the opening has been shown this match
 	int32 NamedFace = -1;       // Intro: whose face its name was last said behind
 	bool bStarting = false;     // inside our own StartRound call
-	bool bFinishing = false;    // EXECUTION was called: waiting for the finishing blow
+	bool bFinishing = false;    // EXECUTION was called: waiting for it
 	bool bSaidWinner = false;   // this round's winner has been shown
 	float MatchHold = 3.5f;     // seconds the match's end stays up before the result
-	int32 FatalityFrame = -1;   // the fight frame a fatality began, until its word is said
+	int32 FatalityFrame = -1;   // the fight frame the execution began, until it has played ...
+	int32 FatalityFrames = 0;   // ... so many frames later
 	int32 FatalityBy = 0;
 	ESDFinishKind LastFinish = ESDFinishKind::KO;
 	int32 MaxCombo[2] = {0, 0};

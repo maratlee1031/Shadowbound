@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -11,20 +12,22 @@ namespace sd::fight {
 // Something that happened between the fighters this frame, for whoever shows the fight
 // (sparks, sounds, the combo counter).
 struct FightEvent {
-    enum class Type { Hit, Block, Launch, Knockdown, Throw, FatalBlow, Armor, FinishHim, Fatality, KO };
+    enum class Type { Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FatalBlow, Armor, FinishHim, Fatality, KO };
     Type type = Type::Hit;
-    int attacker = 0;         // 0 or 1
+    int attacker = 0;         // 0 or 1 (ThrowEscape: the one whose throw was broken off)
     std::string attack;       // attack id
     bool counter = false;     // it hit the other fighter in its wind-up (a Kounter)
     bool punish = false;      // ... in its recovery or a miss (a Punish)
+    bool perfect = false;     // Block: pressed just before the blow (a perfect block)
     Height height = Height::Mid;
     int damage = 0;
     int combo = 0;            // hits in the attacker's combo so far, this one included
     double x = 0.0;           // where the blow landed: along the floor ...
     double z = 0.0;           // ... and how high (cm)
     int hitstop = 0;
-    bool closeup = false;     // the camera closes in on this blow a moment (the move's condition was met)
-    bool paired = false;      // a blow of a throw, the fatal blow or a fatality
+    bool closeup = false;     // the camera closes in on this blow a moment (a whole string landed, an enhanced special)
+    bool paired = false;      // a blow of a move for two (a throw, an ender, the fatal blow, a fatality)
+    int frames = 0;           // Throw, Fatality: how long the two will be in it; FatalBlow: till its last blow has landed
 };
 
 // Observer: told about every FightEvent as it happens
@@ -33,6 +36,8 @@ public:
     virtual ~FightListener() = default;
     virtual void onFightEvent(const FightEvent& e) = 0;
 };
+
+// A throw begins (Type::Throw) also when a string goes on into its ender: `attack` is the string's name then.
 
 // The fight between two fighters, stepped one frame (1/60 s) at a time with both players' controls.
 // Each frame: the controls are read, each fighter's state moves it on, the two are kept apart and
@@ -43,6 +48,8 @@ public:
     Fight(const KombatLibrary& lib, const std::string& left, const std::string& right, double distance = 200.0);
 
     void step(const FrameInput& left, const FrameInput& right);
+    // a new round of the same match: the meters go on, and whoever executed the other has its next execution ready
+    void continueFrom(const Fight& lastRound);
 
     const Fighter& fighter(int i) const { return *fighters_[static_cast<std::size_t>(i)]; }
     Fighter& fighter(int i) { return *fighters_[static_cast<std::size_t>(i)]; }   // training mode: set health, meter
@@ -57,14 +64,27 @@ public:
 
     static constexpr double kComboScaling = 0.08;   // each hit after the first deals 8% less ...
     static constexpr double kMinScaling = 0.5;      // ... down to half
-    static constexpr double kAirReach = 95.0;
-    static constexpr int kCloseupCombo = 6;         // a close-up's "combo": the kombo has this many hits before it
-    static constexpr double kCornerRoom = 60.0;
-    static constexpr double kOverHead = 185.0;      // hips this high in a jump pass over the other's head     // ... "corner": the other fighter this near the wall (cm)
+    static constexpr double kAirReach = 95.0;       // cm between a limb and the hips of a body in the air that it still hits
+    static constexpr int kPerfectStop = 8;          // frames both freeze on a perfect block
+    static constexpr double kOverHead = 185.0;      // hips this high in a jump pass over the other's head
+    static constexpr double kJuggleRoom = 30.0;    // cm more than standing that an attacker keeps from a body in the air
+    static constexpr double kPartStep = 12.0;       // one come down on the other: they part this much a frame (cm)
+    static constexpr double kStepOff = 3.0;         // one over a body on the floor steps off it this much a frame (cm)
+    static constexpr int kEnderAfter = 5;           // frames a string's last blow shows before its ender goes on from it
+    static constexpr int kEnderSettle = 8;          // frames the two take into the ender's first pose ...
+    static constexpr int kThrowSettle = 4;          // ... and into a throw's
+    static constexpr int kFatalLook = 9;            // frames the fatal blow's last blow is still looked at
+    static constexpr double kMaxApart = 480.0;      // the picture's edges are walls too: they never part further than it shows (cm)
 
 private:
     void keepApart();
+    void keepOffFloored(const Fighter& body, Fighter& other, double wasApart);
+    void keepInPicture();
     void resolvePaired();
+    void resolveEnders();
+    void takeHold(int attacker, const Paired& p, PairedKind kind, double t, const std::string& name);
+    void resolveEscapes();
+    void breakThrow(int attacker);
     void dealPairedDamage();
     void checkHits();
     bool inReach(const Fighter& a, const HitInfo& hit, const Fighter& d) const;
@@ -75,13 +95,16 @@ private:
     std::array<std::unique_ptr<Fighter>, 2> fighters_;
     std::array<int, 2> combo_{0, 0};
     std::array<int, 2> comboDamage_{0, 0};
-    std::array<bool, 2> closeupShown_{false, false};   // one conditional close-up a kombo
+    std::array<std::set<std::string>, 2> shown_;   // the strings and attacks that had their close-up or ender this round
+    struct NextEnder { const KomboString* string = nullptr; int in = 0; };
+    std::array<NextEnder, 2> ender_;               // a string landed whole: its ender goes on from it in so many frames
     std::vector<FightEvent> events_;
     std::vector<FightListener*> listeners_;
     int frame_ = 0;
     int hitstop_ = 0;
-    double stageHalf_ = 750.0;
-    std::array<Finish, 2> lastFinish_{Finish::Alive, Finish::Alive};   // the walls: a 10 m arena
+    double stageHalf_ = 750.0;                  // the walls
+    std::array<double, 2> lastX_{0.0, 0.0};   // where they stood a frame ago
+    std::array<Finish, 2> lastFinish_{Finish::Alive, Finish::Alive};
 };
 
 }  // namespace sd::fight

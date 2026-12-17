@@ -23,6 +23,9 @@ public:
 	// `AnimFolder` is where the fighter's clips live (e.g. /Game/Unleashed_Boxer/Animation/)
 	// `InBodyScale`: the model drawn this much bigger or smaller (the fight itself ignores it)
 	void Setup(const FString& InAnimFolder, const FString& MeshPath, const FLinearColor& Tint, double InBodyScale = 1.0);
+	// one more folder to find clips in by name, sub-folders too (a pack keeps them in Punches/, Damages/, ...);
+	// a name found before stays with its first clip. After Setup, for clips of another fighter's
+	void FindClipsIn(const FString& Folder);
 	// shows `Clip` at `Time` directly (the clip preview mode), blending when `Serial` changes
 	void ShowClip(const FString& ClipName, float Time, uint32 Serial);
 	float ClipLength(const FString& ClipName);
@@ -44,8 +47,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USkeletalMeshComponent> Mesh;
-	// attaches a prop (a sword) at a socket of the mesh
-	void AddProp(const FString& MeshPath, const FName& Socket, const FVector& Loc, const FRotator& Rot, double Scale);
+	// attaches a prop (a sword) at a socket of the mesh, without its parts whose material name contains any of `HideWords`
+	void AddProp(const struct FSDPropInfo& Prop, const TArray<FString>& HideWords);
+	// the same on any character's mesh; the prop may be a static or a skeletal mesh (nullptr: no such asset)
+	static class UMeshComponent* AttachProp(USkeletalMeshComponent* To, const FSDPropInfo& Prop, const TArray<FString>& HideWords);
 	// leaves out the parts of the model whose material name contains any of `Words` (its own weapon)
 	void HideMaterials(const TArray<FString>& Words) { HideMaterialsOf(Mesh, Words); }
 	// the same for any character model (the menus' showcase too); with no words it shows every part
@@ -55,26 +60,20 @@ public:
 	// just to show the block
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Shield;
-	void FlashShield(double Height) { ShieldFlash = 1.f; ShieldHeight = Height; }
-	// a blow on this body in the air: it swings back (`Spin` degrees a second more), its limbs fly
-	// out (`Kick`), or it flips right over backwards
-	void Knocked(float Spin, float Kick, bool bFlip);
+	void FlashShield(double Height, bool bPerfect = false) { ShieldFlash = 1.f; ShieldHeight = Height; bPerfectShield = bPerfect; }
 
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ShieldMaterial;
 	float ShieldFlash = 0.f;
+	bool bPerfectShield = false;   // golden and bigger: blocked at the last moment
 	bool bWasHidden = false;
-	// the juggled body turning about its hips: a swing that springs back, and whole flips
-	float Swing = 0.f, SwingSpeed = 0.f;
-	float Flip = 0.f;
-	int32 FlipLeft = 0;
-	float FlailNow = 0.f, FlailSpeed = 0.f;
-	float PrevTurn = 0.f, CurTurn = 0.f;   // degrees back, this fight frame and the one before
-	FVector PrevPivot = FVector::ZeroVector, CurPivot = FVector::ZeroVector;
 	int32 Facing = 1;
-	void PlaceTurned(const FVector& Loc, const FVector& Pivot, float Turn);
-	static constexpr int32 kFlipFrames = 30;
+	bool bOnFeet = false;
+	bool bReeling = false;
+	bool bAtEase = false;
+	bool bGuarding = false;
+	void Place(const FVector& Loc);
 	FVector PrevLoc = FVector::ZeroVector;
 	FVector CurLoc = FVector::ZeroVector;
 	bool bHasLoc = false;
@@ -83,7 +82,7 @@ private:
 
 	FString AnimFolder;
 	double BodyScale = 1.0;
-	TMap<FString, FString> ClipPaths;   // clip name -> object path, anywhere under AnimFolder
+	TMap<FString, FString> ClipPaths;   // clip name -> object path, from every folder looked in (FindClipsIn)
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UAnimSequence>> Clips;
 
@@ -92,4 +91,5 @@ private:
 	FString WeaponClipFrom, WeaponClipTo;
 	TMap<FString, FString> WeaponClipPaths;
 	void ShowWeapon(const FString& BodyClip, float Time);
+	void ShowAfterFight(USkeletalMeshComponent* Body);   // its pose is worked out once the GameMode has ticked
 };

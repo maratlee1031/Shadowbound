@@ -12,6 +12,7 @@
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SDCaveStage.h"
 #include "SDShowcaseFighter.h"
 #include "SDSelectWidget.h"
 
@@ -55,6 +56,16 @@ USDScreenWidget* ASDSelectGameMode::CreateScreen()
 {
 	SelectScreen = CreateWidget<USDSelectWidget>(GetWorld(), USDSelectWidget::StaticClass());
 	SelectScreen->Init(Roster, bVersusCpu);
+	// the places to fight in (none to choose from without the cave: the fight is in the arena)
+	TArray<FString> Names;
+	if (bStages)
+	{
+		for (const FSDCavePlace& P : FSDCaveStage::FightPlaces())
+		{
+			Names.Add(P.Name);
+		}
+	}
+	SelectScreen->SetStages(Names);
 	return SelectScreen;
 }
 
@@ -81,6 +92,13 @@ void ASDSelectGameMode::BeginPlay()
 		}
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("sdlock="), AutoLock);
+	bStages = FSDCaveStage::IsThere() && FSDCaveStage::FightPlaces().Num() > 0;
+	// test switch: -sdstage=forest starts the place's choice on that place
+	FString Place;
+	if (FParse::Value(FCommandLine::Get(), TEXT("sdstage="), Place))
+	{
+		StageCursor = FMath::Max(0, FSDCaveStage::FightPlaces().IndexOfByPredicate([&Place](const FSDCavePlace& P) { return Place.Equals(P.Id, ESearchCase::IgnoreCase); }));
+	}
 	// test switch: -sdhover=yin starts the left cursor on that character
 	FString Hover;
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdhover="), Hover))
@@ -200,6 +218,11 @@ void ASDSelectGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 	{
 		return;
 	}
+	if (bPickingStage)
+	{
+		OnStageInput(Player, Input);
+		return;
+	}
 	const int32 Side = SideOf(Player);
 	if (Side < 0)
 	{
@@ -308,6 +331,7 @@ void ASDSelectGameMode::Lock(int32 Side)
 void ASDSelectGameMode::Unlock(int32 Side)
 {
 	bLocked[Side] = false;
+	bStageChosen = false;
 	SelectScreen->ShowLocked(Side, false);
 	Showcase[Side]->PlayIdle();
 	if (FocusSide == Side)
@@ -317,6 +341,54 @@ void ASDSelectGameMode::Unlock(int32 Side)
 	if (bVersusCpu && Side == 0)
 	{
 		ShowHovered(1);   // the computer's side goes again
+	}
+}
+
+void ASDSelectGameMode::OpenStages()
+{
+	bPickingStage = true;
+	StageTime = 0.f;
+	SelectScreen->ShowStage(StageCursor);
+}
+
+void ASDSelectGameMode::MoveStage(int32 Step)
+{
+	const int32 Count = FSDCaveStage::FightPlaces().Num();
+	StageCursor = (StageCursor + Step + Count) % Count;
+	SelectScreen->ShowStage(StageCursor);
+}
+
+void ASDSelectGameMode::CloseStages()
+{
+	bPickingStage = false;
+	SelectScreen->ShowStage(-1);
+}
+
+void ASDSelectGameMode::OnStageInput(int32 Player, ESDMenuInput Input)
+{
+	// against the computer the player picks it; with two players, either
+	if (bVersusCpu && Player != 0)
+	{
+		return;
+	}
+	switch (Input)
+	{
+	case ESDMenuInput::Up:
+	case ESDMenuInput::Left:
+	case ESDMenuInput::PrevTab: MoveStage(-1); break;
+	case ESDMenuInput::Down:
+	case ESDMenuInput::Right:
+	case ESDMenuInput::NextTab: MoveStage(+1); break;
+	case ESDMenuInput::Confirm:
+		bStageChosen = true;
+		CloseStages();
+		break;
+	case ESDMenuInput::Back:
+		// back to the fighters: the last choice undone (against the computer, its fighter; else the player's own)
+		CloseStages();
+		Unlock(bVersusCpu ? 1 : Player);
+		break;
+	default: break;
 	}
 }
 
@@ -340,12 +412,28 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 			FocusSide = -1;
 		}
 	}
-	// both chosen and the last taunt over: "VS", then the fight
-	if (!bVersus && bLocked[0] && bLocked[1] && FocusSide < 0)
+	// both chosen and the last taunt over: the place to fight in (when there is a choice), then "VS", then the fight
+	if (!bVersus && !bPickingStage && bLocked[0] && bLocked[1] && FocusSide < 0)
 	{
-		bVersus = true;
-		VersusLeft = kVersusTime;
-		SelectScreen->ShowVersus();
+		if (bStages && !bStageChosen)
+		{
+			OpenStages();
+		}
+		else
+		{
+			bVersus = true;
+			VersusLeft = kVersusTime;
+			SelectScreen->ShowVersus();
+		}
+	}
+	if (bPickingStage)
+	{
+		StageTime += DeltaSeconds;
+		if (AutoLock > 1 && StageTime > 3.f)
+		{
+			bStageChosen = true;
+			CloseStages();
+		}
 	}
 	if (bVersus)
 	{
@@ -354,6 +442,7 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 		{
 			bVersus = false;   // (once)
 			bLocked[0] = bLocked[1] = false;
+			bStageChosen = false;
 			StartFight();
 		}
 	}
@@ -407,6 +496,8 @@ void ASDSelectGameMode::StartFight()
 	Setup.Characters[1] = Roster[Cursor[1]].Id;
 	Setup.Skins[0] = Skin[0];
 	Setup.Skins[1] = Skin[1];
+	const TArray<FSDCavePlace>& Places = FSDCaveStage::FightPlaces();
+	Setup.Stage = bStages && Places.IsValidIndex(StageCursor) ? FString(Places[StageCursor].Id) : FString(TEXT("arena"));
 	GI->SetMatchSetup(Setup);
 	GI->OpenScreen(ESDScreen::Fight);
 }

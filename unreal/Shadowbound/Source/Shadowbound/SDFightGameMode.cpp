@@ -8,9 +8,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
-#include "SDArenaStage.h"
 #include "SDFightCamera.h"
 #include "SDFightFx.h"
+#include "SDFightStage.h"
 #include "SDFighterActor.h"
 #include "SDGameInstance.h"
 #include "SDHitSpark.h"
@@ -90,7 +90,14 @@ void ASDFightGameMode::BeginPlay()
 		FString L, R;
 		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); Skins[0] = Skins[1] = 0; }
 	}
-	FSDArenaStage::Build(GetWorld(), Fight ? Fight->stageHalfWidth() : 750.0);
+	// the place: picked on the select screen (-sdstage=temple|forest|arena from the command line wins)
+	FString StageId = TEXT("arena");
+	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
+	{
+		StageId = GI->GetMatchSetup().Stage;
+	}
+	FParse::Value(FCommandLine::Get(), TEXT("sdstage="), StageId);
+	Stage = FSDFightStage::Make(GetWorld(), StageId, Fight ? Fight->stageHalfWidth() : 750.0);
 
 	// the two bodies
 	for (int32 i = 0; i < 2; ++i)
@@ -111,16 +118,26 @@ void ASDFightGameMode::BeginPlay()
 			Hidden.Add(UTF8_TO_TCHAR(Word.c_str()));
 		}
 		A->HideMaterials(Hidden);
-		for (const CharacterData::Prop& P : Ch.props)
+		for (const FSDPropInfo& P : FSDPropInfo::Of(Ch, Skins[i]))
 		{
-			A->AddProp(UTF8_TO_TCHAR(P.mesh.c_str()), FName(UTF8_TO_TCHAR(P.socket.c_str())),
-				FVector(P.loc[0], P.loc[1], P.loc[2]), FRotator(P.rot[0], P.rot[1], P.rot[2]), P.scale);
+			A->AddProp(P, Hidden);
 		}
 		Fighters.Add(A);
+	}
+	// one thrown or executed plays the attacker's clip for it
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Fighters[i]->FindClipsIn(UTF8_TO_TCHAR(Library->character(CharacterIds[1 - i]).animFolder.c_str()));
 	}
 
 	// the parts that show the fight
 	FightCamera->Begin(GetWorld(), Fighters, IntroShot, VictoryShot);
+	// a stage with a view of its own is filmed from there (-sdcloseview: the close side view on it, for testing)
+	FSDStageShot Shot;
+	if (Stage && Stage->GetShot(Shot) && !FParse::Param(FCommandLine::Get(), TEXT("sdcloseview")))
+	{
+		FightCamera->FilmFrom(Shot);
+	}
 	Effects->Begin(GetWorld(), Fighters, FightCamera);
 	IntroShot->Begin(Fighters);
 	VictoryShot->Begin(Fighters);
@@ -250,6 +267,11 @@ void ASDFightGameMode::StartFight()
 	{
 		Fight->fighter(1).takeDamage(Fight->fighter(1).health() - Hp);
 	}
+	int32 Execution = 0;   // which of the first fighter's executions comes (0: the first)
+	if (FParse::Value(Src, TEXT("sdexecution="), Execution))
+	{
+		Fight->fighter(0).setExecutionsDone(Execution);
+	}
 	if (VictoryShot->IsOn())
 	{
 		PlayVictoryShot(-1);
@@ -321,20 +343,11 @@ void ASDFightGameMode::StartRound()
 	{
 		return;
 	}
-	// the meter carries over from round to round
-	const int32 Meter[2] = {Fight ? Fight->fighter(0).meter() : 0, Fight ? Fight->fighter(1).meter() : 0};
+	const TUniquePtr<sd::fight::Fight> LastRound = MoveTemp(Fight);
 	StartFight();
-	for (int32 i = 0; i < 2; ++i)
+	if (LastRound)
 	{
-		Fight->fighter(i).addMeter(Meter[i]);
-	}
-}
-
-void ASDFightGameMode::SetExecutable(int32 Fighter, bool bExecutable)
-{
-	if (Fight && (Fighter == 0 || Fighter == 1))
-	{
-		Fight->fighter(Fighter).setExecutable(bExecutable);
+		Fight->continueFrom(*LastRound);
 	}
 }
 
@@ -453,6 +466,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		{
 			return;
 		}
+		Run.LogBones(Fighters, *Fight);
 		// one fight frame per rendered frame, so every frame can be captured (none while a round manager
 		// holds the fight: -sdrounds)
 		if (!bPaused)
@@ -477,6 +491,10 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		{
 			A->Present(float(Accumulator / kFrameTime));
 		}
+	}
+	if (Stage)
+	{
+		Stage->Follow(Fighters);
 	}
 	Effects->Advance(DeltaSeconds * (FightCamera->IsSlowZoom() ? 0.5f : 1.f));
 	IntroShot->Advance(DeltaSeconds);
@@ -545,6 +563,8 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 	Out.bCounter = E.counter;
 	Out.bPunish = E.punish;
 	Out.bCloseUp = E.closeup;
+	Out.bPerfect = E.perfect;
+	Out.Frames = E.frames;
 	Out.Location = FVector(E.x, 0.0, E.z);
 	const FSDFightStatus Status = GetFightStatus();
 	for (ISDFightObserver* O : TArray<ISDFightObserver*>(Observers))

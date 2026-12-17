@@ -30,6 +30,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static int32 UseSkeletonBoneLengths(USkeleton* Skeleton);
 
+	// Lets a hero's body play the clips made for another skeleton (ClipSkeleton, same bone names): its bones
+	// keep their own lengths, its hips move in proportion to its own height. Returns how many bones it has.
+	// Editor only (the caller saves Body).
+	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
+	static int32 FitBodyToClips(USkeleton* Body, USkeleton* ClipSkeleton);
+
 	// Every bone back to the animation's own translations (the import default)
 	UFUNCTION(BlueprintCallable, Category = "Shadowbound")
 	static int32 UseAnimationBoneLengths(USkeleton* Skeleton);

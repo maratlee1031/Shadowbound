@@ -37,14 +37,12 @@ struct FrameInput {
 struct AnimFrame {
     std::string clip;
     double time = 0.0;
-    int blend = 0;
+    int blend = 0;         // frames the change to it takes ...
+    int blendMost = 0;     // ... and at most, when the body has to turn round or change its feet for it
     std::uint32_t serial = 0;
     double anchor = 0.0;   // cm to shift the pose back so the body starts over the fighter's position
     std::string upper;     // when set: the upper body (spine up) shows this clip instead, at upperTime
     double upperTime = 0.0;
-    std::string layer;     // when set: this clip at layerTime is blended over the whole pose ...
-    double layerTime = 0.0;
-    double layerWeight = 0.0;   // ... this much (0..1)
 };
 
 }  // namespace sd::fight

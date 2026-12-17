@@ -13,9 +13,11 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/SkeletalMesh.h"
+#include "GameFramework/GameModeBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SDAnimInstance.h"
 #include "SDCoreIncludes.h"
+#include "SDGameInstance.h"
 #include "SDShowcaseFighter.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -62,20 +64,11 @@ void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath
 {
 	AnimFolder = InAnimFolder;
 	BodyScale = InBodyScale > 0.0 ? InBodyScale : 1.0;
-	// a pack keeps its clips in sub-folders (Punches/, Damages/, ...): index them by name
-	IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-	FString Root = AnimFolder;
-	Root.RemoveFromEnd(TEXT("/"));
-	AR.ScanPathsSynchronous({Root}, false);
-	TArray<FAssetData> Assets;
-	AR.GetAssetsByPath(FName(*Root), Assets, true);
-	for (const FAssetData& A : Assets)
-	{
-		if (A.AssetClassPath == UAnimSequence::StaticClass()->GetClassPathName())
-		{
-			ClipPaths.Add(A.AssetName.ToString(), A.GetObjectPathString());
-		}
-	}
+	// the pose is worked out after the GameMode has stepped the fight: the other way round the body would be
+	// drawn where it is now in the pose of the frame before (a clip that flies lower or higher than the last
+	// one: the whole body jumps for one frame)
+	ShowAfterFight(Mesh);
+	FindClipsIn(AnimFolder);
 	if (!MeshPath.IsEmpty())
 	{
 		if (USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *MeshPath))
@@ -97,6 +90,35 @@ void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath
 			M->SetVectorParameterValue(TEXT("Color"), Tint);
 		}
 	}
+}
+
+void ASDFighterActor::ShowAfterFight(USkeletalMeshComponent* Body)
+{
+	if (AGameModeBase* Mode = GetWorld()->GetAuthGameMode())
+	{
+		Body->AddTickPrerequisiteActor(Mode);
+	}
+}
+
+// the first material of the model whose slot's or own name contains one of `Words`, or the one at the path a word is
+static UMaterialInterface* MaterialOf(const USkeletalMeshComponent* Body, const TArray<FString>& Words)
+{
+	const USkeletalMesh* Model = Body ? Body->GetSkeletalMeshAsset() : nullptr;
+	for (const FString& Word : Words)
+	{
+		if (Word.StartsWith(TEXT("/")))
+		{
+			return LoadObject<UMaterialInterface>(nullptr, *Word);
+		}
+		for (const FSkeletalMaterial& M : Model ? Model->GetMaterials() : TArray<FSkeletalMaterial>())
+		{
+			if (M.MaterialInterface && (M.MaterialSlotName.ToString().Contains(Word) || M.MaterialInterface->GetName().Contains(Word)))
+			{
+				return M.MaterialInterface;
+			}
+		}
+	}
+	return nullptr;
 }
 
 void ASDFighterActor::HideMaterialsOf(USkeletalMeshComponent* Body, const TArray<FString>& Words)
@@ -127,21 +149,69 @@ void ASDFighterActor::HideMaterialsOf(USkeletalMeshComponent* Body, const TArray
 	}
 }
 
-void ASDFighterActor::AddProp(const FString& MeshPath, const FName& Socket, const FVector& Loc, const FRotator& Rot, double Scale)
+void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& HideWords)
 {
-	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *MeshPath);
-	if (!M)
+	AttachProp(Mesh, Prop, HideWords);
+}
+
+UMeshComponent* ASDFighterActor::AttachProp(USkeletalMeshComponent* To, const FSDPropInfo& Prop, const TArray<FString>& HideWords)
+{
+	UObject* Asset = LoadObject<UObject>(nullptr, *Prop.MeshPath);
+	UMeshComponent* C = nullptr;
+	if (UStaticMesh* Still = Cast<UStaticMesh>(Asset))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[SD] missing prop %s"), *MeshPath);
-		return;
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(To->GetOwner());
+		Part->SetStaticMesh(Still);
+		C = Part;
 	}
-	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-	C->SetStaticMesh(M);
+	else if (USkeletalMesh* Skinned = Cast<USkeletalMesh>(Asset))
+	{
+		USkeletalMeshComponent* Part = NewObject<USkeletalMeshComponent>(To->GetOwner());
+		Part->SetSkeletalMeshAsset(Skinned);
+		if (Prop.bWorn)
+		{
+			Part->SetLeaderPoseComponent(To);
+			Part->bDisableClothSimulation = true;   // (see the constructor)
+		}
+		C = Part;
+	}
+	if (!C)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[SD] missing prop %s"), *Prop.MeshPath);
+		return nullptr;
+	}
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	C->SetupAttachment(Mesh, Socket);
-	C->SetRelativeLocationAndRotation(Loc, Rot);
-	C->SetRelativeScale3D(FVector(Scale));
+	C->SetupAttachment(To, Prop.Socket);
+	C->SetRelativeLocationAndRotation(Prop.Location, Prop.Rotation);
+	C->SetRelativeScale3D(FVector(Prop.Scale));
 	C->RegisterComponent();
+	if (UMaterialInterface* Own = MaterialOf(To, Prop.Material))
+	{
+		for (int32 i = 0; i < C->GetNumMaterials(); ++i)
+		{
+			C->SetMaterial(i, Own);
+		}
+	}
+	HideMaterialsOf(Cast<USkeletalMeshComponent>(C), HideWords);   // (a glow around the blade)
+	return C;
+}
+
+void ASDFighterActor::FindClipsIn(const FString& Folder)
+{
+	IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	FString Root = Folder;
+	Root.RemoveFromEnd(TEXT("/"));
+	AR.ScanPathsSynchronous({Root}, false);
+	TArray<FAssetData> Assets;
+	AR.GetAssetsByPath(FName(*Root), Assets, true);
+	for (const FAssetData& A : Assets)
+	{
+		const FString Name = A.AssetName.ToString();
+		if (A.AssetClassPath == UAnimSequence::StaticClass()->GetClassPathName() && !ClipPaths.Contains(Name))
+		{
+			ClipPaths.Add(Name, A.GetObjectPathString());
+		}
+	}
 }
 
 UAnimSequence* ASDFighterActor::Clip(const FString& Name)
@@ -164,37 +234,21 @@ UAnimSequence* ASDFighterActor::Clip(const FString& Name)
 	return Seq;
 }
 
-void ASDFighterActor::Knocked(float Spin, float Kick, bool bFlip)
+void ASDFighterActor::Place(const FVector& Loc)
 {
-	SwingSpeed += Spin;
-	FlailSpeed += Kick;
-	if (bFlip && FlipLeft == 0)
+	SetActorRotation(FRotator(0.0, -90.0, 0.0));   // (the mesh, with its own -90 yaw, is the root)
+	SetActorLocation(Loc);
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
-		FlipLeft = kFlipFrames;
+		Anim->SetStance({float(Loc.X), float(Loc.Z), float(Facing), float(BodyScale), bOnFeet, bReeling, bAtEase, bGuarding});
 	}
-}
-
-// the actor at `Loc`, turned `Turn` degrees backwards about `Pivot` (the hips)
-void ASDFighterActor::PlaceTurned(const FVector& Loc, const FVector& Pivot, float Turn)
-{
-	static const bool bNoTurn = FParse::Param(FCommandLine::Get(), TEXT("sdnoturn"));   // (to compare without)
-	if (bNoTurn)
-	{
-		Turn = 0.f;
-	}
-	// backwards: the head away from the way the fighter faces (pitch turns +X up towards +Z)
-	// (a turn in the world's X-Z plane on top of the mesh's own -90 yaw: the mesh is the root)
-	const FQuat R(FRotator(Facing * Turn, 0.0, 0.0));
-	SetActorRotation(R * FQuat(FRotator(0.0, -90.0, 0.0)));
-	SetActorLocation(Pivot + R.RotateVector(Loc - Pivot));
 }
 
 void ASDFighterActor::Present(float A)
 {
 	// a jump in place (a throw putting the body where the recording has it) isn't smoothed
 	const bool bSmooth = FVector::Dist(PrevLoc, CurLoc) < 80.0;
-	const FVector Loc = bSmooth ? FMath::Lerp(PrevLoc, CurLoc, double(A)) : CurLoc;
-	PlaceTurned(Loc, bSmooth ? FMath::Lerp(PrevPivot, CurPivot, double(A)) : CurPivot, FMath::Lerp(PrevTurn, CurTurn, A));
+	Place(bSmooth ? FMath::Lerp(PrevLoc, CurLoc, double(A)) : CurLoc);
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
 		Anim->SetRenderAlpha(A);
@@ -226,6 +280,7 @@ void ASDFighterActor::AddAnimatedWeapon(const FString& MeshPath, const FString& 
 	// its clips move it from the right hand (its root bone is "hand_r_Align"): it rides on that bone
 	Weapon->SetupAttachment(Mesh, TEXT("hand_r"));
 	Weapon->RegisterComponent();
+	ShowAfterFight(Weapon);
 	// painted plain and dark (leather, dark metal for the blades) instead of its own red and black
 	// stripes, which make each of its stiff pieces stand out
 	for (int32 i = 0; i < Weapon->GetNumMaterials(); ++i)
@@ -288,7 +343,6 @@ void ASDFighterActor::HoldExtra(const FString& ClipName, float Time, int32 Blend
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
 		Anim->SetPose(Clip(ClipName), Time, kExtraSerial + uint32(Part), Blend, 0.f);
-		Anim->SetLayer(nullptr, 0.f, 0.f);
 	}
 }
 
@@ -300,7 +354,6 @@ void ASDFighterActor::BackToFight(const sd::fight::Fighter& F)
 		UAnimSequence* Upper = A.upper.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.upper.c_str()));
 		Anim->SetPose(Clip(UTF8_TO_TCHAR(A.clip.c_str())), float(A.time), A.serial, kBackBlend, float(A.anchor), float(F.y()),
 			Upper, float(A.upperTime));
-		Anim->SetLayer(A.layer.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.layer.c_str())), float(A.layerTime), float(A.layerWeight));
 	}
 }
 
@@ -323,50 +376,13 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	bHasLoc = true;
 	bWasHidden = F.hidden();
 	Mesh->SetVisibility(!F.hidden(), true);
-	// a body juggled in the air (MK1): it turns about its hips as it flies, swinging back at each
-	// blow and springing back, flipping right over at a big one; its limbs flail
-	const bool bJuggled = F.airborne() && F.juggled();
-	const float Dt = 1.f / 60.f;
-	if (bJuggled)
-	{
-		// a spring: each blow rocks the body, it settles back level (the clips fly head low: a little up)
-		SwingSpeed += (-90.f * (Swing + 15.f) - 8.f * SwingSpeed) * Dt;
-		Swing += SwingSpeed * Dt;
-	}
-	else
-	{
-		Swing *= 0.75f;
-		SwingSpeed = 0.f;
-	}
-	if (FlipLeft > 0 && bJuggled)
-	{
-		--FlipLeft;
-		const float U = 1.f - float(FlipLeft) / float(kFlipFrames);
-		Flip = 360.f * (1.f - FMath::Square(1.f - U));
-		if (FlipLeft == 0)
-		{
-			Flip = 0.f;
-		}
-	}
-	else
-	{
-		FlipLeft = 0;
-		Flip *= 0.6f;
-	}
-	const float FlailWant = bJuggled ? 0.4f : 0.f;
-	FlailSpeed += (150.f * (FlailWant - FlailNow) - 11.f * FlailSpeed) * Dt;
-	FlailNow = FMath::Clamp(FlailNow + FlailSpeed * Dt, 0.f, 1.5f);
 	Facing = F.facing() > 0 ? 1 : -1;
-	PrevTurn = CurTurn;
-	CurTurn = FMath::Clamp(Swing, -22.f, 22.f) + Flip;
-	PrevPivot = CurPivot;
-	CurPivot = FVector(F.x(), 0.0, F.airborne() ? F.bodyHeight() : 95.0);
-	if (bWasHidden)
-	{
-		PrevTurn = CurTurn;
-		PrevPivot = CurPivot;
-	}
-	PlaceTurned(CurLoc, CurPivot, CurTurn);
+	bOnFeet = !F.airborne() && !F.lying() && !F.pairedVictim() && !F.hidden() && F.y() < 1.0;
+	const FString State(F.stateName());
+	bReeling = State == TEXT("hitstun") || State == TEXT("blockstun") || State == TEXT("knockdown") || State == TEXT("juggle");
+	bAtEase = State == TEXT("neutral") || State == TEXT("block");
+	bGuarding = State == TEXT("block") || State == TEXT("blockstun");
+	Place(CurLoc);
 	// (the root is the mesh, whose own +Y is the way the mannequin faces: flipping Y turns it
 	// round and mirrors it in one go)
 	SetActorScale3D(FVector(1.0, F.facing() > 0 ? 1.0 : -1.0, 1.0) * BodyScale);
@@ -375,9 +391,7 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	{
 		UAnimSequence* Upper = A.upper.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.upper.c_str()));
 		Anim->SetPose(Clip(UTF8_TO_TCHAR(A.clip.c_str())), float(A.time), A.serial, A.blend, float(A.anchor), float(F.y()),
-			Upper, float(A.upperTime));
-		Anim->SetLayer(A.layer.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.layer.c_str())), float(A.layerTime), float(A.layerWeight));
-		Anim->SetFlail(FlailNow);
+			Upper, float(A.upperTime), A.blendMost);
 	}
 
 	// the guard shield: a small disc where the blow was blocked, popping out and fading
@@ -390,11 +404,13 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 		Shield->SetWorldLocation(FVector(F.x() + F.facing() * 38.0, 35.0, F.y() + Z));   // on the camera side of the body
 		Shield->SetWorldRotation(FRotator::ZeroRotator);
 		const float Pop = 0.75f + 0.25f * FMath::Min(1.f, (1.f - ShieldFlash) * 4.f);   // grows in the first frames
-		Shield->SetWorldScale3D(FVector(0.38, 0.1, 0.38) * Pop);
+		Shield->SetWorldScale3D(FVector(0.38, 0.1, 0.38) * Pop * (bPerfectShield ? 1.2 : 1.0));
 		if (ShieldMaterial)
 		{
-			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), 0.9f * ShieldFlash);
-			ShieldMaterial->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(0.25f, 0.65f, 1.f), FLinearColor(0.8f, 0.95f, 1.f), ShieldFlash * 0.5f));
+			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), (bPerfectShield ? 0.35f : 0.9f) * ShieldFlash);
+			const FLinearColor Shade = bPerfectShield ? FLinearColor(1.f, 0.5f, 0.06f) : FLinearColor(0.25f, 0.65f, 1.f);
+			const FLinearColor Bright = bPerfectShield ? FLinearColor(1.f, 0.7f, 0.25f) : FLinearColor(0.8f, 0.95f, 1.f);
+			ShieldMaterial->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Shade, Bright, ShieldFlash * 0.5f));
 		}
 	}
 }

@@ -82,5 +82,5 @@ private:
 	float MoveTotal = 0.f;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UStaticMeshComponent>> Props;
+	TArray<TObjectPtr<class UMeshComponent>> Props;
 };

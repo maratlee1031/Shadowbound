@@ -22,43 +22,75 @@ public:
     virtual bool blocking() const { return false; }
     virtual bool inCombo() const { return false; }
     virtual bool armored() const { return false; }
+    virtual bool shielded() const { return false; }   // attacking from behind a shield held out (AttackData::guardStartup)
     virtual bool invulnerable() const { return false; }
     virtual bool hidden() const { return false; }   // vanished (a teleport): not shown, not touchable
+    virtual int framesToBlow() const { return -1; } // in an attack's wind-up: frames till its blow lands (else -1)
     virtual bool juggled() const { return false; }        // knocked up and flying (JuggleState)
+    virtual bool untouchable(const Fighter&) const { return false; }   // ... where no blow may follow it
+    virtual int framesToFall(const Fighter&, double) const { return 0; }   // till its hips come down to that height (cm)
     virtual bool pairedVictim() const { return false; }   // the one thrown or killed in a paired move
     virtual double bodyHeight(const Fighter& f) const { return 90.0 + f.y(); }
-    // how high the hips will get before they come down (a launched body still rising)
-    virtual double apex(const Fighter& f) const { return bodyHeight(f); }
     virtual const AttackData* liveAttack() const { return nullptr; }
     virtual const HitInfo* liveHit() const { const AttackData* a = liveAttack(); return a ? &a->hit : nullptr; }
     virtual int attackPhase() const { return 0; }   // 1 wind-up, 2 blow, 3 recovery (a counter / a punish)
     virtual const AttackData* currentAttack() const { return nullptr; }   // the attack being done, from wind-up to recovery
-    virtual void connected(bool landed, bool inAir) { (void)landed; (void)inAir; }
+    virtual void connected(bool landed) { (void)landed; }
+    virtual bool opensJuggle() const { return false; }   // an attack whose launcher lets others follow the body up
+    virtual const KomboString* fullString() const { return nullptr; }   // the string this attack ends, all of it landed so far
+    virtual bool grabbing() const { return false; }      // reaching for a throw
+    // grabbed in a throw that can still be broken off: frames since the grab (-1: no)
+    virtual int framesGrabbed(const Fighter&) const { return -1; }
+    virtual bool linking() const { return false; }   // an attack that goes on from a landed blow, its own still to come
+    virtual void keepReeling() {}                     // ... the body it landed on reels on meanwhile
+    virtual int framesToNextBlow() const { return 0; }   // of a multi-hit attack
+    // cm the clip being played still carries the fighter forward, to its end (an attack's follow-through)
+    virtual double travelAhead(const Fighter&) const { return 0.0; }
     // hit while in this state; returns false when the state doesn't handle it (Fighter then picks
     // the usual reaction)
     virtual bool takeHit(Fighter&, const HitInfo&) { return false; }
-    virtual void hitWall(Fighter&) {}   // stopped by a wall
 };
 
 // Standing, walking or crouching, free to act: attacks, specials, throws, the fatal blow, dashes,
 // jumps and blocking all start from here
 class NeutralState : public FighterState {
 public:
+    // the end of the move before it: a clip still on its way back to the stance. It plays out while
+    // the fighter stands still, free to act (the first input cuts it), so a move ends with its own
+    // motion and not with a fade from a pose frozen half way.
+    struct Tail {
+        AnimRef anim;          // empty clip: none
+        double time = 0.0;     // where it is now
+        double travel = 1.0;   // how much of the clip's own steps the body takes ...
+        double back = 1.0;     // ... and of those that go back, this share
+    };
+    NeutralState() = default;
+    explicit NeutralState(const Tail& tail) : tail_(tail) {}
     const char* name() const override { return "neutral"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool canAct() const override { return true; }
     bool crouching() const override { return mode_ == Mode::Crouch; }
+    double travelAhead(const Fighter& f) const override;
 private:
-    enum class Mode { None, Idle, WalkForward, WalkBack, Crouch };
+    enum class Mode { None, Tail, Idle, WalkForward, WalkBack, Crouch };
+    static constexpr double kTailRate = 1.2;    // the tail plays this fast ...
+    static constexpr int kTailFrames = 36;      // ... or faster, to be over in this many frames ...
+    static constexpr double kMaxTailRate = 1.6; // ... at most this fast
+    // frames to come round to the stance from a move that ended turned away from it, and to a walk or a crouch
+    static constexpr int kTurnToStance = 26;
+    static constexpr int kTurnToMove = 14;
     void show(Fighter& f, Mode mode, const AnimRef& anim, int blend = 6);
+    bool playTail(Fighter& f);   // false once it is over
+    Tail tail_;
+    double tailRate_ = 1.0;
     Mode mode_ = Mode::None;
     double time_ = 0.0;
     double upperTime_ = 0.0;
 };
 
-// Out of health, back on its feet: dazed, swaying, waiting to be finished (a fatality, or any blow
-// for a knockout). Collapses by itself if nothing comes.
+// Out of health, back on its feet: dazed, swaying, waiting for its execution. Collapses by itself if
+// nothing comes.
 class FinishHimState : public FighterState {
 public:
     const char* name() const override { return "dazed"; }
@@ -81,49 +113,65 @@ public:
     bool blocking() const override { return true; }
     bool crouching() const override { return crouch_; }
 private:
+    static constexpr int kTurnToBlock = 9;   // frames to come round to the guard at most
     bool crouch_ = false;
     int frame_ = 0;
 };
 
 // An attack on the ground, played frame by frame with its frame data. Inputs of a kombo string
-// pressed during it are remembered and the string's next attack takes over at the step's cancel
-// point; a normal that connected can be cancelled into a special; a special can be enhanced by
+// pressed during it are remembered and the string's next attack takes over FightRules::stringHold
+// frames after the blow, as a special does that a normal which connected is cancelled into. It first
+// waits coiled in its wind-up if the body it is for is still falling to it. A special can be enhanced by
 // pressing 擋 during its wind-up (one bar of meter).
 class AttackState : public FighterState {
 public:
     // `strings`: the strings this attack is step `step` of; `start` the clip time it starts at
     // `chase`: cm to close during the wind-up (the next blow of a string follows the body its last
-    // blow drove back)
+    // blow drove back); `linked`: it goes on from a blow that landed; `coil`: frames it waits in its
+    // wind-up pose before it comes out
     AttackState(const AttackData& attack, std::vector<const KomboString*> strings, std::size_t step,
-                double start, int blend, double chase = 0.0);
+                double start, int blend, double chase = 0.0, bool linked = false, int coil = 0);
     const char* name() const override { return "attack"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     const AttackData* liveAttack() const override;
     const HitInfo* liveHit() const override;
+    int framesToBlow() const override;
     int attackPhase() const override;
+    bool linking() const override { return linked_ && !connected_ && attackPhase() < 3; }
     const AttackData* currentAttack() const override { return attack_; }
+    double travelAhead(const Fighter& f) const override;
+    int framesToNextBlow() const override;
     bool invulnerable() const override { return hidden() || (attack_->invulnStartup && frame_ < attack_->startupFrom(start_)); }
+    bool shielded() const override { return attack_->guardStartup && frame_ < attack_->startupFrom(start_); }
     bool hidden() const override { return attack_->vanishFrom >= 0 && frame_ >= attack_->vanishFrom && frame_ < attack_->vanishTo; }
-    void connected(bool landed, bool inAir) override {
+    void connected(bool landed) override {
+        const HitInfo* blow = liveHit();
+        launched_ = landed && blow && blow->launch > 0.0;
         connected_ = true;
         landed_ = landed;
-        airHit_ = landed && inAir;
         if (hitIndex_ >= 0) moreDone_ |= 1u << hitIndex_;
     }
+    // (MK11: a launcher to go on from has its price. A button's own, the uppercut, only sends the body flying)
+    bool opensJuggle() const override { return step_ > 0 || enhanced_; }
+    const KomboString* fullString() const override;
     // starts an attack, with the strings it begins
     static void start(Fighter& f, const AttackData& attack, int blend);
-    static constexpr int kMinStringWait = 1;   // frames after the blow before the next step
-    static constexpr int kMaxStringWait = 4;   // frames after the blow
-    static constexpr int kEnhanceWindow = 8;
-    static constexpr double kMaxChase = 130.0;
-    static constexpr double kChaseStep = 9.0;   // cm a frame at most
+    static constexpr int kEnhanceWindow = 8;    // frames of a special's wind-up in which 擋 enhances it
+    static constexpr int kDrawSpare = 2;        // the limb is still being drawn back this far into the strike's wind-up
+    static constexpr double kCoilRate = 0.2;    // the coiled pose drifts on at this speed
+    static constexpr double kReelStep = 2.5;    // cm a frame a reeling body is expected to go on stepping back
+    static constexpr double kLungeStep = 6.0;   // cm a frame left for the strike itself to close; the coil steps in for the rest
+    static constexpr double kMaxChase = 130.0;  // cm an attack steps in after a body in a kombo
+    static constexpr double kChaseStep = 9.0;   // cm a frame at most (spread over what is left of the wind-up)
+    static constexpr double kHoldGround = 0.25; // the share of its steps back an attack takes once it has knocked the body away
     static constexpr int kImpactFrames = 8;       // frames a landed blow lingers (MK1: the limb stays out ~12 frames, the hit stop included) ...
     static constexpr double kImpactRate = 0.25;   // ... played at this speed ...
     static constexpr double kImpactRepay = 0.7;   // ... then the clip runs this much faster till it caught up
-    static constexpr int kLaunchJumpCancel = 4;   // MK1: a launcher that landed jump-cancels this many frames into its recovery
-    static constexpr int kJuggleCancel = 8;   // frames after a blow that landed in the air: free to go on   // cm an attack steps in after a body in a kombo   // frames of a special's wind-up in which 擋 enhances it
+    static constexpr int kSwingBlend = 8;         // frames a string's next blow takes over the body in, out of the held strike
+    static constexpr int kLaunchCancel = 4;       // frames into the recovery of a launcher that opened a juggle: free to go on
 private:
+    double backShare(const Fighter& f) const;   // of the clip's steps back it takes
     const AttackData* attack_;
     std::vector<const KomboString*> strings_;
     std::size_t step_;
@@ -134,15 +182,32 @@ private:
     int shownConnects_ = 0;   // blows that connected and got their impact
     int impact_ = 0;          // frames of the impact slowdown left
     double debt_ = 0.0;       // clip seconds the shown pose is behind the attack's own time
+    double lag_ = 0.0;        // ... and, in the wind-up, how far it eases back towards where the limb touches the body
     int frame_ = 0;
     double clipTime_ = 0.0;
     bool connected_ = false;
     bool landed_ = false;
-    bool airHit_ = false;   // landed on a body in the air: the kombo can go on with any attack
+    bool launched_ = false; // ... and that was a launcher
+    bool enhanced_ = false; // it became its enhanced form
+    bool whole_ = true;     // a string's: every blow before this one landed
     int hitIndex_ = -1;     // the multi-hit blow live now (an index into more), -1 the first one
     unsigned moreDone_ = 0; // the further blows that connected
     const KomboString* queued_ = nullptr;   // the string whose next input was pressed
-    int jumpWanted_ = -2;   // up pressed after a launcher landed: the jump's way (-1, 0, 1), -2 none
+    const AttackData* special_ = nullptr;   // the special pressed after the blow connected
+    bool linked_;           // goes on from a blow that landed: the body reels till this one is due
+    int coil_;              // frames left coiled
+    double foeX_ = 0.0;     // where the other fighter was last frame: how fast it is reeling away
+    int sinceHit_ = 0;      // frames since it connected
+    void coil(Fighter& f);
+    void listen(Fighter& f);    // keeps the string's next input
+    bool enhance(Fighter& f);   // a special, for a bar of meter
+    double gapToClose(const Fighter& f) const;   // cm to the spot it hits best from (0: near enough, or nobody reeling)
+    // how long the next attack of the kombo waits coiled, or -1: the blow is still held out. A late
+    // input waits less, so the beat stays
+    int nextCoil(const FightRules& rules, int full) const;
+    // ... after a body in the air the wait is for it to come down to the blow
+    int waitBefore(const Fighter& f, const AttackData& next, double start, int full) const;
+    std::optional<Fighter::Press> after_;   // pressed once a launcher has landed: it goes on with this
     // how far the next attack follows: most of what this blow drove the other fighter back
     double followed() const { return !connected_ ? 0.0 : 0.85 * (landed_ ? attack_->hit.pushHit : attack_->hit.pushBlock); }
 };
@@ -157,6 +222,7 @@ double apexGravity(double g, double vy);
 double riseHeight(double vy, double g);   // how high a body flying up at vy still goes
 double speedToRise(double d, double g);
 int airFrames(double vy, double g);       // frames in the air of a jump from the floor at vy
+double speedToStayUp(int frames, double g);   // the speed up for that many
 
 struct Flight {
     double h = 90.0;
@@ -186,9 +252,8 @@ private:
     double time_ = 0.0;
 };
 
-// A jump attack: the body keeps flying while it plays. One that connects holds the body up a
-// moment (so an air kombo can go on: up to kMaxAirChain attacks a jump) and can be cancelled into
-// an air special; a diving special flies down at its `dive` speed and bounces off what it hits.
+// A jump attack, one a jump: the body keeps flying while it plays. A dive flies down at its `dive`
+// speed and bounces off what it hits.
 class AirAttackState : public FighterState {
 public:
     AirAttackState(const AttackData& attack, int direction, const Flight& flight, int attacks)
@@ -200,11 +265,7 @@ public:
     double bodyHeight(const Fighter&) const override { return fl_.h; }
     const AttackData* liveAttack() const override;
     const AttackData* currentAttack() const override { return &attack_; }
-    // hitting a body in the air (an air kombo) holds the attacker up; a dive bounces off anything
-    void connected(bool, bool inAir) override { connected_ = true; airHit_ = inAir; bounce_ = inAir || attack_.dive > 0.0; }
-    static constexpr int kMaxAirChain = 7;
-    static constexpr int kHangFrames = 28;
-    static constexpr int kAirChainDelay = 4;   // frames after the blow before the next air attack comes out   // after an air hit both bodies float a moment (half gravity)
+    void connected(bool) override { connected_ = true; bounce_ = attack_.dive > 0.0; }
 private:
     const AttackData& attack_;
     int dir_;
@@ -213,9 +274,7 @@ private:
     int frame_ = 0;
     double time_ = 0.0;
     bool connected_ = false;
-    bool airHit_ = false;   // it connected with a body in the air: an air kombo can go on
-    int hang_ = 0;          // frames of floating left
-    bool bounce_ = false;   // connected this frame: the hover (or a dive's bounce) starts next update
+    bool bounce_ = false;   // a dive that connected this frame: it bounces off next update
 };
 
 // Back on the floor after a jump: the end of the jump clip, then free
@@ -262,112 +321,156 @@ private:
 };
 
 // Hit, the way MK1 has it (counted frame by frame off 60 fps match footage):
-// - snap: on the contact frame the body is already in the blow's pose, shoved back with it;
-// - hold: it stays there about 5 frames (the hit stop included) while the blow sinks in;
-// - jolt: then it is thrown through the rest of the reaction to its deepest pose in 4 frames,
-//   the rest of the shove and the reaction's own steps back with it;
-// - settle: it stays near that pose, drifting a little, till the hitstun is over.
-// The feet move only in the snap and the jolt; the hitstun and its frame data stay as they are.
+// - snap: on the contact frame the body is snapped nearly UPRIGHT, only beginning to give, however bent
+//   over (or crouched) it was, and shoved back. So every blow of a string is seen to land, even on a
+//   body that the last one had already folded;
+// - hold: it stays there about 6 frames (the hit stop included) while the blow sinks in;
+// - jolt: then it folds all the way to its deepest pose in 5 frames, the rest of the shove with it;
+// - held: while the kombo goes on it stays bent over till the next blow, its feet set down, but never
+//   still: head, arms and back sway on, slowing down (MK1: 1-3 cm a frame, and nobody straightens up
+//   inside a string);
+// - recover: else the reaction plays on from there, slowly at first (the pose still reads), then at its
+//   own speed, stepping back to the stance. When the hitstun is over the fighter is free, and what
+//   is left of the clip plays out as NeutralState's tail.
+// The hitstun and its frame data stay as they are.
 class HitstunState : public FighterState {
 public:
     // `hitstop`: frames the fight is frozen on this blow (the snap pose shows through them);
-    // `counter`: a Kounter, held a frame longer
-    HitstunState(const AnimRef& reaction, int frames, double push, int hitstop = 0, bool counter = false)
-        : reaction_(reaction), frames_(frames), push_(push), hitstop_(hitstop), counter_(counter) {}
+    // `counter`: a Kounter, held a frame longer; `least`: the body is thrown back this far at least (cm)
+    HitstunState(const AnimRef& reaction, int frames, double push, int hitstop = 0, bool counter = false, double least = kLeastBack)
+        : reaction_(reaction), frames_(frames), push_(push), least_(least), hitstop_(hitstop), counter_(counter) {}
     const char* name() const override { return "hitstun"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool inCombo() const override { return true; }
-    static constexpr int kHold = 5;             // frames in the snap pose, the hit stop included
-    static constexpr int kJolt = 4;             // frames of the jolt to the deepest pose
-    static constexpr double kSnapAt = 0.45;     // the snap pose: this far from the start to the deepest pose
-    static constexpr double kHoldCreep = 0.08;  // how much of the way to the deepest pose it creeps while held
-    static constexpr double kSettle = 0.2;      // how far it drifts on past the deepest pose (of what is left of the clip)
+    void keepReeling() override;
+    // it was reeling from the last blow of the kombo (and came up to meet this one): it snaps from near the top
+    void fromReeling() { reeling_ = true; }
+    static constexpr int kMaxKept = 10;         // frames it can be kept reeling for the next blow of a kombo
+    static constexpr int kHold = 6;             // frames in the snap pose, the hit stop included
+    static constexpr int kJolt = 5;             // frames of the jolt to the deepest pose
+    static constexpr int kSkid = 3;             // frames it still skids back after the jolt
+    static constexpr double kSnapAt = 0.4;      // the snap pose: the head has fallen this share of its way down ...
+    static constexpr double kSnapBent = 0.2;    // ... and from a bent body, which has to be seen to come up first
+    static constexpr double kHoldCreep = 0.06;  // the share it sinks on while held
+    static constexpr double kDeepest = 0.25;    // the deepest pose is looked for this far into the clip (s)
+    static constexpr double kSettle = 0.12;     // the feet are down again at most this long after the deepest pose (s)
+    static constexpr double kSwayRate = 0.55;   // bent over, it sways on this fast ...
+    static constexpr double kSwayEase = 0.14;   // ... slowing down over the last of it ...
+    static constexpr double kHeldRate = 0.12;   // ... to no less than this
+    static constexpr double kMaxRise = 16.0;    // cm the head may come up again while it sways
+    static constexpr double kHeldStep = 0.35;   // the share of the clip's own travel it makes meanwhile
+    static constexpr double kLingerRate = 0.3;  // after the jolt the clip plays on this fast ...
+    static constexpr int kLinger = 9;           // ... reaching its own speed over this many frames
+    static constexpr double kLeastBack = 40.0;  // cm: some reactions only bend over on the spot, right into the attacker
     static constexpr double kSnapShove = 0.35;  // the share of the shove taken in the snap ...
     static constexpr double kMaxSnapShove = 20.0;   // ... at most this many cm; the rest goes with the jolt
+    static constexpr int kRise = 10;            // the kombo's next blow this many frames off: the body comes up to meet it ...
+    static constexpr double kRiseRate = 3.0;    // ... playing its way back up at most this fast ...
+    static constexpr double kUpright = 8.0;     // ... to where its head is back within this many cm of where it started
 private:
-    double clipAt(int frame) const;   // the clip time shown `frame` frames after the snap
+    double clipNext(const Fighter& f);                // the clip time of the next frame
+    void showUpper(Fighter& f);       // the upper body's own clip, when the reaction has one
     AnimRef reaction_;
     int frames_;
-    double push_;
+    double push_, least_;
     int hitstop_;
     bool counter_;
     int hold_ = kHold;
     int jolt_ = kJolt;
-    double snap_ = 0.0, deep_ = 0.0, end_ = 0.0;   // clip times: the snap pose, the deepest, where it settles
+    double share_ = kSnapAt;           // the snap pose: how much of the way down the head has fallen
+    double deep_ = 0.0;                // clip time of the deepest pose
+    double rate_ = 1.0;                // how fast it recovers (slower when the clip is shorter than the hitstun)
     double shoveLeft_ = 0.0;   // cm of the shove left for the jolt
+    double settled_ = 0.0;     // clip time: both feet back on the floor, the body still bent
+    double swayed_ = 0.0;      // clip time: the end of the sway (a foot about to lift, or the head too high)
+    bool held_ = false;        // the kombo goes on: bent over this frame, not recovering
+    double up_ = 0.0;          // clip time: upright again after the deepest pose (or nearly)
+    int blowIn_ = -1;          // frames till the other fighter's next blow lands (-1: none on its way)
+    bool reeling_ = false;     // hit while reeling from the last blow
+    bool rising_ = false;      // this frame it comes up to meet the next blow
+    int recovered_ = 0;        // frames spent recovering
+    int kept_ = 0;
     int frame_ = 0;
     double time_ = 0.0;
 };
 
-// Launched (浮空): the body is knocked up first (folding over the blow: the launch clip), then
-// drifts back and falls under gravity. Its hips' height is physics (the clips only give the pose),
-// so a blow lands only when it is at the body's height. Each blow in the air plays one of the
-// air reactions (an arch, a flat jolt, a spin...) and bumps the body up a little, less each time,
-// while gravity grows, so a juggle always ends; once the reaction is over and the body falls, it
-// turns into the fall pose. Lands into KnockdownState.
+// Knocked off its feet (浮空): after the blow's contact pose the body flies off in an arc, away from the
+// blow, high from a launcher, low from any other knockdown, and lands on its back in KnockdownState. Its
+// hips' height is physics (the clip only gives the pose). It flies in one clip (see Juggle) that ends in
+// the clip's landing pose just as it touches the floor, FightRules::landApart from the attacker.
+// Blows can follow a body that was launched open (HitInfo::opens), at its height and from the ground:
+// each arches it and carries it again, till FightRules::juggleHits attacks have landed or one knocks it away.
 class JuggleState : public FighterState {
 public:
-    // `startHeight` < 0: launched off the ground (the launch clip); otherwise knocked out of the
-    // air at that height, reeling with the air reaction `reaction` ("" = the first one)
-    JuggleState(double upSpeed, double startHeight, std::string reaction)
-        : vy_(upSpeed), startHeight_(startHeight), reaction_(std::move(reaction)) {}
+    // `upSpeed`: cm/s; `startHeight` < 0: off the ground; otherwise knocked out of the air, its hips that high;
+    // `by`: the blow that did it
+    JuggleState(double upSpeed, double startHeight, const HitInfo& by)
+        : vy_(upSpeed), startHeight_(startHeight), faceDown_(by.faceDown), hitstop_(by.hitstop), open_(by.opens), swing_(by.swing) {}
     const char* name() const override { return "juggle"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool airborne() const override { return true; }
     bool juggled() const override { return true; }
+    bool untouchable(const Fighter& f) const override;
+    int framesToFall(const Fighter& f, double height) const override;
     bool inCombo() const override { return true; }
     double bodyHeight(const Fighter&) const override { return h_; }
-    double apex(const Fighter&) const override { return h_ + riseHeight(vy_, gravity_); }
     bool takeHit(Fighter& f, const HitInfo& hit) override;
-    void hitWall(Fighter& f) override;   // flying back into the wall: bounces off it (once a kombo)
-    static constexpr double kFromFloor = -2.0;     // startHeight: bouncing up off the floor
-    static constexpr double kBounceSpeed = 760.0;  // cm/s up off the floor (a ground bounce)
-    static constexpr int kSplatFrames = 12;        // stuck to the wall before bouncing off
+    static constexpr double kKnockdownSpeed = 560.0;   // cm/s up from a blow that knocks down (a launcher has its own)
+    static constexpr double kTripSpeed = 250.0;        // ... from a low one: the legs taken away, a hop onto the back
+    static constexpr double kOutOfAirSpeed = 150.0;    // ... from one that meets a jump, at least
+    static constexpr double kKnockAwaySpeed = 380.0;   // ... from the one that ends a juggle
+    static constexpr double kStandingHips = 90.0;      // cm
+    static constexpr double kLeastPop = 30.0;          // cm a body knocked out of the air is lifted at least
+    static constexpr double kFloatRise = 40.0;         // cm a multi-hit attack's blow lifts it: it floats till the next one ...
+    static constexpr double kFloatLeast = 4.0;         // ... less when it is up there already, but this much ...
+    static constexpr double kFloatTo = 135.0;          // ... which meets it with its hips this high
+    static constexpr double kJuggleNearer = 20.0;      // cm a juggled body comes down nearer than one just knocked off its feet
+    static constexpr int kRelaunch = 6;                // frames more a launcher carries it
+    static constexpr double kBodyRoom = 8.0;           // cm from a joint to the skin round it: the closest one comes to the floor
 private:
-    enum class Phase { Launch, Reaction, Fall, Float };
-    void show(Fighter& f, const TimedAnim& anim, Phase phase, int blend);
-    const TimedAnim& reaction(const Fighter& f, const std::string& id) const;
-    double pelvis(const Fighter& f, double t) const;   // of the clip being played
+    void showFlight(Fighter& f, int blend);                    // the flight's clip, from where it fits the arc left
+    int framesLeft(const Fighter& f) const;                    // till it lands
+    double speedAway(const Fighter& f) const;                  // cm/s back that brings it down in the right place
+    double landingHeight(const Fighter& f) const;              // of the hips as it touches the floor
+    const BodyFlight& flight(const Fighter& f) const;          // the one its last blow gave it
+    double pelvis(const Fighter& f, double t) const;           // of the clip being shown
     void place(Fighter& f) const;
     double vy_;
     double startHeight_;
-    std::string reaction_;
-    const TimedAnim* anim_ = nullptr;
-    Phase phase_ = Phase::Launch;
+    bool faceDown_;
+    int hitstop_;
+    bool open_;                   // blows can still follow it
+    std::uint32_t swing_;         // the attack that hit it last
+    int follows_ = 0;             // attacks that landed on it since it was launched
+    int contact_ = 0;             // frames left upright, on the ground, before the launch lifts it
+    bool lifting_ = false;        // ... and off it goes
+    std::string clip_;            // being shown
     double t_ = 0.0;
-    int animFrame_ = 0;
     double h_ = 90.0;
-    double peak_ = 0.0;           // the launch's highest point: blows in the air never lift it above
+    double peak_ = 0.0;           // the launch's highest point: no later blow lifts it above
     double gravity_ = 2000.0;
     double vx_ = 0.0;
-    int hits_ = 0;
-    int frame_ = 0;
-    int hang_ = 0;   // frames of floating left after an air kombo's hit
-    int relaunches_ = 0;
-    bool slam_ = false;              // slammed down: bounces when it lands
-    const TimedAnim* flinch_ = nullptr;   // the flinch blended over the float pose, and its frame
-    int flinchFrame_ = 0;
-    static constexpr double kFlinchWeight = 0.45;
-    static constexpr int kFlinchFrames = 22;
-    int splat_ = 0;                  // frames left stuck to the wall before it bounces off
-    std::string lastReaction_;       // each hit in the air shows a different reaction than the last
 };
 
-// On the floor: falls (or lands from a juggle), lies there, gets up. Blows pass over it.
+// On the floor: lands from a flight (or sinks down by itself), lies there, gets up. Blows pass over it.
 class KnockdownState : public FighterState {
 public:
-    KnockdownState(const AnimRef& fall, int fallFrames, const AnimRef& rise, int riseFrames, int lieFrames)
-        : fall_(fall), rise_(rise), fallFrames_(fallFrames), riseFrames_(riseFrames), lieFrames_(lieFrames) {}
+    // `slide`: cm/s back it comes down with; it slides on over the floor and stops
+    KnockdownState(const AnimRef& fall, int fallFrames, const AnimRef& rise, int riseFrames, int lieFrames,
+                   double slide = 0.0)
+        : fall_(fall), rise_(rise), fallFrames_(fallFrames), riseFrames_(riseFrames), lieFrames_(lieFrames), slide_(slide) {}
     const char* name() const override { return "knockdown"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool lying() const override { return true; }
-    void hitWall(Fighter& f) override;   // knocked into the wall while falling: bounces off it
+    static constexpr double kSlideKeep = 0.78;   // of the slide's speed, each frame
 private:
     AnimRef fall_, rise_;
     int fallFrames_, riseFrames_, lieFrames_;
+    double slide_;
+    static constexpr int kSlapBlend = 7;         // frames (MK's legs slap down 2 to 8 after the shoulders)
     int frame_ = 0;
     double clipTime_ = 0.0;
 };
@@ -383,6 +486,7 @@ public:
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool armored() const override { return kind_ == PairedKind::FatalBlow; }
+    bool grabbing() const override { return isThrow(kind_); }
 private:
     const Paired& p_;
     PairedKind kind_;
@@ -393,7 +497,8 @@ private:
 // Both fighters in a throw or the fatal blow, each playing its side of the recording in step
 class PairedState : public FighterState {
 public:
-    PairedState(const Paired& p, bool attacker, double from) : p_(p), attacker_(attacker), time_(from) {}
+    PairedState(const Paired& p, PairedKind kind, bool attacker, double from, double off, int settle)
+        : p_(p), kind_(kind), attacker_(attacker), time_(from), off_(off), settle_(settle) {}
     const char* name() const override { return attacker_ ? "paired" : "paired_victim"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
@@ -401,11 +506,35 @@ public:
     bool lying() const override { return !attacker_; }
     bool hidden() const override { return attacker_ && frame_ < p_.vanish; }
     bool pairedVictim() const override { return !attacker_; }
+    bool inCombo() const override { return !attacker_ && kind_ == PairedKind::Ender; }   // (the string's count goes on)
+    int framesGrabbed(const Fighter& f) const override {
+        return !attacker_ && isThrow(kind_) && frame_ <= f.lib().rules().throwEscape ? frame_ : -1;
+    }
 private:
+    static constexpr double kFlurry = 0.3;   // s: a blow followed by another this soon is one of a flurry
     const Paired& p_;
+    PairedKind kind_;
     bool attacker_;
     double time_;
+    double off_;     // cm along the stage to where the recording has it ...
+    int settle_;     // ... and the frames it takes to get there
     int frame_ = 0;
+};
+
+// A throw broken off: both let go and stagger back, and neither has the first move
+class ThrowBreakState : public FighterState {
+public:
+    ThrowBreakState(const AnimRef& anim, int frames, double push) : anim_(anim), frames_(frames), push_(push) {}
+    const char* name() const override { return "throw_break"; }
+    void enter(Fighter& f) override;
+    void update(Fighter& f) override;
+    bool invulnerable() const override { return true; }
+private:
+    AnimRef anim_;
+    int frames_;
+    double push_;
+    int frame_ = 0;
+    double time_ = 0.0;
 };
 
 // A grab or a fatal blow that found nobody: plays the miss, open to punishment

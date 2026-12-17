@@ -15,9 +15,15 @@ namespace sd::fight {
 class FighterState;
 
 // A move that takes hold of the other fighter: both play recorded clips in step
-enum class PairedKind { None, ThrowForward, ThrowBack, FatalBlow, Fatality };
+enum class PairedKind { None, ThrowForward, ThrowBack, Ender, FatalBlow, Fatality };
 
-// How a fight ends for a fighter: still fighting, dazed at no health ("Finish him"), finished
+struct PairedBlow {
+    int damage = 0;
+    bool quick = false;   // one of a flurry: the next blow follows at once
+};
+constexpr bool isThrow(PairedKind k) { return k == PairedKind::ThrowForward || k == PairedKind::ThrowBack; }
+
+// How a round ends for a fighter: still fighting, dazed at no health (waiting to be executed), finished
 enum class Finish { Alive, Dazed, Done };
 
 // One fighter in a fight: where it stands, which way it faces, its health and meter, its controls
@@ -46,33 +52,37 @@ public:
     bool canAct() const;          // free: walking, standing, crouching or blocking
     bool airborne() const;
     bool juggled() const;         // flying from a launch or an air hit
+    bool untouchable() const;     // knocked away through the air: no blow reaches it till it is up again
+    int framesToFall(double height) const;   // till its hips come down to `height` cm (0: they are, or it isn't flying)
+    int framesToNextBlow() const;   // of a multi-hit attack; 0: it has none to come
+    double travelAhead() const;   // cm the move being done still carries it forward (back: negative)
     bool pairedVictim() const;    // the victim's side of a throw or the fatal blow
     bool crouching() const;
+    bool linking() const;         // an attack that goes on from a landed blow, its own blow still to come
+    void keepReeling();           // the other one is linking: in hitstun a little longer
     bool lying() const;           // down on the floor or getting up: blows pass over it
     bool inCombo() const;         // reeling from a hit: the next hit adds to the combo
     bool armored() const;         // blows hurt it but don't stop what it is doing
     bool invulnerable() const;    // in a throw or the fatal blow: nothing touches it
     bool hidden() const;          // vanished in a teleport: not to be drawn
+    int framesToBlow() const;     // in an attack's wind-up: frames till its blow lands (else -1)
     double bodyHeight() const;    // cm off the floor of its hips while in the air
-    double apex() const;          // ... the highest they will get, still rising
     bool blocks(Height h) const;  // this blow would be blocked now
+    bool catches(Height h) const; // this blow would stop on the shield its attack holds out (AttackData::guardStartup)
     bool blocking() const;        // holding 擋 (or stuck in guard by a blocked blow)
+    bool perfectBlock() const;    // ... pressed only just now (FightRules::perfectBlock)
+    bool opensJuggle() const;     // the launcher it is doing lets other attacks follow the body
+    const KomboString* fullString() const;   // the string its attack is the last of, every blow before it landed
     const AttackData* liveAttack() const;   // an attack whose blow is live this frame and hasn't connected
     const HitInfo* liveHit() const;         // that blow (a multi-hit move's current one)
     int attackPhase() const;                // 1 winding up, 2 striking, 3 recovering (or a whiff), 0 not attacking
     const AttackData* currentAttack() const;   // the attack it is doing (wind-up to recovery), or nullptr
-    void connected(bool landed, bool inAir);   // that blow just hit (landed) or was blocked; inAir: a body in the air
+    void connected(bool landed);            // that blow just hit (landed) or was blocked
     void readInput(const FrameInput& in, bool ageBuffer);
     void update();                          // one frame of the current state
     void takeHit(const HitInfo& hit);       // decides how this fighter reels (hitstun, knockdown, juggle)
-    void takeBlock(const HitInfo& hit);
+    void takeBlock(const HitInfo& hit, bool perfect);
     void takeDamage(int damage);            // health only (a blow through armour, a throw's hit)
-    void hitWall();                         // stopped by a wall this frame
-    // a wall bounce and a ground bounce happen once a kombo each
-    bool wallBounced() const { return wallBounced_; }
-    bool groundBounced() const { return groundBounced_; }
-    void setWallBounced() { wallBounced_ = true; }
-    void setGroundBounced() { groundBounced_ = true; }
     void faceTowards(double otherX);
 
     // ---- paired moves (throws, the fatal blow)
@@ -80,25 +90,32 @@ public:
     void requestPaired(PairedKind k) { pairedRequest_ = k; }
     void clearPairedRequest() { pairedRequest_ = PairedKind::None; }
     const Paired* pairedMove(PairedKind k) const;
-    void startPairedAttacker(const Paired& p);
-    void startPairedVictim(const Paired& p, int attackerFacing);
+    // one side of the move from clip time t on. The recording has it `off` cm (along the stage) from where it
+    // stands: it gets there over the first `settle` frames, while its pose comes over from the one before
+    void startPairedAttacker(const Paired& p, PairedKind kind, double t, double off, int settle);
+    void startPairedVictim(const Paired& p, PairedKind kind, double t, double off, int settle, int attackerFacing);
     void pairedWhiff(const Paired& p);
-    std::vector<int>& outgoingDamage() { return outgoing_; }   // a paired move's hits, for Fight to deal
+    bool grabbing() const;        // reaching for a throw
+    bool canEscape() const;       // grabbed, and it can still break the throw off (FightRules::throwEscape)
+    bool escapes() const;         // ... and does: throw pressed since the grab, or just before it
+    void breakThrow(bool attacker);
+    std::vector<PairedBlow>& outgoingBlows() { return outgoing_; }   // a paired move's hits, for Fight to deal
     bool fatalUsed() const { return fatalUsed_; }
     Finish finish() const { return finish_; }
     bool dazed() const { return finish_ == Finish::Dazed; }
-    // EXECUTION: a dazed fighter that can be executed (the round decides the match for the other) is
-    // not hit by blows any more; the other fighter executes it with the fatality's button alone, from
+    // EXECUTION: a dazed fighter is not hit by blows any more; the other one executes it with a button, from
     // anywhere, once it has been dazed kExecutionDelay frames
-    static constexpr int kExecutionDelay = 90;   // 1.5 s
-    bool executable() const { return executable_; }
-    void setExecutable(bool on) { executable_ = on; }
-    bool awaitingExecution() const { return dazed() && executable_; }
-    bool executionOpen() const { return awaitingExecution() && dazedFrames_ >= kExecutionDelay; }
+    static constexpr int kExecutionDelay = 90;                     // 1.5 s
+    static constexpr std::uint8_t kExecutionButton = kButton3;
+    bool executionOpen() const { return dazed() && dazedFrames_ >= kExecutionDelay; }
+    bool outCold() const;         // no health left, and the other one has no execution: it stays down
+    int executionsDone() const { return executionsDone_; }         // in this match: the next one is another
+    void setExecutionsDone(int n) { executionsDone_ = n; }
     int dazedFrames() const { return dazedFrames_; }
     void dropPresses() { presses_.clear(); }
     bool finished() const { return finish_ == Finish::Done; }
     void setFinished() { finish_ = Finish::Done; }
+    void collapse();              // knocked out where it stands
     void setFatalUsed() { fatalUsed_ = true; }
 
     // ---- meter (2 bars): fills on hits, blocks and damage taken; a bar enhances a special
@@ -113,20 +130,17 @@ public:
     const Fighter* opponent() const { return opponent_; }
     void setOpponent(const Fighter* o) { opponent_ = o; }
     void setState(std::unique_ptr<FighterState> next);
-    void play(const std::string& clip, double time, int blend);   // a new action: the presenter blends into it
+    // a new action: the presenter blends into it over `blend` frames, up to `most` when the pose before it stands
+    // turned far away from it
+    void play(const std::string& clip, double time, int blend, int most = 0);
     void pose(double time) { anim_.time = time; }                  // the same action, at a new clip time
     void poseUpper(const std::string& clip, double time) { anim_.upper = clip; anim_.upperTime = time; }
-    void poseLayer(const std::string& clip, double time, double weight) {
-        anim_.layer = clip; anim_.layerTime = time; anim_.layerWeight = weight;
-    }
     void moveForward(double cm) { x_ += facing_ * cm; }
     void setX(double x) { x_ = x; }
     void setY(double y) { y_ = y; }
     void setFacing(int f) { facing_ = f >= 0 ? 1 : -1; }
     int stickForward() const { return stickX_ * facing_; }        // -1 back, 0, +1 forward
     int stickUp() const { return stickY_; }
-    // up held in the last `frames` frames (hit stop included): the way of it (-1 back, 0, +1 forward), or -2
-    int recentUp(int frames) const;
     bool holding(std::uint8_t button) const { return (held_ & button) != 0; }
     bool pressed(std::uint8_t button) const { return (pressedNow_ & button) != 0; }   // went down this frame
     int dashTap() const { return dashTap_; }                       // +1 F,F / -1 B,B completed this frame
@@ -137,11 +151,13 @@ public:
         std::string input;
         const AttackData* special = nullptr;
         const AttackData* airSpecial = nullptr;   // the motion of a special done in the air
-        bool fatality = false;                    // the fatality's button
         int age = 0;
     };
     static constexpr int kBufferFrames = 10;
     static constexpr int kMotionFrames = 20;   // a special's motion must be made within this many frames
+    static constexpr int kBlockMash = 20;      // 擋 pressed again sooner than this is mashing: no perfect block
+    static constexpr int kPerfectStun = 4;     // frames a perfect block holds the one who made it
+    static constexpr int kEscapeEarly = 6;     // throw pressed this long before the grab still breaks it off
     std::optional<Press> takePress();
     std::optional<Press> takePressIf(const std::function<bool(const Press&)>& wanted);
 
@@ -159,22 +175,22 @@ private:
     int meter_ = 0;
     bool fatalUsed_ = false;
     Finish finish_ = Finish::Alive;
-    bool executable_ = true;
+    int executionsDone_ = 0;
     int dazedFrames_ = 0;
-    bool wallBounced_ = false;
-    bool groundBounced_ = false;
     AnimFrame anim_;
     std::unique_ptr<FighterState> state_;
     std::unique_ptr<FighterState> next_;   // set during an update, swapped in after it
     int stickX_ = 0, stickY_ = 0;
     std::uint8_t held_ = 0;
     std::uint8_t pressedNow_ = 0;
+    int sinceBlock_ = 1000, sinceThrow_ = 1000;   // frames since 擋 / 摔 went down (hit stop not counted)
+    bool freshBlock_ = false;                     // 擋 wasn't mashed
     int clock_ = 0;
     std::deque<std::pair<int, int>> dirs_;   // (frame, numpad direction) each time the stick changed
     int dashTap_ = 0;
     std::deque<Press> presses_;
     PairedKind pairedRequest_ = PairedKind::None;
-    std::vector<int> outgoing_;
+    std::vector<PairedBlow> outgoing_;
 };
 
 }  // namespace sd::fight
