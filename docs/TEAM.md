@@ -3,7 +3,7 @@
 ## Game flow
 
 ```
-Title -> Select -> Arena (one or more rounds) -> Result
+Title -> Select -> Arena (one or more rounds, then the result over the last picture)
            ^                                       |
            +---------- rematch / back to select ---+
 ```
@@ -15,9 +15,9 @@ Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are c
 
 | Area | Owner | Scope | Files and maps | Design |
 |---|---|---|---|---|
-| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDVictoryShot.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDAnimInstance.*`, map `Arena` | State pattern for fighter states; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
-| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDResultGameMode.*`, `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select`, `Result` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
-| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDPortrait.*`, `SDPortraitStudio.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
+| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDKillFilm.*` (`data/films.json`), `SDAfterimage.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDStageWarmup.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDBlade.*`, `SDWeaponGlow.*`, `SDSwingTrail.*`, `SDAnimInstance.*`, `SDFootPlant.*`, `SDHandGrip.*`, `SDRetargetLook.*`, `SDBoostAura.*`, `SDBloodBurst.*`, `SDShockwave.*`, `SDFightStage.*`, `SDPlaceStage.*`, `SDMovePair.*`, `SDPhotoGameMode.*`, the packing (`SDFiles.*`, `SDCookList.*`, `Shadowbound.Build.cs`), the move lessons (`src/fight/MoveGuide.*`, `tests/test_move_guide.cpp`, `SDMoveCoach.*`, `SDMovePicker.*`, `SDPadLesson.*`), map `Arena` | State pattern for fighter states; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
+| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDFightMenu.*` (`SDPauseMenu.*`, `SDResultMenu.*`), `SDLoadingScreen.*`, `SDLoadingRing.*`, `SDPreload.*`, `SDSelectStrip.*` (`SDLevelPicker.*`, `SDStagePicker.*`), `SDEmblemColumn.*`, `SDShowcaseFighter.*`, `SDMenuGameMode.*`, `SDTitlePage.*` (`SDTitleMenuPage.*`, `SDControlsPage.*`), `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
+| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDPortrait.*`, `SDPortraitStudio.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDLettering.*` (`tools/make_lettering.py`), `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
 | CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
 
 Every file and map has one owner. The shared interfaces below are changed only when all three agree.
@@ -26,8 +26,7 @@ Every file and map has one owner. The shared interfaces below are changed only w
 
 ### USDGameInstance (`Source/Shadowbound/SDGameInstance.h`)
 
-Survives map changes and carries data between screens: the match setup from Select to Arena, and the
-match result from Arena to Result.
+Survives map changes and carries data between screens: the match setup from Select to Arena.
 
 ```cpp
 USDGameInstance* GI = USDGameInstance::Get(this);
@@ -39,13 +38,10 @@ Setup.Characters[0] = TEXT("murdock");
 Setup.Characters[1] = TEXT("murdock");
 GI->SetMatchSetup(Setup);
 GI->OpenScreen(ESDScreen::Fight);
-
-// Result
-const FSDMatchResult& R = GI->GetMatchResult();   // Winner, RoundsWon[2], Finish, MaxCombo[2]
 ```
 
 The fight reads the setup when it starts. Opened directly from the editor, Arena uses Murdock vs Murdock.
-The characters are the ones in `data/kombat.json` (`murdock`, `monk`, `oni`, `knight`, `twinblast`, `aurora`, `countess`, and the hidden ones with a `"base"`).
+The characters are the ones in `data/kombat.json` (`murdock`, `monk`, `oni`, `knight`, `twinblast`, `cyborg`, and the hidden ones with a `"base"`).
 
 ### ISDFightHost / ISDFightObserver (`Source/Shadowbound/SDFightInterfaces.h`)
 
@@ -79,7 +75,7 @@ protected:
 	}
 	virtual void OnFightEvent(const FSDFightEvent& E, const FSDFightStatus& S) override
 	{
-		// E.Type: Hit, Block, Launch, Knockdown, Throw, FatalBlow, Armor, FinishHim, Fatality, KO
+		// E.Type: Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FinishHim, Fatality, KO
 	}
 };
 ```
@@ -88,10 +84,11 @@ Round flow (`USDRoundManager`):
 
 1. On start, call `Host->SetAutoRestart(false)`. Without a round manager the host restarts the fight 7 s after a KO.
 2. Round intro: `SetFightPaused(true)`, show ROUND n / FIGHT, then `SetFightPaused(false)`.
-3. `FinishHim` calls the EXECUTION, in every round. A `Fatality` event (the execution, `Frames` long) or a `KO`
-   gives the round to the attacker.
+3. `FinishHim` calls the EXECUTION, in every round. A `Fatality` event (the execution, played while the status
+   says `bExecuting`) or a `KO` gives the round to the attacker. The execution's last picture stays up till the next round.
 4. If nobody has `RoundsToWin` yet, call `Host->StartRound()` after a short delay (meter carries over).
-5. Otherwise fill an `FSDMatchResult` and call `Host->EndMatch(Result)`; this opens the Result screen.
+5. Otherwise fill an `FSDMatchResult` and call `Host->EndMatch(Result)`; the fight stands still and the result
+   (`ASDResultMenu`) comes up over it.
 6. On time-out the higher health wins, with `Finish = ESDFinishKind::TimeOver`.
 
 The pause menu uses `SetFightPaused` as well.
@@ -116,7 +113,6 @@ or a script (`FSDScriptInput`).
 - `SDHUD.cpp` still draws the developer's lines with `DrawText` (what the controls read, the controls band), only when the game is started with `-sddevhud`.
 - Sound: `USDAnnouncer` plays a voice clip for each word if one exists in `Content/SD/Sounds/Announcer/`
   (`Round1`, `Round2`, `Round3`, `Fight`, `Execution`, `Time`, `Wins`); there are no clips yet.
-- The game starts in Arena; `GameDefaultMap` in `Config/DefaultEngine.ini` moves to Title once it exists.
 
 ## Fonts
 
@@ -126,28 +122,108 @@ every screen the same fonts:
 - `MenuFont`: Bahnschrift (SemiLight / SemiBold Condensed), loaded from the Windows fonts folder.
 - `BodyFont`: the engine's default font.
 - Icons: Segoe Fluent Icons, also from the Windows fonts folder.
-- `TitleFont`: Road Rage, read from `raw_assets/font/Road_Rage/`. It is licensed for personal use
-  only, so it stays out of the repository; without it the title falls back to `BodyFont`.
-
-The fight HUD uses Trajan Pro (regular and bold), read from `raw_assets/font/trajan/` and drawn squeezed
-to 72% of its width so it stands tall and narrow. It is not in the repository either; without it the HUD
-uses Bahnschrift Condensed.
-
-The announcer's big words (ROUND, FIGHT, EXECUTION, WINS) use Windows' Playbill (`PLAYBILL.TTF`), a tall
-narrow slab face, drawn with an MK-style fire fill; without it they use the HUD font.
-Slate ignores `LetterSpacing` for this face, so `FSDHudCanvas` spaces its letters by hand: `Measure` adds the
-spacing and `DrawLine` draws one letter at a time. Big words get 90 by default.
+The fight HUD (names, numbers, clock, combo, the plate with the winner's name) uses `MenuFont` too. The big words are
+not a font at all: see the next section.
 
 No font files are kept in the repository.
+
+## The announcer's letters
+
+The fighters' names, ROUND, FIGHT and EXECUTION are in our own letters, not a font: `tools/make_lettering.py` draws
+them into `data/ui/lettering/` (run it again after changing a letter) and `FSDLettering` puts words together from
+them. Only capitals and 0-3 are there; a word with anything else in it is drawn with the font, as before.
+`M_WordBoard` (`Tools/make_word_material.py`) shows the names equally bright on every stage.
+
+## The boost's light and the blows
+
+`USDBoostAura` draws the light round a boosted fighter: four copies of its body, each a little further out, of which
+`M_BoostAura` shows only the rim. The body marks its own pixels in the custom depth's stencil (10 left, 11 right), and
+nothing is drawn over them, so it keeps its colours. The colour is `"glow"` in `data/showcase.json`.
+A blow has no flash, only small, strong ripples of bent air (`ASDShockwave`, `M_Shockwave`). The fight's
+blood is the RealisticBlood pack's spray (`USDFightFx::SpawnPackBlood`). Only an execution bleeds liquid blood:
+`ASDBloodBurst`, simulated, from the BloodFX_Alembic pack; how much is in its table `Of`, and its dark wet colour is
+`M_ExecutionBlood` (`Tools/make_blood_material.py`). Neither pack is in git; without
+them plain drops stand in. An execution's last
+blow (`FightEvent::last`) also flashes the whole picture black and white (`USDFightFx::FlashFrames`, the Vefects pack's
+impact frames, not in git either).
+
+## The ends of a stage
+
+`FSDPlace::HalfWidth` ends the fight's stage earlier where the map has less room (DOJO: 640 cm, before its pillars;
+TEMPLE: 560 cm, before the bushes).
+
+A throw whose attacker blinks behind the victim needs room there: in a corner the fight core moves both of them out
+first (`Fight::takeHold`).
+
+## Nothing is read while the fight runs
+
+`FSDPreload` is given the path of everything a map will need (each fighter's clips from `CharacterData::clips()`, the
+effects, the voices; on the select screen all six fighters), reads it, waits for the textures, and has the effects play
+once behind the loading screen, so their shaders are built too. `SDLoadingScreen` stays up until it is done. A new effect
+must be added to `USDFightFx::WantAll`, or its first use stutters; the log says `[SD] clip ... read as it is played` for a
+clip that was missed. Do not switch a sky light off and on, or change a light's reach, while the fight runs: both stop the
+game for a moment (`USDFateStage` dims the sky light instead).
+
+## Stage speed
+
+`-sdprofile=N` writes what the graphics card spent fight frame N on to the log; the log also has the frame rate
+every second (`[SD] fps`). In the DOJO two thirds of a frame went into lamp shadows, drawn again every frame.
+`FSDPlaceTuning::bVirtualShadows` gives a place virtual shadow maps instead, which redraw only what moves:
+25 -> 52 frames a second at 1080p on an RTX 3060 Laptop, and the picture looks the same. A place with few
+lamps is faster without (an unfinished building we tried: 110 against 90). The setting goes back when the map is left.
+
+## Pictures of the characters and the stage
+
+`ASDPhotoGameMode` takes still pictures: open `/Game/SD/Maps/Select?game=/Script/Shadowbound.SDPhotoGameMode` with
+`-sdphoto=oni:<clip>,...` for characters from every side, or `-sdphotoplace=dojo` for the stage all round.
+
+## Executions filmed shot by shot
+
+`data/films.json` gives an execution its own film, by the killer's clip: a list of shots, each from one moment of the
+clip (`from`, in seconds) to the next, with what it looks at (`who`, `bone`, `up`), from where (`yaw`, `pitch`, `far`),
+the lens (`fov`, `blur`, `focus`, `light`) and the speed (slow motion). A pair of numbers goes from the first to the
+second over the shot. A first shot with `hold` stays that many
+seconds on the killer's face before the clip starts: no blow lands meanwhile. The file is read each time, so a film can be changed while the game runs. `FSDKillFilm` plays it
+for `USDFightCamera`; an execution with no film has the plain three cuts.
+
+## Weapons and coats
+
+The weapons' materials (the katana's temper line and cord grip, the twin blades' folded steel, the knife's pattern, the
+Knight's gold knots) are made by `Tools/make_weapon_materials.py` and named by `"material"` in a prop in
+`data/kombat.json`. Coats and capes only sway: `ASDFighterActor::LetClothSwing` holds the cloth near the body
+(`kClothReach`, `kClothShare`), so that a throw can't turn a coat over its wearer's head.
+
+A sword held in both hands hangs from the right one. The clips were recorded on a body with other arms, so the left hand
+would close beside the grip: `FSDHandGrip` reaches it the rest of the way, in the animation's last step, whenever the clip
+has the hand near the grip. The grip's two ends are `"pommel"` and `"guard"` of the prop in `data/kombat.json`.
+
+## Lessons
+
+`MoveGuide` makes a lesson for each thing a character can do: getting about (jumps, crouch, dashes), the guard (standing
+and crouching), the boost, the executions, specials, strings, throws, attacks. Each lesson holds a `LessonGoal` that says
+when it has been done; a new kind of lesson is a new goal. `LessonDrill` keeps the fight ready for it: a full meter, a dazed
+opponent, or a `LessonPartner` that walks up and throws the blow to be blocked.
+
+## Packing the game
+
+`Config/DefaultGame.ini` says how the game is packed (Shipping, six maps, one compressed container). Most assets are
+loaded by name, which the packager can't see, so `FSDCookList` tells it: the characters that can be chosen with all their
+clips, and every `"/Game/..."` in the module's source. An asset named in any other place must be added there. `data/` goes
+along as plain files (`Shadowbound.Build.cs`); `FSDFiles` finds it in the editor and in the packed game alike.
+
+The packed game goes on the GitHub release page, in parts under 2 GB with `install.bat`, never in git.
 
 ## The dark stage
 
 When the announcer says WINS, TIME or EXECUTION, `USDFateStage` hides every actor that is not a fighter
 (or held by one), a plain `AActor` effects holder, or tagged `SDKeep`, and lights the fighters with its own
-spot lights. ROUND is said on black alone (the fighters hidden too). Then the stage and the fighters come
-back, the camera goes from the left fighter's face to the right one's and out to the fight's view
-(`ISDFightHost::PlayIntroShot`), and FIGHT is said on the lit stage. The stage also comes back while a
-fatality plays. Every word fades in and fades out. All the calls stand in the world on a board behind the fighters (`USDWordBoard`), so the fighters are
+spot lights. ROUND is said on a black picture (`ISDFightHost::HoldBlack`, drawn on the screen over it); the
+stage is drawn behind the black meanwhile, so it finishes loading out of sight, and the fight's view only
+comes up once `FSDStageWarmup` says it is ready (textures and meshes streamed in, shaders built, its light
+settled for a second; at most 8 s). Then the camera goes from the left fighter's face to the right one's and out to the fight's view
+(`ISDFightHost::PlayIntroShot`), and FIGHT is said on the lit stage. Neither side can move until the word has gone and the bars are there
+(`ISDFightHost::HoldInputs`). The stage also comes back while a
+fatality plays. Every word fades in and fades out. All the calls but ROUND and FIGHT stand in the world on a board behind the fighters (`USDWordBoard`), so the fighters are
 always in front of the words. Anything spawned that must stay visible then (a stage's own effects) should
 carry the `SDKeep` tag.
 

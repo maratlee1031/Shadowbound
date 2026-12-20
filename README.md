@@ -1,122 +1,463 @@
 # Shadowbound
 
-*A 3D one-on-one fighting game in Unreal Engine 5, driven by a plain C++ fight core*
+**A 3D one-on-one fighting game in Unreal Engine 5, driven by a plain C++ fight core.**
+Final project for *Advanced Object-Oriented Programming* (AOOP), Group 3.
 
-Final project for **Advanced Object-Oriented Programming (AOOP)**, Group 3.
+![A fight in the DOJO](docs/media/fight.gif)
 
-## Abstract
+| | |
+|---|---|
+| **Play it** | [Download the game](#download-the-game) (Windows, nothing to install) |
+| **Understand it** | [Architecture](#architecture) · [One button press, followed through the code](#one-button-press-followed-through-the-code) · [OOP, feature by feature](#oop-feature-by-feature) |
+| **Build it** | [Building](#building) · [Repository layout](#repository-layout) · [Team](#team-and-responsibilities) |
 
-Shadowbound is a one-on-one fighting game in the style of modern arcade fighters. Two fighters meet on a
-dark cave stage and fight best-of-three rounds with strings, specials, throws, knockdowns, a fatal blow
-and an execution to end every round. Each character can be shown in several skins.
+## Contents
 
-The game is split into two parts. The **fight core** (`src/fight/`) is standard C++17 with no engine
-code: it steps the fight 60 times a second, decides every hit, block, juggle and knockdown, and is
-unit-tested on its own. The **Unreal presenter** (`unreal/Shadowbound/`) only shows what the core
-decides. It plays each fighter's animation, moves the camera, draws the HUD and runs the menu screens.
-All characters, moves and timings are data in JSON files, so content changes need no recompiling.
+1. [Download the game](#download-the-game)
+2. [The game](#the-game)
+3. [Architecture](#architecture)
+4. [One button press, followed through the code](#one-button-press-followed-through-the-code)
+5. [OOP, feature by feature](#oop-feature-by-feature)
+6. [Principles and patterns at a glance](#principles-and-patterns-at-a-glance)
+7. [Tests](#tests)
+8. [Repository layout](#repository-layout)
+9. [Building](#building)
+10. [Team and responsibilities](#team-and-responsibilities)
+11. [Credits](#credits)
 
-## Features
+---
 
-- **Fight core:** frame data per move (wind-up, active, recovery), hit stop, block and hit stun,
-  push-back, combo scaling, strings and special cancels, stick-motion specials, a meter for enhanced
-  specials, throws, jump attacks, knockdowns and wake-up attacks. Only a string's last blow or an enhanced
-  special opens a juggle, and at most two more attacks land before the body is down (`"juggleHits"` in
-  `data/kombat.json`). Blocking at the last moment is a perfect block; pressing throw when grabbed breaks free.
-- **Finishers:** a fatal blow when low on health, once a round, and an EXECUTION at the end of every round. A
-  character can have several (`"executions"` in `data/kombat.json`), used in turn through a match; one with none
-  yet knocks the other out. A string landed whole can go on into a move for two (its `"ender"`), once a round.
-- **Roster:** seven characters, each with its own weapon and moves. Murdock boxes and kicks; the Monk fights with
-  kung fu and Muay Thai (a man or a woman, six looks); the Oni with one long Japanese sword; the Knight with a sword
-  and a shield; TwinBlast with a blade in each hand; Aurora with a spear of ice; Countess with a dagger. Four of them
-  can catch a blow and strike back. (Three more hero models borrow a move set, `"base"` in `data/kombat.json`, and
-  are kept out of the select screen with `"selectable": false`.)
-- **Presentation:** paired throw and fatality animations, a close shot for every throw (strings, their enders and
-  specials are filmed from the fight's own view, as in MK; a move can still ask for one with `"closeup"`), the round-intro camera
-  on the fighters' faces, hit effects (blood and dust; placeholders for now), and a dark stage for the
-  final calls.
-- **HUD:** health and meter bars, round clock, combo counter, live portraits and announcer calls.
-- **Screens:** a press-any-button start, a title menu (Versus, Practice, Learn: controls, how to play,
-  character pages), a character select screen with skins, and a result screen.
-- **Input:** keyboard or gamepad for each player. The computer opponent (in progress) plugs into the
-  core's `InputSource` interface.
+## Download the game
+
+1. Open the **[latest release](https://github.com/maratlee1031/Shadowbound/releases/latest)** and download all five
+   files into one folder: `Shadowbound-Windows.zip.001` to `.004` (6.4 GB together; GitHub takes no file over 2 GB) and
+   `install.bat`.
+2. Double-click **`install.bat`**. It checks that every part is complete, joins them and unpacks the game into a
+   `Shadowbound` folder beside it (a minute or two). The `.zip.00x` files can be deleted afterwards.
+3. Open the `Shadowbound` folder and start **`Shadowbound.exe`**.
+
+If Windows shows *"Windows protected your PC"* (the files are not signed), choose *More info*, then *Run anyway*. On a
+computer without the Visual C++ runtime, the game asks to install it first. The first fight takes a few seconds longer
+to load: the graphics card prepares the game's shaders once. (With 7-Zip, opening `Shadowbound-Windows.zip.001` unpacks
+it as well.)
+
+| | Needed |
+|---|---|
+| System | Windows 10 / 11, 64-bit |
+| Graphics card | DirectX 12 with Shader Model 6; made on an RTX 3060 Laptop (6 GB) |
+| Disk | 6.3 GB for the game; about 13 GB free while `install.bat` unpacks it |
+| Controls | keyboard, or one or two Xbox-style controllers |
+
+### Controls
+
+| Action | Controller | Keyboard |
+|---|---|---|
+| Walk / jump / crouch | D-pad or left stick | `A` `D` / `W` / `S` |
+| Front punch / back punch | `X` / `Y` | `U` / `I` |
+| Front kick / back kick | `A` / `B` | `J` / `K` |
+| Block (hold down as well: crouching block) | `RT` or `RB` | `L` |
+| Throw (hold back: back throw; when grabbed: break free) | `LB` | `O` |
+| Dash | forward twice / back twice | `D D` / `A A` |
+| Power up (one bar of meter: +10 % damage for 10 s, stacks twice) | `R3` | `Y` |
+| Execution, when the other one stands dazed | `A` | `J` |
+| Pause | `Menu` | `Esc` |
+
+Every move of every character can be learnt inside the game: **Learn > How to Play**.
+
+---
+
+## The game
+
+Two fighters, best of three rounds. Strings, specials, throws, juggles and a perfect block on the way; an **execution**
+to end every round, filmed shot by shot like a scene of a film.
+
+| | |
+|---|---|
+| ![The title screen](docs/media/title.jpg) | ![Choosing a fighter](docs/media/select.jpg) |
+| **Title.** Any button starts it. The menu's camera swings slowly round the DOJO's statue. | **Select.** Six fighters, chosen by the weapon they carry. |
+| ![Choosing the difficulty](docs/media/difficulty.jpg) | ![Choosing the stage](docs/media/stage.jpg) |
+| **Difficulty.** Three words: easy, normal, hard. | **Stage.** The DOJO, or the TEMPLE at night. |
+| ![The fight and its HUD](docs/media/hud.jpg) | ![How to Play](docs/media/lesson.jpg) |
+| **Fight.** Health, meter, clock, rounds, combo counter and live portraits. | **How to Play.** A pad shows the presses; the game notices when you do the move. |
+
+### The six fighters
+
+![The six fighters](docs/media/roster.jpg)
+
+| Name | Weapon | Style | Id in the code |
+|---|---|---|---|
+| **Gauntlet** | fists | boxing and kicks | `murdock` |
+| **Vajra** | fists | kung fu and Muay Thai | `monk` |
+| **Oni** | katana | one long sword, held in both hands | `oni` |
+| **Aegis** | sword and shield | can catch a blow on the shield and strike back | `knight` |
+| **Gemini** | two blades | fast, a blade in each hand | `twinblast` |
+| **Stiletto** | dagger | short reach, quick feet | `cyborg` |
+
+Each one has about 40 attacks, 6 strings, 5 specials, a forward and a back throw and 2 executions: one for the first round
+it wins, another for the second. All of it is **data** in [`data/kombat.json`](data/kombat.json); no fighter has a class
+of its own.
+
+### Executions
+
+![An execution](docs/media/execution.gif)
+
+Full video with sound off: [docs/media/executions.mp4](docs/media/executions.mp4)
+
+---
 
 ## Architecture
 
+The game is two programs in one:
+
+- The **fight core** ([`src/fight/`](src/fight)) is standard C++17 and **never includes an Unreal header**. It steps the
+  fight 60 times a second and decides every hit, block, juggle, throw and knockdown.
+- The **presenter** ([`unreal/Shadowbound/Source/Shadowbound/`](unreal/Shadowbound/Source/Shadowbound)) is an Unreal
+  module. It only *shows* what the core decided: bodies, camera, effects, HUD, menus.
+
+That one decision makes the rules testable without starting Unreal, and lets three people work without stepping on each
+other's files.
+
 ![Module diagram](docs/diagrams/module_diagram.png)
 
-The project has four layers. Each layer only depends on the layers below it:
+Each layer depends only on the layers below it:
 
-- **Screens (Unreal):** one map and GameMode per screen. They hand data to each other through
-  `USDGameInstance`.
-- **Fight presentation (Unreal):** `ASDFightGameMode` steps the core and shows the result:
-  fighter actors, camera, effects and the HUD.
-- **Fight core (plain C++):** `Fight`, `Fighter` and its states, the character data and the input
-  sources.
-- **Data and infrastructure:** the JSON files, the JSON reader, the unit tests and the art packs.
+| Layer | What is in it |
+|---|---|
+| **Screens** (Unreal) | one map and one GameMode per screen; they hand data on through `USDGameInstance` |
+| **Fight presentation** (Unreal) | `ASDFightGameMode` steps the core and lets its parts show it |
+| **Fight core** (C++17) | `Fight`, `Fighter` and its states, the characters' data, the input sources |
+| **Data and infrastructure** | JSON files, our JSON reader, the unit tests, the art packs (not in git) |
 
 ![Class diagram](docs/diagrams/class_diagram.png)
 
+---
+
+## One button press, followed through the code
+
+What happens between pressing `X` and the other one's health bar going down:
+
+```mermaid
+sequenceDiagram
+    participant GM as ASDFightGameMode
+    participant In as InputSource
+    participant F as Fight
+    participant A as Fighter (attacker)
+    participant D as Fighter (defender)
+    participant Cam as USDFightCamera / USDFightFx
+    participant HUD as USDFightHUDWidget
+
+    GM->>In: nextInput(fight, side)
+    In-->>GM: FrameInput {x, y, held}
+    GM->>F: step(left, right)
+    F->>A: readInput(in), update()
+    A->>A: NeutralState::update → AttackState
+    Note over A: some frames later the blow is live
+    F->>F: checkHits(): liveHit(), inReach(), blocks()
+    F->>D: takeHit(hit)
+    D->>D: setState(HitstunState or JuggleState)
+    F-->>Cam: FightListener::onFightEvent(e)
+    F-->>GM: FightListener::onFightEvent(e)
+    GM-->>HUD: ISDFightObserver::OnFightEvent(e, status)
+    HUD->>HUD: USDComboCounter::Hit()
+    HUD->>GM: GetFightStatus() every frame
+    HUD->>HUD: USDHealthBar::Show()
+```
+
+1. **Where the press comes from does not matter.** `InputSource` may be a pad, the computer, a script or the training dummy.
+2. **The state decides what a press means.** Standing, it starts an attack; reeling from a blow, it does nothing.
+3. **The fight decides whether it lands.** Both fighters are checked before either blow is dealt, so two blows can trade.
+4. **Nobody calls the HUD.** The fight announces a `FightEvent`; camera, effects, HUD and round manager are listeners.
+
+---
+
+## OOP, feature by feature
+
+Each part below goes the same way: the feature, the problem it raised, how objects solve it, the code, and what we got.
+
+### 1. What a fighter is doing: the State pattern
+
 ![Fighter state diagram](docs/diagrams/state_diagram.png)
 
-## Object-Oriented Design
+**Problem.** A fighter stands, walks, crouches, attacks, blocks, reels, flies, lies, gets up, is thrown ... and in each the
+same button means something else. One class with a `switch` over all of it would be unreadable.
 
-| Principle / Pattern | Application | Benefit |
-|---|---|---|
-| Separation of concerns | The core (`src/fight/`) never includes Unreal; the presenter never decides a hit | Rules can be unit-tested; the look can change without touching them |
-| State | `Fighter` holds one `FighterState`: `NeutralState`, `AttackState`, `JuggleState`, ... (16 states) | No large switch statement; a new kind of move is a new state class |
-| State (title screen) | `USDTitleWidget` shows one `USDTitlePage` at a time: `USDTitleMenuPage`, `USDControlsPage`, `USDRulesPage`, `USDStoryPage`; the page shown gets the menu buttons | Each page builds and runs itself; a new page does not touch the others |
-| Strategy | `InputSource` (`nextInput(fight, self)`) for players and the computer opponent | The fight does not care where a fighter's controls come from |
-| Observer | `FightListener` in the core, `ISDFightObserver` in Unreal (HUD, round manager) | Hits reach the HUD, the effects and the announcer without the fight knowing them |
-| Interface segregation | `ISDFightHost`: the narrow face of the fight that the HUD and the rounds see | HUD code cannot reach the fight's internals |
-| Template method | `ASDMenuGameMode` and `USDScreenWidget` run the screen; subclasses fill in `CreateScreen`, `BuildLayout` and `OnMenuInput` | Each new screen only writes what is different |
-| Composite | `USDFightHUDWidget` holds `USDHudPart`s (bars, clock, counter, portraits, announcer) | Every part is drawn and updated the same way |
-| Polymorphism / Factory method | `FSDFightStage::Make` gives an `FSDArenaStage` or an `FSDCaveFightStage` (a place in the cave); the fight only calls `Follow` and `Describe` | A new place to fight is a new subclass; the fight code does not change |
-| Value object with presets | `FSDCaveLook::Menu()` and `FSDCaveLook::Fight()`: the cave's exposure, colours, tone curve, mist and lamp strength | Menus and fights share one cave with two looks; tuning one never touches the other |
-| Encapsulation (camera moves) | `FSDCameraFlight` (the title menu's flight up the valley) and `FSDBlackCut` (a cut through black) keep their own time and easing | The title screen only asks where the camera is now and how black the picture is |
-| Encapsulation (feet) | `FSDFootPlant` keeps each foot planted, stepping, or sliding along with a guard pushed back; `USDAnimInstance` only hands it the body's stance each frame | Feet do not slide or shuffle, and neither the clips nor the fight core know of it |
-| Data-driven / Factory | `KombatLibrary::load` builds `CharacterData` from `data/kombat.json` | New characters, moves and skins need no code |
-| Encapsulation | A fighter's health, meter and state change only through `Fighter`'s methods | No other class can leave a fighter in an invalid state |
+**Solution.** [`Fighter`](src/fight/Fighter.h) owns exactly one [`FighterState`](src/fight/FighterStates.h). There are 16 of
+them, and each answers the same questions in its own way.
 
-## Technology Stack
+```cpp
+class FighterState {
+public:
+    virtual void enter(Fighter&) {}
+    virtual void update(Fighter& f) = 0;                       // one frame of it
+    virtual bool canAct() const { return false; }
+    virtual bool blocking() const { return false; }
+    virtual const AttackData* liveAttack() const { return nullptr; }
+    virtual bool takeHit(Fighter&, const HitInfo&) { return false; }
+    // ...
+};
 
-| Component | Technology |
+void Fighter::update() {
+    state_->update(*this);   // which update() runs depends on the object, not on an if
+    applyNext();             // a state asked for meanwhile takes over now
+}
+```
+
+**Benefit.** A new thing to be doing is a new class: the throw escape came in late, as `ThrowBreakState`. `std::unique_ptr` makes the ownership clear: the old state is gone when the new one enters.
+
+### 2. Who is holding the controller: Strategy
+
+**Problem.** The same side of the fight can be a person, the computer, a training dummy that only blocks, a partner that
+attacks on cue, or a script that plays a test.
+
+**Solution.** [`InputSource`](src/fight/InputSource.h) has one question, `nextInput()`. The fight gets a `FrameInput` and
+never learns who gave it.
+
+| Implementation | Who |
 |---|---|
-| Fight core | C++17, no dependencies (own JSON reader in `src/util/`) |
-| Engine | Unreal Engine 5.8: C++ GameModes, actors, animation instances and UMG widgets |
-| Data | JSON: `data/kombat.json` (characters, moves), `data/kombat_clips.json` (measured clips), `data/showcase.json` (menu texts) |
-| Tests | Own test runner, `tests/` (`build_tests.bat` with g++, or CMake) |
-| Tools | Python scripts in `unreal/Shadowbound/Tools/` and `tools/` (clip measuring, maps, diagrams) |
+| `FSDPadInput` | a player: keyboard and first pad, or second pad |
+| `CpuController` | the computer opponent |
+| `FSDDummyInput` | the training dummy: stands, blocks, blocks crouching |
+| `LessonPartner` | the partner that attacks while a lesson teaches the guard |
+| `FSDScriptInput` | a scripted run, for checks without a player |
 
-Art and animation packs (Fab and Paragon assets) live in the Unreal project's `Content/` folder and are
-not in the repository. Clips that are made from them (copies for another skeleton, and `Flight_U` and `Flight_Down`,
-the two a knocked-down fighter flies in, face up or face down) come from the scripts in `unreal/Shadowbound/Tools/`: run
-`fit_bodies.py`, `adopt_packs.py`, `make_flight_clip.py` and `make_stance_clips.py` once after adding the packs. (`fit_bodies.py` lets
-the hero models play the packs' clips. `adopt_packs.py` gives Murdock the boxing pack's clips, as `Boxer_...`,
-TwinBlast the dual-sword pack's attacks, the Oni the katana and tachi packs' clips, the Knight the two
-one-hand sword packs' clips, and the Monk, Aurora and Countess the kung fu, spear and dagger packs'.
-`make_stance_clips.py` makes the stances no pack has: the Knight's, shield up, and the sword fighters' crouches.)
+**Benefit.** The computer *cannot cheat*: it can only return a stick and buttons, like everybody else.
 
-## Earlier Versions
+### 3. A computer opponent with three levels, and one class
 
-`prototype/` keeps what came before the Unreal game: the browser prototype (`prototype/move_tester/`,
-played with a phone page) and the first C++ fight core (`prototype/old_core/`, its data in
-`data/moves.json`). That first version did not give good fights, so the rules were written again, a
-different way, as `src/fight/`. The game does not use the old code; see
-[prototype/old_core/README.md](prototype/old_core/README.md) for what went wrong and what changed.
+![The computer fighting back](docs/media/cpu.gif)
+
+**Problem.** Easy, normal and hard behave the same way but differ in how fast and how well.
+
+**Solution.** [`CpuController`](src/fight/CpuController.h) holds the behaviour, `CpuProfile` (a value object) the numbers.
+Each frame it *looks* (`CpuView`), *decides* (block, punish, anti-air, throw, approach) and fills a short *plan* of inputs.
+It sees the other fighter `reactFrames` late, as a person does.
+
+| | easy | normal | hard |
+|---|---|---|---|
+| reacts after (frames) | 28 | 16 | 8 |
+| blocks a blow it sees | 20 % | 50 % | 85 % |
+| punishes a miss | 15 % | 45 % | 85 % |
+| finishes its strings | 20 % | 55 % | 90 % |
+
+It reads its moves from the fighter's own data, so it plays all six characters with no extra code.
+
+### 4. Telling everyone what happened: Observer, twice
+
+**Problem.** One blow has to shake the camera, splash blood, ring the combo counter, stop the clock. If `Fight` called all
+of those it would depend on all of those, and on Unreal.
+
+**Solution.** Two narrow interfaces. [`FightListener`](src/fight/Fight.h) in the core, heard by the camera
+(`USDFightCamera`) and the effects (`USDFightFx`); [`ISDFightObserver`](unreal/Shadowbound/Source/Shadowbound/SDFightInterfaces.h)
+in Unreal, heard by the HUD and the round manager.
+
+```cpp
+void Fight::emit(const FightEvent& e) {
+    events_.push_back(e);
+    for (FightListener* l : listeners_) l->onFightEvent(e);
+}
+```
+
+**Benefit.** The unit tests are a listener as well: they record the events and check them.
+
+### 5. The fight's picture in parts: composition
+
+**Problem.** A fight GameMode wants to do everything: camera, blood, opening shot, stage, loading, input.
+
+**Solution.** [`ASDFightGameMode`](unreal/Shadowbound/Source/Shadowbound/SDFightGameMode.h) only puts the parts together and
+calls them in order. Camera, effects and opening shot derive from `USDFightPart`; they may look at the fight (`const Fight*`)
+and can't change it.
+
+Smaller objects with one job each do the fine work:
+
+| Class | Its one job |
+|---|---|
+| `FSDKillFilm` | plays an execution as a film: shots, lenses, focus and slow motion from `data/films.json` |
+| `FSDFootPlant` | keeps each foot planted, or stepping; feet never slide |
+| `FSDHandGrip` | keeps the left hand on the grip of a two-handed sword |
+| `USDWeaponGlow`, `USDSwingTrail` | the light on a blade and the arc it leaves |
+| `USDBoostAura` | the light round a fighter who has powered up |
+| `ASDBloodBurst` | the liquid blood of an execution |
+| `ASDShockwave` | the ripple of bent air where a blow lands |
+| `FSDPreload` | reads everything a fight will show before it starts, so nothing stutters |
+
+### 6. Where the fight is: polymorphism and a factory method
+
+| | |
+|---|---|
+| ![DOJO](data/ui/stages/dojo.jpg) | ![TEMPLE](data/ui/stages/temple.jpg) |
+
+`FSDFightStage::Make(world, id)` returns an `FSDPlaceFightStage` (a place in a bought map) or an `FSDArenaStage` (the plain
+one, when the map is not there). The GameMode only calls `HalfWidth`, `GetShot` and `Follow`. **A new place is one line in a
+table.**
+
+### 7. Screens that share their skeleton: Template Method
+
+**Problem.** Title, select, pause and result all read two pads and a keyboard, draw text the same way and have the same
+confirm and back.
+
+**Solution.** [`ASDMenuGameMode`](unreal/Shadowbound/Source/Shadowbound/SDMenuGameMode.h) runs a screen and
+[`USDScreenWidget`](unreal/Shadowbound/Source/Shadowbound/SDScreenWidget.h) draws one. A subclass fills in what is its own:
+`CreateScreen()`, `BuildLayout()`, `OnMenuInput()`.
+
+The strips at the foot of the select screen go one step further. `USDSelectStrip` slides, fades and draws the frame; the
+difficulty and the stages only say what they are:
+
+```cpp
+class USDLevelPicker : public USDSelectStrip {
+    virtual int32 Count() const override { return kLevels; }
+    virtual FString Title() const override { return TEXT("DIFFICULTY"); }
+    virtual void DrawChoices(const FSDHudCanvas& Canvas) const override;
+};
+```
+
+The title screen is a State pattern of its own: one `USDTitlePage` at a time (`USDTitleMenuPage`, `USDControlsPage`) gets
+the buttons. The menus over the fight, `ASDPauseMenu` and `ASDResultMenu`, share `ASDFightMenu`.
+
+### 8. A HUD made of parts: Composite and method overriding
+
+![The HUD](docs/media/hud_parts.jpg)
+
+**Problem.** Bars, clock, combo counter, portraits and announcer all move, shake and fade; the right side is the left one
+mirrored.
+
+**Solution.** Every piece is a [`USDHudPart`](unreal/Shadowbound/Source/Shadowbound/SDHudPart.h) that overrides `Advance()`
+(its own movement) and `Draw()` (how it looks). [`USDFightHUDWidget`](unreal/Shadowbound/Source/Shadowbound/SDFightHUDWidget.h)
+holds them in one array and treats them all alike:
+
+```cpp
+for (USDHudPart* Part : Parts)
+{
+    Part->Advance(InDeltaTime);
+}
+```
+
+**Benefit.** The move list and the pad of *How to Play* are `USDHudPart`s too: the same drawing tools, no new base class.
+
+### 9. Rounds that only know an interface
+
+[`USDRoundManager`](unreal/Shadowbound/Source/Shadowbound/SDRoundManager.h) runs the match: ROUND, the opening shot, FIGHT,
+the clock, EXECUTION, WINS, the next round. It reaches the fight only through `ISDFightHost` (interface segregation) and is
+told of it as an observer. It is a small state machine: `Intro → Fight → RoundOver → MatchOver`.
+
+### 10. Lessons that know when you have done it
+
+![A lesson](docs/media/lesson.gif)
+
+**Problem.** "Done" means something else for each kind of move: an attack came out, a throw reaches, a blow was caught on the
+guard, the fighter is in the air.
+
+**Solution.** [`MoveGuide`](src/fight/MoveGuide.h) makes the lessons from the character's data. Each `MoveLesson` holds a
+`LessonGoal`, and each kind of goal answers one question its own way:
+
+```cpp
+class LessonGoal {
+public:
+    virtual bool reachedBy(const Fighter& f) const = 0;
+};   // AttackGoal, StateGoal, CrouchGoal, GuardGoal, ThrowGoal, ExecutionGoal, BoostGoal
+```
+
+`LessonDrill` keeps the fight ready for the lesson: a full meter for the power-up, a dazed opponent for an execution, a
+`LessonPartner` that attacks for the guard. A unit test plays **every lesson of every character** into a fight and checks
+that the move really comes out.
+
+### 11. Moves are data, not code
+
+```json
+"kicks_low": {
+  "clip": "Frank_FS3_Combo11_2", "frames": [10, 3, 16],
+  "hit": { "limb": "foot_r", "height": "low", "damage": 36, "hitstun": 26, "blockstun": 10 }
+}
+```
+
+`KombatLibrary::load()` turns [`kombat.json`](data/kombat.json) into `CharacterData`, `AttackData` and `KomboString`
+objects, and `validate()` lists what does not fit. `frames` is wind-up, active and recovery, in 1/60 s. A new move or a new
+fighter needs no recompiling. (The example is shortened.)
+
+### 12. Packing the game
+
+Most assets are loaded by name, so Unreal's packager would leave them out; packing all of `Content/` would take every pack
+on the disk. `FSDCookList` asks the same `KombatLibrary` what the six fighters need and packs exactly that. `FSDFiles` hides
+where the data files are: the repository in the editor, beside the program in the packed game.
+
+---
+
+## Principles and patterns at a glance
+
+| Principle / pattern | Where | What it gives |
+|---|---|---|
+| **Encapsulation** | a fighter's health, meter and state are private to `Fighter`; `FSDFootPlant`, `FSDHandGrip`, `FSDBlackCut` keep their own timing | nobody else can leave a fighter in an invalid state |
+| **Abstraction** | `InputSource`, `FightListener`, `ISDFightHost`, `ISDFightObserver`, `FSDFightStage`, `LessonGoal` | callers know *what*, not *how* |
+| **Inheritance** | `FighterState` → 16 states; `USDHudPart` → bars, clock, counter ...; `USDScreenWidget` → the screens | shared work is written once |
+| **Polymorphism, overriding** | `state_->update()`, `Part->Advance()`, `Stage->Follow()`, `goal_->reachedBy()` | no `switch` over kinds |
+| **Composition** | `Fight` owns two `Fighter`s; `ASDFightGameMode` owns camera, effects, shots, inputs, stage | parts are exchanged, not subclassed |
+| **Single responsibility** | `MoveGuide` (what to press), `LessonPlayback` (when), `USDMovePicker` (the list), `USDPadLesson` (the pad) | each changes for one reason |
+| **Open / closed** | a new state, HUD part, stage or input source is a new class | the code that uses them stays as it is |
+| **Liskov substitution** | the fight runs the same with any `InputSource`, also in the tests | computer against computer is a test |
+| **Interface segregation** | `ISDFightHost` shows the HUD only what it needs | HUD code can't reach the fight's inside |
+| **Dependency inversion** | the core defines `FightListener` and `InputSource`; Unreal implements them | the core never depends on the engine |
+| **State** | `Fighter` / `FighterState`; `USDTitleWidget` / `USDTitlePage` | |
+| **Strategy** | `InputSource`; `LessonGoal` | |
+| **Observer** | `FightListener`; `ISDFightObserver` | |
+| **Template method** | `ASDMenuGameMode`, `USDScreenWidget`, `USDSelectStrip` | |
+| **Factory method** | `FSDFightStage::Make`, `KombatLibrary::load`, `CpuProfile::forLevel` | |
+| **Composite** | `USDFightHUDWidget` and its `USDHudPart`s | |
+| **Value object** | `FrameInput`, `FightEvent`, `CpuProfile`, `FSDPlace`, `FSDPlaceTuning` | |
+
+## Tests
+
+92 unit tests run in a few seconds, without Unreal: hits, blocks, juggles, throws and escapes, executions, the meter, the
+JSON reader, the computer's levels, every lesson.
+
+```
+build_tests.bat
+```
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| [`src/fight/`](src/fight) | the fight core: `Fight`, `Fighter`, `FighterStates`, `KombatData`, `CpuController`, `MoveGuide` |
+| [`src/util/`](src/util) | our JSON reader |
+| [`tests/`](tests) | the unit tests and their small runner |
+| [`data/`](data) | `kombat.json` (characters, moves), `kombat_clips.json` (measured clips), `films.json` (execution films), `showcase.json` (menu poses and texts), `ui/` (pictures) |
+| [`unreal/Shadowbound/`](unreal/Shadowbound) | the Unreal project; `Source/` the C++ classes, `Tools/` the editor scripts |
+| [`tools/`](tools) | Python scripts for the diagrams, the lettering and the emblems |
+| [`docs/`](docs) | [team notes](docs/TEAM.md), diagrams and pictures |
+| [`prototype/`](prototype) | what came before: a browser prototype and the [first fight core](prototype/old_core/README.md) |
+
+**Not here:** the bought animation, effect, character and map packs. They may be used inside the game but not passed on as
+files, so they are only in the packed game. Without them the project compiles and the tests run, but the fighters have no
+bodies.
 
 ## Building
 
-- **Core tests:** run `build_tests.bat` (g++ from MSYS2) or build the `core_tests` target with CMake.
-- **Game:** open `unreal/Shadowbound/Shadowbound.uproject` in Unreal Engine 5.8 and build the
-  `ShadowboundEditor` target. The game starts on the Title map.
+- **Core tests:** `build_tests.bat` (g++ from MSYS2), or the `core_tests` target with CMake.
+- **Game:** Unreal Engine 5.8 and Visual Studio 2022. Open `unreal/Shadowbound/Shadowbound.uproject` and build
+  `ShadowboundEditor`; the game starts on the Title map.
+- **After adding the packs,** run these scripts of `unreal/Shadowbound/Tools/` once: `fit_bodies.py`, `adopt_packs.py`,
+  `make_flight_clip.py`, `make_stance_clips.py`, `make_pair_clips.py`, `make_short_sword.py`. They make the clips no pack
+  has and fit the others to our characters.
 
-## Team and Responsibilities
+| Component | Technology |
+|---|---|
+| Fight core | C++17, no dependencies |
+| Engine | Unreal Engine 5.8 (C++, UMG, Niagara) |
+| Data | JSON |
+| Tools | Python |
+
+## Team and responsibilities
 
 | Member | Area | Scope |
 |---|---|---|
-| 李允翔 | Fight core | Moves, hit detection, supers, finishers, cinematic camera, effects (`src/fight/`, `SDFightGameMode`, `SDFighterActor`, `SDAnimInstance`, map Arena) |
-| 鄭宇辰 | Screens and CPU opponent | Title, character select, result and pause screens (`SDTitleGameMode`, `SDSelectGameMode`, `SDResultGameMode`, `SDScreenWidget`); easy / normal / hard computer opponents (`InputSource`) |
-| 黃雋諺 | Fight HUD | Health and meter bars, combo counter, rounds and timer, portraits, announcer and sound (`SDHUD`, `SDHudPart` and its parts, `SDRoundManager`, `SDAnnouncer`) |
+| **李允翔** | Fight core | Moves, hit detection, supers, finishers, cinematic camera, effects (`src/fight/`, `SDFightGameMode`, `SDFighterActor`, `SDAnimInstance`, map Arena) |
+| **鄭宇辰** | Screens and CPU opponent | Title, character select, result and pause menus (`SDTitleGameMode`, `SDSelectGameMode`, `SDFightMenu`, `SDScreenWidget`); easy / normal / hard computer opponents (`InputSource`) |
+| **黃雋諺** | Fight HUD | Health and meter bars, combo counter, rounds and timer, portraits, announcer and sound (`SDHUD`, `SDHudPart` and its parts, `SDRoundManager`, `SDAnnouncer`) |
 
-More details are in [docs/TEAM.md](docs/TEAM.md).
+Who owns which file, and how the interfaces between them work: [docs/TEAM.md](docs/TEAM.md).
+
+## Credits
+
+- Characters, animations, effects and maps: packs from Fab and Epic's Paragon, used under their licences.
+- The select screen's weapon icons: Lorc, Delapouite and Skoll, https://game-icons.net,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recoloured by `tools/make_emblems.py`.
+- The big words (ROUND, FIGHT, the names) are our own letters, drawn by `tools/make_lettering.py`.

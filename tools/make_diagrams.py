@@ -207,13 +207,12 @@ def class_diagram():
     gi = uml(c, C1, 150, 440, "USDGameInstance", [
         "+ GetRoster(): FSDCharacterInfo[]",
         "+ Set / GetMatchSetup()",
-        "+ Set / GetMatchResult()",
         "+ OpenScreen(screen)",
     ], INFRA, "lives across maps")
     menu = uml(c, C2, 150, 600, "ASDMenuGameMode", [
         "# CreateScreen(): USDScreenWidget*",
         "# OnMenuInput(player, input)",
-        "# LoadCave(centre) / SpawnFighterLights(feet)",
+        "# LoadBackdrop(centre) / SpawnFighterLights(feet)",
         "- UpdateWarmUp(dt): black until loaded",
     ], SCREENS, "«abstract»")
     widget = uml(c, C3, 150, 600, "USDScreenWidget", [
@@ -226,24 +225,23 @@ def class_diagram():
         "+ PlayTaunt() / PlayClip(name)",
         "+ StandLookingAside(degrees)",
     ], PRESENT)
-    gm_subs = [uml(c, C2 + i * 205, 440, 190, n, fill=SCREENS, small=True)
-               for i, n in enumerate(["ASDTitleGameMode", "ASDSelectGameMode", "ASDResultGameMode"])]
+    gm_subs = [uml(c, C2 + i * 310, 440, 290, n, fill=SCREENS, small=True)
+               for i, n in enumerate(["ASDTitleGameMode", "ASDSelectGameMode"])]
     w_subs = [uml(c, C3 + i * 170, 440, 160, n, fill=SCREENS, small=True)
               for i, n in enumerate(["USDTitleWidget", "USDSelectWidget", "USDResultWidget", "USDPauseWidget"])]
     look = uml(c, C4, 400, 620, "USDLookAsideAnimInstance", ["+ Set(clip, rate, degrees, breathe)"], PRESENT)
-    pause = uml(c, C1, 345, 440, "ASDPauseMenu", [
-        "+ Resume() / Restart()",
-        "+ CharacterSelect() / MainMenu()",
-    ], SCREENS, "spawned by ASDFightGameMode on pause")
-    tree(c, menu, gm_subs, 3, 0)
+    pause = uml(c, C1, 345, 440, "ASDFightMenu", [
+        "+ Restart() / CharacterSelect() / MainMenu()",
+        "ASDPauseMenu, ASDResultMenu",
+    ], SCREENS, "over the fight, spawned by its GameMode")
+    tree(c, menu, gm_subs, 2, 0)
     tree(c, widget, w_subs, 4, 0)
     c.path([(pause.right - 40, pause.bottom), (pause.right - 40, 505), (w_subs[3].cx, 505), (w_subs[3].cx, w_subs[3].bottom)],
            start="diamond", end="open")
     c.path([(menu.right, 220), (widget.x, 220)], start="diamond", end="open")
     c.label(1220, 200, "Screen", LABEL, GREY)
     c.path([(menu.x, 260), (gi.right, 260)], end="open")
-    c.label(530, 240, "setup,", LABEL, GREY)
-    c.label(530, 282, "result", LABEL, GREY)
+    c.label(530, 240, "setup", LABEL, GREY)
     c.path([(menu.right - 60, menu.y), (menu.right - 60, 122), (show.cx, 122), (show.cx, show.y)], end="open")
     c.label(1560, 122, "shows the characters on the stage", LABEL, GREY)
     c.path([(show.cx, show.bottom), (show.cx, look.y)], end="open")
@@ -254,8 +252,7 @@ def class_diagram():
         "+ GetFightStatus(): FSDFightStatus",
         "+ Add / RemoveFightObserver(o)",
         "+ StartRound() / SetFightPaused(b)",
-        "+ SetExecutable(fighter, b)",
-        "+ PlayIntroShot(b) / PlayVictoryShot(w)",
+        "+ PlayIntroShot(b)",
         "+ EndMatch(result)",
     ], IFACE, "«interface»")
     fgm = uml(c, C2, 600, 600, "ASDFightGameMode", [
@@ -263,21 +260,21 @@ def class_diagram():
         "- Fight: Fight",
         "- Inputs: InputSource[2]",
         "- Fighters: ASDFighterActor[2]",
-        "- FightCamera, Effects, IntroShot, VictoryShot",
+        "- FightCamera, Effects, IntroShot",
         "- Events: FEvents",
         "- Observers: ISDFightObserver*[]",
         "- Run: FSDScriptedRun (test runs)",
-        "+ BeginPlay(): FSDArenaStage::Build()",
+        "+ BeginPlay(): FSDFightStage::Make(id)",
         "+ Tick(dt): StepFight() at 60 Hz, ShowFight()",
     ], PRESENT)
-    events = uml(c, C1, 835, 440, "FEvents", ["+ onFightEvent(e): queues it"], PRESENT, "nested in ASDFightGameMode")
+    events = uml(c, C1, 835, 440, "FEvents", ["+ onFightEvent(e): to the observers"], PRESENT, "nested in ASDFightGameMode")
     # the parts that show the fight, each a component of the GameMode
     fpart = uml(c, C1, 960, 440, "USDFightPart", [
         "+ Begin(fighters)",
         "+ Watch(fight): each new round",
     ], PRESENT, "«abstract» component")
     fparts = [uml(c, 50 + (i % 2) * 225, 1125 + (i // 2) * 70, 205, n, fill=PRESENT, small=True)
-              for i, n in enumerate(["USDIntroShot", "USDVictoryShot", "USDFightCamera", "USDFightFx"])]
+              for i, n in enumerate(["USDIntroShot", "USDFightCamera", "USDFightFx"])]
     tree(c, fpart, fparts, 2, 44)
     # the Unreal side's input sources (the InputSource interface is the core's)
     c.text(C4 + 310, 1150, "the players' pads, the training dummy, test runs", NOTE, GREY, "mm")
@@ -324,7 +321,7 @@ def class_diagram():
     c.label(hudw.x + 60, 862, "*", LABEL, GREY)
     c.path([(fgm.x, 852), (events.right, 852)], start="diamond", end="open")
     c.path([(fgm.x, 874), (520, 874), (520, fpart.y + 40), (fpart.right, fpart.y + 40)], start="diamond", end="open")
-    c.label(fpart.right + 16, fpart.y + 18, "4", LABEL, GREY)
+    c.label(fpart.right + 16, fpart.y + 18, "3", LABEL, GREY)
     c.path([(actor.cx, fgm.bottom), (actor.cx, actor.y)], start="diamond", end="open")
     c.label(actor.cx + 20, (fgm.bottom + actor.y) / 2, "2", LABEL, GREY)
     c.path([(actor.cx, actor.bottom), (actor.cx, animi.y)], end="open")
@@ -334,7 +331,7 @@ def class_diagram():
     listener = uml(c, C1, 1340, 440, "FightListener", ["+ onFightEvent(e: FightEvent) = 0"], IFACE, "«interface»")
     fevent = uml(c, C1, 1500, 440, "FightEvent", [
         "type: Hit | Block | Launch | Knockdown |",
-        "  Throw | FatalBlow | Armor | FinishHim |",
+        "  Throw | ThrowEscape | FinishHim |",
         "  Fatality | KO",
         "attacker, attack, damage, combo",
         "counter, punish, x, z, hitstop",
@@ -366,10 +363,11 @@ def class_diagram():
     ], CORE, "«abstract»")
     state_names = ["NeutralState", "AttackState", "BlockState", "BlockstunState", "HitstunState",
                    "JumpState", "AirAttackState", "LandingState", "DashState", "JuggleState",
-                   "KnockdownState", "PairedStartState", "PairedState", "WhiffState", "FinishHimState"]
-    kids = [uml(c, 60 + (i % 5) * 225, 2220 + (i // 5) * 66, 205, n, fill=CORE, small=True)
+                   "KnockdownState", "PairedStartState", "PairedState", "WhiffState", "FinishHimState",
+                   "ThrowBreakState"]
+    kids = [uml(c, 60 + (i % 6) * 188, 2220 + (i // 6) * 66, 176, n, fill=CORE, small=True)
             for i, n in enumerate(state_names)]
-    tree(c, state, kids, 5, 44)
+    tree(c, state, kids, 6, 44)
     lib = uml(c, C3, 1340, 600, "KombatLibrary", [
         "- characters_: map<id, CharacterData>",
         "- clips_: map<name, ClipInfo>",
@@ -381,8 +379,8 @@ def class_diagram():
         "id, name, mesh, meshScale",
         "base: borrows another's moves",
         "attacks, strings, specials",
-        "throws, fatalBlow, fatality",
-        "hideMaterials, skins[]",
+        "throws, executions",
+        "props (weapons), model, cloth",
     ], CORE)
     attack = uml(c, C3, 1860, 600, "AttackData / HitInfo", [
         "startup, active, recovery",
@@ -414,7 +412,7 @@ def class_diagram():
     c.label(530, 1400, "notifies", LABEL, GREY)
     # FEvents, the camera and the effects all listen to the fight
     c.path([(events.x, events.cy), (30, events.cy), (30, 1312), (70, 1312), (70, listener.y)], dash=True, end="triangle")
-    for k in fparts[2:]:
+    for k in fparts[1:]:
         c.path([(k.cx, k.bottom), (k.cx, listener.y)], dash=True, end="triangle")
     c.path([(listener.cx, listener.bottom), (listener.cx, fevent.y)], end="open", dash=True)
     c.path([(fight.cx, fight.bottom), (fight.cx, fighter.y)], start="diamond", end="open")
@@ -483,46 +481,47 @@ def module_diagram():
             c.text(x + w / 2, top + i * 27, s, NOTE, GREY, "mm")
         return Box(x, y, w, h)
 
-    base = mod(110, 140, 520, 240, "Menu base", ["ASDMenuGameMode, USDScreenWidget", "cave stage, lights, lens",
+    base = mod(110, 140, 520, 240, "Menu base", ["ASDMenuGameMode, USDScreenWidget", "DOJO backdrop, lights, lens",
                                                   "menu buttons (keys / pads)", "black until loaded"], tag="Unreal")
     title = mod(680, 140, 520, 240, "Title", ["PRESS ANY BUTTON", "Versus | Practice | Learn",
-                                              "controls, how to play,", "character pages"])
-    mod(1250, 140, 520, 240, "Character Select", ["7 characters, skins (Q / E)", "1P vs CPU, 1P vs 2P",
-                                                  "taunt, VS, then the fight"])
-    mod(1820, 140, 520, 240, "Result", ["the winner on the stage", "rounds, best combo, time",
+                                              "controls, how to play"])
+    mod(1250, 140, 520, 240, "Character Select", ["6 characters, by weapon", "difficulty, stage, with previews",
+                                                  "1P vs CPU, 1P vs 2P"])
+    mod(1820, 140, 520, 240, "Result", ["over the fight's last picture", "rounds, best combo, time",
                                         "rematch | select | menu"])
     fgm = mod(110, 490, 700, 270, "Fight GameMode", ["ASDFightGameMode (ISDFightHost)", "steps the core at 60 Hz",
                                                      "an InputSource for each side",
-                                                     "parts: camera, effects, intro, victory shot", "pause menu"],
+                                                     "parts: camera, effects, intro, kill film", "pause menu"],
               tag="Unreal")
     actors = mod(870, 490, 640, 270, "Fighter actors", ["ASDFighterActor, USDAnimInstance", "pose each frame from AnimFrame",
-                                                        "skins, size, mirrored facing", "blended between core frames"])
+                                                        "feet planted, both hands on the grip", "blended between core frames"])
     hud = mod(1570, 490, 770, 270, "Fight HUD", ["ASDHUD, USDFightHUDWidget, USDHudPart", "health / meter bars, clock, combo",
                                                  "portraits, announcer, rounds (best of 3)", "dark stage, words on a board"])
     fight = mod(110, 870, 520, 300, "Fight", ["steps one frame (1/60 s)", "hits, blocks, combos, scaling",
                                               "throws, paired moves", "walls, keeping apart", "FightListener events"],
                 tag="plain C++17")
-    fighter = mod(680, 870, 520, 300, "Fighter + states", ["Fighter (health, meter)", "FighterState: 15 states",
+    fighter = mod(680, 870, 520, 300, "Fighter + states", ["Fighter (health, meter)", "FighterState: 16 states",
                                                            "(State pattern)", "takeHit / takeBlock"])
     data = mod(1250, 870, 520, 300, "Character data", ["KombatLibrary", "CharacterData, AttackData",
-                                                       "strings, specials, juggles", "base characters, skins"])
+                                                       "strings, specials, juggles", "MoveGuide: each move as a lesson"])
     inputs = mod(1820, 870, 520, 300, "Input sources", ["InputSource (Strategy)", "FrameInput: stick + buttons",
                                                         "CpuController: easy / normal / hard",
                                                         "pads, dummy, test runs (Unreal side)",
                                                         "asked by the Fight GameMode"])
-    gi = mod(110, 1280, 520, 240, "USDGameInstance", ["roster for the menus", "match setup (characters, skins)",
-                                                      "match result, OpenScreen()"], tag="Unreal, across maps")
+    gi = mod(110, 1280, 520, 240, "USDGameInstance", ["roster for the menus", "match setup (characters, level, stage)",
+                                                      "OpenScreen()"], tag="Unreal, across maps")
     json = mod(680, 1280, 520, 240, "JSON data", ["data/kombat.json", "data/kombat_clips.json (measured)",
-                                                  "data/showcase.json (menu texts)"])
+                                                  "data/showcase.json (menu texts)",
+                                                  "data/films.json (execution films)"])
     util = mod(1250, 1280, 520, 240, "util/Json + tests", ["own JSON reader", "tests/: core unit tests",
                                                            "build_tests.bat or CMake"])
-    packs = mod(1820, 1280, 520, 240, "Unreal Content", ["character models and skins", "animation packs, cave stage",
+    packs = mod(1820, 1280, 520, 240, "Unreal Content", ["character models, weapons", "animation packs, two stages",
                                                          "(not in git)"])
 
     c.path([(title.cx, title.bottom), (title.cx, 415), (fgm.cx + 100, 415), (fgm.cx + 100, fgm.y)], end="filled")
     c.label(title.cx - 140, 415, "OpenScreen(Fight)", LABEL, INK)
     c.path([(base.x, 330), (84, 330), (84, 1300), (gi.x, 1300)], end="filled", color=PURPLE)
-    c.label(84, 1225, "setup / result", LABEL, PURPLE)
+    c.label(84, 1225, "setup", LABEL, PURPLE)
     c.path([(fgm.x + 200, fgm.bottom), (fgm.x + 200, fight.y)], end="filled")
     c.label(fgm.x + 290, 815, "step(FrameInput x 2)", LABEL, INK)
     c.path([(fight.right - 60, fight.y), (fight.right - 60, 805), (fgm.right - 120, 805), (fgm.right - 120, fgm.bottom)],
@@ -612,12 +611,13 @@ def state_diagram():
     hit = St(1950, 480, "Hitstun", "reeling from a blow")
     juggle = St(1950, 760, "Juggle", "in the air, falling")
     down = St(1950, 1040, "Knockdown", "fall, lie, get up")
-    pstart = St(1550, 1200, "PairedStart", "throw / fatal blow reaches")
+    pstart = St(1550, 1200, "PairedStart", "throw / execution reaches")
+    tbreak = St(2300, 1330, "ThrowBreak", "escaped, back to Neutral")
     paired = St(1950, 1330, "Paired", "both play one recording")
     whiff = St(1300, 1460, "Whiff", "missed the throw")
     finish = St(950, 1250, "FinishHim", "dazed at health 0", fill=(248, 212, 212))
-    ko = St(500, 1250, "KO", "match over", fill=(220, 220, 220))
-    anyst = St(2330, 760, "any state", "a blow lands", fill=(249, 249, 250), w=220)
+    ko = St(500, 1250, "KO", "round over", fill=(220, 220, 220))
+    anyst = St(2370, 760, "any state", "a blow lands", fill=(249, 249, 250), w=220)
 
     go(neutral, dash_, "double tap", side=-14, t=0.5)
     go(dash_, neutral, "ends", side=-14, t=0.5)
@@ -636,22 +636,22 @@ def state_diagram():
     go(block, bstun, "blocks a blow", side=-12, t=0.5)
     go(bstun, block, "stun ends", side=-12, t=0.5)
     go(anyst, hit, "normal blow", t=0.5)
-    go(anyst, juggle, "launcher, air hit", t=0.5)
-    go(anyst, down, "knockdown blow", t=0.5)
+    go(anyst, juggle, "knocked up", t=0.5)
     go(hit, neutral, "stun ends", t=0.35)
     loop(juggle, "hit again", "left")
     go(juggle, down, "lands", t=0.5)
     go(down, neutral, "gets up (or a wake-up attack)", t=0.4)
-    go(neutral, pstart, "throw / fatal blow / fatality", t=0.55)
+    go(neutral, pstart, "throw / execution", t=0.55)
     go(pstart, paired, "reaches the other", t=0.5)
     go(pstart, whiff, "misses", t=0.5)
     go(whiff, neutral, "recovers", t=0.3)
     go(paired, neutral, "attacker", t=0.2)
     go(paired, down, "victim", t=0.5)
     go(neutral, finish, "health 0, free to act", t=0.5)
-    go(finish, ko, "any blow / time out", t=0.5)
+    go(finish, ko, "nobody came (7 s)", t=0.5)
+    go(paired, tbreak, "broken off", t=0.5)
 
-    c.text(1250, 1570, "A fatality catches a fighter in FinishHim: it plays the victim's part in Paired, then lies KO.",
+    c.text(1250, 1570, "An execution takes the fighter out of FinishHim: it plays the victim's part in Paired, and the round is over.",
            NOTE, GREY, "mm")
     c.save("state_diagram.png")
 
