@@ -6,7 +6,7 @@ namespace
 {
 	constexpr float kBarHeight = 9.f;
 	constexpr float kGap = 5.f;
-	constexpr float kTop = 30.f;   // room above the bars for "FATAL BLOW"
+	constexpr float kTop = 30.f;   // room above the bars for the smoke
 }
 
 void USDMeterBar::Show(const FSDFighterStatus& Fighter)
@@ -21,7 +21,6 @@ void USDMeterBar::Show(const FSDFighterStatus& Fighter)
 		}
 	}
 	Filled = FMath::Clamp(Now, 0.f, float(Bars));
-	bFatalBlow = Fighter.bFatalBlowReady;
 }
 
 void USDMeterBar::Advance(float DeltaSeconds)
@@ -123,16 +122,5 @@ void USDMeterBar::Draw(const FSDHudCanvas& C) const
 			// and a white line along its top
 			C.Box(FVector2D(X, Top), FVector2D(BarW, 2.f), FLinearColor::White, 5);
 		}
-	}
-	if (bFatalBlow)
-	{
-		// a red diamond beating at the outer end, then the words
-		const float Blink = 0.55f + 0.45f * FMath::Abs(FMath::Sin(Time * 5.f));
-		const FVector2D Gem(Side == 0 ? 8.f : W - 8.f, 12.f);
-		C.Diamond(Gem, 18.f, 18.f, FLinearColor(0.01f, 0.01f, 0.01f, 0.9f), 1);
-		C.Diamond(Gem, 13.f + 3.f * Blink, 13.f + 3.f * Blink, FLinearColor(1.f, 0.12f, 0.05f), 2);
-		C.Diamond(Gem, 5.f, 5.f, FLinearColor(1.f, 0.85f, 0.7f, Blink), 3);
-		C.ShadowText(TEXT("FATAL BLOW"), Font(19), FVector2D(Side == 0 ? 24.f : W - 24.f, 3.f), FLinearColor(1.f, 1.f, 1.f, Blink),
-			FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
 	}
 }

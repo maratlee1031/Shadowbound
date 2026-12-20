@@ -5,6 +5,7 @@
 #include "SDFateStage.generated.h"
 
 class USceneComponent;
+class USkyLightComponent;
 class USpotLightComponent;
 
 // The black stage the announcer's calls are said on (ROUND, WINS, TIME, EXECUTION), darker than MK's
@@ -45,6 +46,7 @@ private:
 	TArray<TObjectPtr<USpotLightComponent>> Edges;
 
 	TArray<TWeakObjectPtr<USceneComponent>> Darkened;   // what was hidden, to show again
+	TArray<TPair<TWeakObjectPtr<USkyLightComponent>, float>> Dimmed;   // the sky's light, and how bright it was
 	TArray<TWeakObjectPtr<AActor>> HiddenFighters;      // the fighters (and their swords) hidden, to show again
 	bool bFightersHidden = false;
 	bool bLamps = true;

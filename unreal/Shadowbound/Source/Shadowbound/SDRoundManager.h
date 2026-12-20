@@ -15,19 +15,18 @@ class USDFightHUDWidget;
 //   ROUND n ... FIGHT: the fight is frozen for the words, then goes. ROUND is said on black alone (no
 //   stage, no fighters); then each fighter's face fills the picture in turn, lit by one light on the dark
 //   stage, its name huge in red behind it, and the stage comes back as the camera pulls out to the fight's view (ISDFightHost::PlayIntroShot);
-//   then FIGHT is said.
+//   then FIGHT is said. Nobody can move, the computer neither, until it has gone and the bars are there.
 //   The other calls (WINS, TIME, EXECUTION) are said on a black stage, only the fighters lit (USDFateStage).
 //   The clock runs down while both fighters can still fight; it stops at EXECUTION.
 //   Every round ends with an execution: a fighter brought to no health stands dazed, the announcer calls
-//   EXECUTION (the stage goes dark, USDFateStage) and the round is over once the other one's kill has played,
+//   EXECUTION (the stage goes dark, USDFateStage, until the kill starts) and the round is over once the other one's kill has played,
 //   or when the dazed one drops by itself. A winner with no execution of its own knocks it out instead. The
 //   end of a round that does not decide the match shows who won it ("MURDOCK WINS").
 //   Time over: the fighter with more health wins the round (equal health: nobody, the round is replayed).
 //   The deciding round is called FINAL ROUND; a round won without being hit is a FLAWLESS VICTORY.
-//   When a fighter has won enough rounds (MK1): no words at the last blow; a moment later a cut to the
-//   winner alone, close, playing its victory, the bars gone; "<NAME> WINS" on a dark plate low in the
-//   picture as it comes to its last pose; then the result screen (or, while there is no result screen
-//   yet, a new match).
+//   An execution's last picture stays up: "<NAME> WINS" on a dark plate low in it, then the next round. When
+//   that was the match, its result comes up over the picture instead (ISDFightHost::EndMatch), and so it does over
+//   the last moment of a match that ended on time.
 // It reaches the fight only through ISDFightHost and is told of the fight's events as an observer.
 // The HUD shows what it decides (the clock, the round marks); the words stand behind the fighters
 // (USDWordBoard), on the HUD if there is no world to put them in.
@@ -55,18 +54,17 @@ private:
 	// and comes back. bLamps: the stage's own lights on the fighters (not for the faces before a round)
 	void Darken(bool bFightersToo = false, bool bLamps = true);
 	void Lighten();
+	// bOverBlack: on the screen itself, over everything (a picture held black, and for FIGHT the fighters); the board
+	// stands in the world, behind them
 	void Say(ESDAnnounceStyle Style, const FString& Big, float Seconds, const FString& Voice, const FString& Small = FString(),
-		const FString& Note = FString());
+		const FString& Note = FString(), bool bOverBlack = false);
 	// shows a call: on the board behind the fighters, or on the HUD
 	void Announce(const FSDAnnouncement& Call);
-	// "<NAME> WINS" for fighter Winner (nothing for -1, a drawn round)
+	// "<NAME> WINS" for fighter Winner (nothing for -1, a drawn round); after an execution on a plate low in its picture
 	void SayWinner(int32 Winner, const FSDFightStatus& Status, float Seconds);
 	// "ROUND n" (or "FINAL ROUND"), on the black stage
 	void SayRound();
-	// the match won, MK1's end: a cut to the winner alone (ISDFightHost::PlayVictoryShot), the bars gone, and
-	// "<NAME> WINS" on a plate under its last pose (MatchOver); without the shot, the name on the dark stage
-	void StartVictory(int32 Winner, const FSDFightStatus& Status);
-	// the match's result to the host, for the result screen (or, while there is none, a new match)
+	// the match's result to the host, which shows it over the last picture
 	void FinishMatch();
 
 	ISDFightHost* Host = nullptr;
@@ -87,23 +85,18 @@ private:
 	float TimeLeft = 90.f;      // the round's clock
 	int32 LastFrame = 0;        // the fight frame the clock last counted to
 	bool bSaidFight = false;
+	bool bHeld = false;         // Fight: FIGHT is still up, or the bars not back yet: nobody can move
 	bool bShot = false;         // Intro: ROUND has gone and the camera's opening shot has begun
 	bool bOpening = false;      // Intro: the match's opening shot of the two fighters, before its first ROUND
 	bool bOpened = false;       // the opening has been shown this match
 	int32 NamedFace = -1;       // Intro: whose face its name was last said behind
 	bool bStarting = false;     // inside our own StartRound call
 	bool bFinishing = false;    // EXECUTION was called: waiting for it
-	bool bSaidWinner = false;   // this round's winner has been shown
-	float MatchHold = 3.5f;     // seconds the match's end stays up before the result
-	int32 FatalityFrame = -1;   // the fight frame the execution began, until it has played ...
-	int32 FatalityFrames = 0;   // ... so many frames later
-	int32 FatalityBy = 0;
+	int32 ExecutionBy = -1;     // who is executing the other, until it has played
+	bool bKilled = false;       // this round ended in an execution: its last picture stays up till the next
 	ESDFinishKind LastFinish = ESDFinishKind::KO;
 	int32 MaxCombo[2] = {0, 0};
 	float MatchSeconds = 0.f;
 	int32 MatchWinner = -1;
-	bool bVictory = false;      // MatchOver: the winner's shot is on
-	bool bPlate = false;        // ... and "<NAME> WINS" is up under its last pose
-	float PlateTime = 0.f;      // seconds it has been up
 	bool bEnded = false;
 };

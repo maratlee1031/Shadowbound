@@ -9,7 +9,6 @@ enum class ESDTextFill : uint8
 {
 	Steel,   // polished steel: white above a sharp line across its middle, grey below brightening to its foot
 	Fire,    // MK: deep orange at the top, hot yellow-white across the middle, orange-red at the foot
-	Blood,   // bright red at the top darkening to near black at the foot
 };
 
 // What a HUD part draws with: boxes and text, in the part's own pixels (its top left is 0, 0).
@@ -50,19 +49,11 @@ struct FSDHudCanvas
 		const FLinearColor& Glow = FLinearColor::Transparent) const;
 	// the font as StyledText draws it (for measuring a styled word)
 	static FSlateFontInfo Styled(const FSlateFontInfo& Font);
-	// the size the line takes on screen (squeezed like the drawn text)
+	// the size the line takes on screen
 	static FVector2D Measure(const FString& Line, const FSlateFontInfo& Font);
 
-	// the font's LetterSpacing, in pixels
-	static float SpacingOf(const FSlateFontInfo& Font);
-	// how far from the line's left its letter Index starts (as drawn)
-	static float LetterAt(const FString& Line, const FSlateFontInfo& Font, int32 Index);
-
 private:
-	// a line, its letters spaced as the font says
 	void DrawLine(const FString& Line, const FSlateFontInfo& Font, const FVector2D& TopLeft, const FLinearColor& Color, int32 LayerUp) const;
-	// a run of text as Slate lays it out (no spacing of its own), squeezed as the font is
-	void DrawGlyphs(const FString& Line, const FSlateFontInfo& Font, const FVector2D& TopLeft, const FLinearColor& Color, int32 LayerUp) const;
 };
 
 // The base of every piece of the fight HUD (a health bar, a meter, the combo counter, the clock, the
@@ -76,21 +67,13 @@ class USDHudPart : public UUserWidget
 
 public:
 	void SetSide(int32 InSide) { Side = InSide; }
+	// how much of the part is drawn (0: none of it). The parts paint themselves, so a widget's own render
+	// opacity does not reach them
+	void SetShown(float InShown) { Shown = InShown; }
 	virtual void Advance(float DeltaSeconds) {}
 
-	// the HUD's font: Trajan Pro (read from raw_assets/font/trajan/, not in git), drawn squeezed to
-	// 72% of its width so it stands tall and narrow. Without it: Windows' Bahnschrift Condensed,
-	// not squeezed
+	// the HUD's font: the menus' own (USDScreenWidget::MenuFont)
 	static FSlateFontInfo Font(int32 Size, bool bBold = true);
-	// the announcer's big words: Windows' Playbill, a tall narrow slab face like MK's (squeezed a little
-	// more); without it, Font
-	static FSlateFontInfo BigFont(int32 Size);
-	static bool IsBigFont(const FSlateFontInfo& Font);
-	// the win plate's fine serif (MK1's "SCORPION WINS"): Trajan Pro at its own width (not squeezed as
-	// Font's is), else Windows' Palatino
-	static FSlateFontInfo PlateFont(int32 Size);
-	// how much the font is drawn squeezed sideways (1: not at all)
-	static float SqueezeOf(const FSlateFontInfo& Font);
 	// a colour given as on screen (0-255 sRGB, like a colour picker), turned into Slate's linear colour
 	static FLinearColor Srgb(uint8 R, uint8 G, uint8 B, float A = 1.f);
 
@@ -106,4 +89,7 @@ protected:
 	float FromOuter(const FSDHudCanvas& Canvas, float X, float Width = 0.f) const;
 
 	int32 Side = 0;
+
+private:
+	float Shown = 1.f;
 };

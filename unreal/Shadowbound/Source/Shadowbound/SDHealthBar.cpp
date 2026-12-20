@@ -17,7 +17,7 @@ namespace
 
 void USDHealthBar::Show(const FSDFighterStatus& Fighter)
 {
-	Name = Fighter.Id.ToUpper();
+	Name = Fighter.Name.ToUpper();
 	bDazed = Fighter.bDazed;
 	Points = Fighter.Health;
 	MaxPoints = Fighter.MaxHealth;

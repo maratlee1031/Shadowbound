@@ -17,8 +17,7 @@ struct FSDMeterPuff
 };
 
 // One fighter's super meter, at the bottom corner on its side: a row of white bars (two), each filling
-// in turn. A full bar swells and glows; with every bar full, smoke rises off the meter. While the fatal
-// blow can be used, "FATAL BLOW" flashes above it.
+// in turn. A full bar swells and glows; with every bar full, smoke rises off the meter.
 UCLASS()
 class USDMeterBar : public USDHudPart
 {
@@ -37,7 +36,6 @@ private:
 	float Shown = 0.f;      // Filled, eased (the bar grows smoothly)
 	float Glow[4] = {0.f, 0.f, 0.f, 0.f};   // 0..1 per bar: flares up the moment it fills
 	float Swell[4] = {0.f, 0.f, 0.f, 0.f};  // 0..1 per bar: how far a full bar has grown thicker and glowing
-	bool bFatalBlow = false;
 	float Time = 0.f;
 
 	// the smoke off a full meter: puffs that rise, spread and fade

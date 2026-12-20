@@ -34,19 +34,6 @@ namespace
 	}
 }
 
-FVector USDPortraitStudio::HeadOf(const ASDShowcaseFighter* F)
-{
-	const USkeletalMeshComponent* M = F->Mesh;
-	for (int32 i = 0; M && i < M->GetNumBones(); ++i)
-	{
-		const FName Bone = M->GetBoneName(i);
-		if (Bone.ToString().Contains(TEXT("head")))
-		{
-			return M->GetBoneLocation(Bone);
-		}
-	}
-	return F->GetActorLocation() + FVector(0.0, 0.0, 160.0);
-}
 
 UTexture* USDPortraitStudio::Add(UWorld* World, const FSDCharacterInfo& Info, int32 Side)
 {
@@ -121,7 +108,7 @@ void USDPortraitStudio::Tick(float DeltaSeconds)
 			continue;
 		}
 		// the camera follows the head (it moves with the stance), a little below it, looking slightly up
-		const FVector Head = HeadOf(Sitters[i]);
+		const FVector Head = Sitters[i]->HeadLocation();
 		// a little above the guard, so the raised fists stay under the face
 		const FVector Pos = Head + FVector(Sides[i] == 0 ? 10.0 : -10.0, kDistance, 6.0);
 		Cameras[i]->SetActorLocationAndRotation(Pos, (Head + FVector(0.0, 0.0, -4.0) - Pos).Rotation());

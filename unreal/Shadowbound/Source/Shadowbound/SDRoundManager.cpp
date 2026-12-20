@@ -1,6 +1,5 @@
 #include "SDRoundManager.h"
 
-#include "Misc/PackageName.h"
 #include "SDFateStage.h"
 #include "SDFightHUDWidget.h"
 #include "SDWordBoard.h"
@@ -8,13 +7,10 @@
 namespace
 {
 	constexpr float kRoundWordFor = 1.9f;    // "ROUND n" stays this long (on black), then the opening shot
-	constexpr int32 kKillLook = 20;          // fight frames more on an execution once it has played
 	constexpr float kFightWordFor = 1.4f;    // "FIGHT" is up this long
-	// the match won: seconds from the last blow to the winner's shot (MK1: about 2) ...
-	constexpr float kVictoryAfter = 1.8f;
-	constexpr float kKillAfter = 0.8f;       // ... from the end of an execution
-	constexpr float kPlateFor = 1.9f;        // "<NAME> WINS" up under the last pose this long, then the result
-	constexpr float kVictoryAtMost = 15.f;   // (the shot cut off after this long, whatever happens)
+	// the match won: seconds from the last blow to the result ...
+	constexpr float kResultAfter = 1.8f;
+	constexpr float kResultAfterKill = 0.4f;   // ... from the end of an execution
 }
 
 void USDRoundManager::Begin(ISDFightHost* InHost, USDFightHUDWidget* InHud, const FSDMatchSetup& Setup)
@@ -34,7 +30,6 @@ void USDRoundManager::Begin(ISDFightHost* InHost, USDFightHUDWidget* InHud, cons
 	Round = 1;
 	Won[0] = Won[1] = 0;
 	bOpened = false;
-	bVictory = bPlate = false;
 	ShowRounds();
 	StartIntro(false);   // the host has already set up the first round
 }
@@ -49,17 +44,19 @@ void USDRoundManager::End()
 	{
 		Board->End();
 	}
-	if (Host && !bEnded)
+	if (Host)
 	{
 		Host->RemoveFightObserver(this);
 		Host->SetFightPaused(false);
+		Host->HoldInputs(false);
 		Host->SetAutoRestart(true);
+		Host = nullptr;
 	}
 	bEnded = true;
 }
 
 void USDRoundManager::Say(ESDAnnounceStyle Style, const FString& Big, float Seconds, const FString& Voice, const FString& Small,
-	const FString& Note)
+	const FString& Note, bool bOverBlack)
 {
 	if (Hud)
 	{
@@ -70,7 +67,14 @@ void USDRoundManager::Say(ESDAnnounceStyle Style, const FString& Big, float Seco
 		Call.Note = Note;
 		Call.Seconds = Seconds;
 		Call.Voice = Voice;
-		Announce(Call);
+		if (bOverBlack)
+		{
+			Hud->Announce(Call);
+		}
+		else
+		{
+			Announce(Call);
+		}
 	}
 }
 
@@ -92,10 +96,20 @@ void USDRoundManager::SayWinner(int32 Winner, const FSDFightStatus& Status, floa
 	{
 		return;
 	}
-	bSaidWinner = true;
 	// untouched all round: a flawless victory
 	const bool bFlawless = Status.Fighters[Winner].Health >= Status.Fighters[Winner].MaxHealth;
-	Say(ESDAnnounceStyle::Winner, Status.Fighters[Winner].Id.ToUpper(), Seconds, TEXT("Wins"), TEXT("WINS"),
+	if (bKilled && Hud)
+	{
+		FSDAnnouncement Call;
+		Call.Style = ESDAnnounceStyle::Plate;
+		Call.Big = Status.Fighters[Winner].Name.ToUpper();
+		Call.Small = TEXT("WINS");
+		Call.Seconds = Seconds;
+		Call.Voice = TEXT("Wins");
+		Hud->Announce(Call);
+		return;
+	}
+	Say(ESDAnnounceStyle::Winner, Status.Fighters[Winner].Name.ToUpper(), Seconds, TEXT("Wins"), TEXT("WINS"),
 		bFlawless ? TEXT("FLAWLESS VICTORY") : FString());
 }
 
@@ -139,8 +153,8 @@ void USDRoundManager::StartIntro(bool bNewRound)
 	bShot = false;
 	NamedFace = -1;
 	bFinishing = false;
-	bSaidWinner = false;
-	FatalityFrame = -1;
+	ExecutionBy = -1;
+	bKilled = false;
 	if (Hud)
 	{
 		Hud->SetClock(FMath::CeilToInt(TimeLeft), FMath::RoundToInt(RoundSeconds));
@@ -160,12 +174,15 @@ void USDRoundManager::StartIntro(bool bNewRound)
 
 void USDRoundManager::SayRound()
 {
-	Darken(true);   // ROUND is said on black alone
+	// ROUND is said on black alone; the stage is drawn behind the black meanwhile, so it is ready (all
+	// loaded, its light settled) when the fight's view comes up
+	Lighten();
+	Host->HoldBlack(true);
 	PhaseTime = 0.f;
 	// both one round from the match: FINAL over ROUND; otherwise ROUND over the number
 	const bool bFinal = RoundsToWin > 1 && Won[0] == RoundsToWin - 1 && Won[1] == RoundsToWin - 1;
 	Say(ESDAnnounceStyle::Round, bFinal ? TEXT("ROUND") : FString::FromInt(Round), kRoundWordFor, FString::Printf(TEXT("Round%d"), Round),
-		bFinal ? TEXT("FINAL") : TEXT("ROUND"));
+		bFinal ? TEXT("FINAL") : TEXT("ROUND"), FString(), true);
 }
 
 void USDRoundManager::OnRoundStarted(const FSDFightStatus& Status)
@@ -180,10 +197,13 @@ void USDRoundManager::OnRoundStarted(const FSDFightStatus& Status)
 
 void USDRoundManager::EndRound(int32 RoundWinner, ESDFinishKind Kind, float InWait)
 {
-	Darken();   // who won is said on the dark stage
 	if (RoundWinner >= 0)
 	{
 		++Won[RoundWinner];
+	}
+	if (!bKilled && Won[0] < RoundsToWin && Won[1] < RoundsToWin)
+	{
+		Darken();   // who won is said on the dark stage (after an execution, and for the match's result, the picture stays as it is)
 	}
 	LastFinish = Kind;
 	ShowRounds();
@@ -207,6 +227,11 @@ void USDRoundManager::Tick(float DeltaSeconds)
 	{
 		Board->Tick(DeltaSeconds);
 	}
+	if (Hud)
+	{
+		// the bars stay away from the names to the end of FIGHT, and whenever a call stands in the world
+		Hud->StepAside(Phase == EPhase::Intro || ExecutionBy >= 0 || bKilled || (Board && Board->IsSaying()));
+	}
 	const FSDFightStatus S = Host->GetFightStatus();
 	switch (Phase)
 	{
@@ -222,8 +247,8 @@ void USDRoundManager::Tick(float DeltaSeconds)
 				if (Face >= 0)
 				{
 					// 2: the two at once (the Versus shot): both names, each behind its fighter
-					const FString Name = Face == 2 ? S.Fighters[0].Id.ToUpper() + TEXT("  VS  ") + S.Fighters[1].Id.ToUpper()
-						: S.Fighters[Face].Id.ToUpper();
+					const FString Name = Face == 2 ? S.Fighters[0].Name.ToUpper() + TEXT("  VS  ") + S.Fighters[1].Name.ToUpper()
+						: S.Fighters[Face].Name.ToUpper();
 					Say(ESDAnnounceStyle::Name, Name, FaceLeft, FString());
 				}
 			}
@@ -242,11 +267,12 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		if (!bShot)
 		{
 			// ROUND has gone: the fight's view comes up out of the black
-			const bool bRoundSaid = Board && Board->IsOn() ? !Board->IsSaying() : PhaseTime >= kRoundWordFor;
-			if (bRoundSaid)
+			// (the black stays on until the stage is ready)
+			const bool bRoundSaid = PhaseTime >= kRoundWordFor;   // (said on the screen, SayRound)
+			if (bRoundSaid && Host->IsStageReady())
 			{
 				bShot = true;
-				Darken(false, false);
+				Host->HoldBlack(false);
 				Host->PlayIntroShot(true);
 			}
 			break;
@@ -259,8 +285,11 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		if (!Host->IsIntroShotOn() && !bSaidFight)
 		{
 			bSaidFight = true;
-			Say(ESDAnnounceStyle::Fight, TEXT("FIGHT"), kFightWordFor, TEXT("Fight"));
+			Say(ESDAnnounceStyle::Fight, TEXT("FIGHT"), kFightWordFor, TEXT("Fight"), FString(), FString(), true);
+			// (the two stand ready; nobody moves before the word has gone and the bars are there)
 			Host->SetFightPaused(false);
+			Host->HoldInputs(true);
+			bHeld = true;
 			Phase = EPhase::Fight;
 			PhaseTime = 0.f;
 			LastFrame = S.Frame;
@@ -271,9 +300,14 @@ void USDRoundManager::Tick(float DeltaSeconds)
 	{
 		// the fight goes on on the stage as it is (until EXECUTION)
 		const bool bFightSaid = Board && Board->IsOn() ? !Board->IsSaying() : PhaseTime >= kFightWordFor;
-		if (bFightSaid && !bFinishing && FatalityFrame < 0 && Stage && Stage->IsOn())
+		if (bFightSaid && !bFinishing && ExecutionBy < 0 && Stage && Stage->IsOn())
 		{
 			Lighten();
+		}
+		if (bHeld && (Hud ? Hud->AreBarsShown() : PhaseTime >= kFightWordFor))
+		{
+			bHeld = false;
+			Host->HoldInputs(false);
 		}
 		// the clock counts fight frames, so it stands still while the fight is frozen or slowed
 		const int32 Frames = FMath::Max(0, S.Frame - LastFrame);
@@ -288,16 +322,19 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		{
 			Hud->SetClock(FMath::CeilToInt(TimeLeft), FMath::RoundToInt(RoundSeconds));
 		}
-		if (FatalityFrame >= 0 && S.Frame - FatalityFrame >= FatalityFrames)
+		if (ExecutionBy >= 0 && !S.bExecuting)
 		{
-			// the kill has played: the round is over; the winner's name comes now, or the match's on its shot
-			FatalityFrame = -1;
-			const bool bMatch = Won[FatalityBy] + 1 >= RoundsToWin;
+			// the kill has played, and its last picture stays up: the winner's name on it, or the match's result
+			Host->SetFightPaused(true);
+			bKilled = true;
+			const int32 Killer = ExecutionBy;
+			ExecutionBy = -1;
+			const bool bMatch = Won[Killer] + 1 >= RoundsToWin;
 			if (!bMatch)
 			{
-				SayWinner(FatalityBy, S, 3.f);
+				SayWinner(Killer, S, 3.f);
 			}
-			EndRound(FatalityBy, ESDFinishKind::Fatality, bMatch ? kKillAfter : 3.5f);
+			EndRound(Killer, ESDFinishKind::Fatality, bMatch ? kResultAfterKill : 3.5f);
 			break;
 		}
 		if (TimeLeft <= 0.f && bRunning)
@@ -319,7 +356,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 				MatchWinner = Leader;
 				Phase = EPhase::MatchOver;
 				PhaseTime = 0.f;
-				StartVictory(Leader, S);
+				FinishMatch();
 			}
 			else
 			{
@@ -330,58 +367,13 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		break;
 
 	case EPhase::MatchOver:
-		if (bVictory)
-		{
-			// "<NAME> WINS" as the winner comes to its last pose, on the picture itself (not on the board
-			// behind the fighters); then a moment on it
-			if (!bPlate && Host->IsVictoryPosed())
-			{
-				bPlate = true;
-				PlateTime = 0.f;
-				FSDAnnouncement Call;
-				Call.Style = ESDAnnounceStyle::Plate;
-				Call.Big = S.Fighters[MatchWinner].Id.ToUpper();
-				Call.Small = TEXT("WINS");
-				Call.Seconds = 60.f;   // (up until the screen cuts away)
-				Call.Voice = TEXT("Wins");
-				if (Hud)
-				{
-					Hud->Announce(Call);
-				}
-			}
-			PlateTime += bPlate ? DeltaSeconds : 0.f;
-			const bool bDone = (bPlate && PlateTime >= kPlateFor) || !Host->IsVictoryShotOn() || PhaseTime >= kVictoryAtMost;
-			if (!bDone)
-			{
-				break;
-			}
-		}
-		else if (PhaseTime < MatchHold)
-		{
-			break;
-		}
-		FinishMatch();
 		break;
 	}
 }
 
-void USDRoundManager::StartVictory(int32 Winner, const FSDFightStatus& S)
+void USDRoundManager::FinishMatch()
 {
-	bPlate = false;
-	PlateTime = 0.f;
-	Host->PlayVictoryShot(Winner);
-	bVictory = Host->IsVictoryShotOn();
-	if (!bVictory)
-	{
-		// no shot to show: the winner's name on the dark stage, as a round's end has it
-		MatchHold = bSaidWinner ? 1.f : 3.5f;
-		if (!bSaidWinner)
-		{
-			SayWinner(Winner, S, 3.f);
-		}
-		return;
-	}
-	// a cut to the winner alone: no words, no bars, the stage dark (the shot brings its own lights)
+	bEnded = true;
 	if (Board && Board->IsOn())
 	{
 		Board->Hush();
@@ -391,38 +383,15 @@ void USDRoundManager::StartVictory(int32 Winner, const FSDFightStatus& S)
 		Hud->Hush();
 		Hud->ShowBars(false);
 	}
-	Darken(false, false);
-}
-
-void USDRoundManager::FinishMatch()
-{
-	if (FPackageName::DoesPackageExist(USDGameInstance::MapOf(ESDScreen::Result)))
-	{
-		FSDMatchResult Result;
-		Result.Winner = MatchWinner;
-		Result.RoundsWon[0] = Won[0];
-		Result.RoundsWon[1] = Won[1];
-		Result.Finish = LastFinish;
-		Result.MaxCombo[0] = MaxCombo[0];
-		Result.MaxCombo[1] = MaxCombo[1];
-		Result.Seconds = MatchSeconds;
-		End();
-		Host->EndMatch(Result);
-		return;
-	}
-	// no result screen yet: a new match
-	Round = 1;
-	Won[0] = Won[1] = 0;
-	MaxCombo[0] = MaxCombo[1] = 0;
-	MatchSeconds = 0.f;
-	bVictory = bPlate = false;
-	if (Hud)
-	{
-		Hud->Hush();
-		Hud->ShowBars(true);
-	}
-	ShowRounds();
-	StartIntro(true);
+	FSDMatchResult Result;
+	Result.Winner = MatchWinner;
+	Result.RoundsWon[0] = Won[0];
+	Result.RoundsWon[1] = Won[1];
+	Result.Finish = LastFinish;
+	Result.MaxCombo[0] = MaxCombo[0];
+	Result.MaxCombo[1] = MaxCombo[1];
+	Result.Seconds = MatchSeconds;
+	Host->EndMatch(Result);
 }
 
 void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus& Status)
@@ -435,7 +404,7 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 	if (E.Type == ESDFightEventType::Fatality)
 	{
 		// EXECUTION goes the moment the kill starts (the kill's own cuts take over); who won is said once
-		// the kill has played (Tick), the stage still black
+		// the kill has played (Tick)
 		if (Board && Board->IsOn())
 		{
 			Board->Hush();
@@ -444,9 +413,8 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 		{
 			Hud->Hush();
 		}
-		FatalityFrame = Status.Frame;
-		FatalityFrames = E.Frames + kKillLook;
-		FatalityBy = E.Attacker;
+		ExecutionBy = E.Attacker;
+		Lighten();   // (the film's own cut hides it)
 		return;
 	}
 	if (Phase != EPhase::Fight)
@@ -464,7 +432,7 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 	if (E.Type == ESDFightEventType::KO)
 	{
 		// knocked out (nobody executed it, or the winner has no execution). In the match's last round: no words
-		// (EXECUTION gone too); the winner's shot comes a moment later
+		// (EXECUTION gone too); the result comes a moment later
 		const bool bMatch = Won[E.Attacker] + 1 >= RoundsToWin;
 		if (bMatch)
 		{
@@ -481,6 +449,6 @@ void USDRoundManager::OnFightEvent(const FSDFightEvent& E, const FSDFightStatus&
 		{
 			SayWinner(E.Attacker, Status, 3.f);
 		}
-		EndRound(E.Attacker, ESDFinishKind::KO, bMatch ? kVictoryAfter : 4.f);
+		EndRound(E.Attacker, ESDFinishKind::KO, bMatch ? kResultAfter : 4.f);
 	}
 }

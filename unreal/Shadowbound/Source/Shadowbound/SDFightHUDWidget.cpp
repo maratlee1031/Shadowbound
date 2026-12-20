@@ -114,6 +114,15 @@ void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 		Meter[s]->SetRenderTranslation(Off);
 	}
 	Clock->SetRenderTranslation(FVector2D(0.f, -170.f * Away));
+	// while a call stands across the picture (ROUND, FIGHT, FINISH HIM) the bars, faces, meters and clock step aside (MK11)
+	Cover = FMath::FInterpTo(Cover, bStepAside || (Announcer && Announcer->IsSaying()) ? 1.f : 0.f, InDeltaTime, 12.f);
+	for (int32 s = 0; s < 2; ++s)
+	{
+		Health[s]->SetShown(1.f - Cover);
+		Portrait[s]->SetShown(1.f - Cover);
+		Meter[s]->SetShown(1.f - Cover);
+	}
+	Clock->SetShown(1.f - Cover);
 	for (USDHudPart* Part : Parts)
 	{
 		Part->Advance(InDeltaTime);
@@ -195,7 +204,7 @@ void USDFightHUDWidget::OnFightEvent(const FSDFightEvent& E, const FSDFightStatu
 		Combo[1 - E.Attacker]->Call(E.bPerfect ? TEXT("PERFECT BLOCK") : TEXT("THROW ESCAPE"));
 	}
 	const bool bBlow = E.Type == ESDFightEventType::Hit || E.Type == ESDFightEventType::Launch
-		|| E.Type == ESDFightEventType::Knockdown || E.Type == ESDFightEventType::Armor;
+		|| E.Type == ESDFightEventType::Knockdown;
 	if (!bBlow)
 	{
 		return;

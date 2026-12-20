@@ -1,5 +1,7 @@
 #include "SDWordBoard.h"
 
+#include "Materials/MaterialInterface.h"
+
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -71,6 +73,11 @@ void USDWordBoard::Begin(UWorld* InWorld)
 	Board->SetBlendMode(EWidgetBlendMode::Transparent);
 	Board->SetPivot(FVector2D(0.5f, 0.5f));
 	Board->SetTwoSided(true);
+	// (the engine's own material would burn the words out on one stage and lose them on another: M_WordBoard)
+	if (UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SD/Materials/M_WordBoard.M_WordBoard")))
+	{
+		Board->SetMaterial(0, Look);
+	}
 	Board->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Board->SetCastShadow(false);
 	Board->RegisterComponent();

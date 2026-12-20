@@ -3,10 +3,12 @@
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "SDAnnouncer.h"
 #include "SDFighterActor.h"
 #include "SDWordBoard.h"
 
@@ -86,6 +88,13 @@ void USDFateStage::Begin(UWorld* InWorld, bool bFightersToo, bool bInLamps)
 		TInlineComponentArray<USceneComponent*> Parts(A);
 		for (USceneComponent* Part : Parts)
 		{
+			// (a sky's light taken out of the scene and put back makes the engine set up everything in it again: a stutter)
+			if (USkyLightComponent* Sky = Cast<USkyLightComponent>(Part))
+			{
+				Dimmed.Emplace(Sky, Sky->Intensity);
+				Sky->SetIntensity(0.f);
+				continue;
+			}
 			if (Part->IsVisible())
 			{
 				Part->SetVisibility(false, false);
@@ -135,7 +144,7 @@ void USDFateStage::Place()
 	{
 		const FVector Body = Bodies.IsValidIndex(s) ? Bodies[s] : Middle;
 		const double Out = FVector::DotProduct(Body - Middle, Side) >= 0.0 ? 1.0 : -1.0;
-		Edges[s]->SetIntensity(420.f);
+		Edges[s]->SetIntensity(420.f * (0.55f + 1.6f * USDAnnouncer::Heartbeat(Time - 0.6f)));   // (with the word's heart)
 		Aim(Edges[s], Body + Forward * 300.0 + Side * (Out * 140.0) + FVector(0.0, 0.0, 170.0), Body + FVector(0.0, 0.0, 30.0));
 	}
 	if (Fill)
@@ -165,6 +174,14 @@ void USDFateStage::End()
 		}
 	}
 	Darkened.Reset();
+	for (const TPair<TWeakObjectPtr<USkyLightComponent>, float>& Sky : Dimmed)
+	{
+		if (Sky.Key.IsValid())
+		{
+			Sky.Key->SetIntensity(Sky.Value);
+		}
+	}
+	Dimmed.Reset();
 	for (const TWeakObjectPtr<AActor>& A : HiddenFighters)
 	{
 		if (A.IsValid())

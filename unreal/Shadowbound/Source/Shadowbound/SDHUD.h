@@ -5,6 +5,7 @@
 #include "SDHUD.generated.h"
 
 class USDFightHUDWidget;
+class USDMoveCoach;
 class USDPortraitStudio;
 class USDRoundManager;
 
@@ -32,5 +33,7 @@ private:
 	TObjectPtr<USDRoundManager> Rounds;
 	UPROPERTY(Transient)
 	TObjectPtr<USDPortraitStudio> Studio;   // films the faces for the portraits
+	UPROPERTY(Transient)
+	TObjectPtr<USDMoveCoach> Coach;         // the move lessons, in training with them
 	bool bStarted = false;
 };

@@ -35,6 +35,9 @@ public:
 	void SetPortraits(UTexture* Left, UTexture* Right);
 	void Announce(const FSDAnnouncement& Call);
 	void Hush();   // the call gone at once
+	// the bars, faces, meters and clock fade out while a call is up (and back when it has gone)
+	void StepAside(bool bAside) { bStepAside = bAside; }
+	bool AreBarsShown() const { return Cover < 0.05f; }
 	// the bars, faces, meters, combo counters and clock shown or not (the announcer always is): gone for the
 	// winner's shot at the match's end, as in MK1
 	void ShowBars(bool bShow);
@@ -69,6 +72,8 @@ private:
 	TObjectPtr<USDComboCounter> Combo[2];
 	UPROPERTY(Transient)
 	TObjectPtr<USDRoundClock> Clock;
+	bool bStepAside = false;   // asked to by the round manager (a call of its own does it too)
+	float Cover = 0.f;   // how far the call across the picture has hidden the bars (0 .. 1)
 	UPROPERTY(Transient)
 	TObjectPtr<USDAnnouncer> Announcer;
 	float IntroTime = 0.f;   // seconds since the round started: the bars slide in from the sides meanwhile

@@ -9,6 +9,7 @@
 #include "SDFightGameMode.h"
 #include "SDFightHUDWidget.h"
 #include "SDGameInstance.h"
+#include "SDMoveCoach.h"
 #include "SDPortraitStudio.h"
 #include "SDRoundManager.h"
 
@@ -48,7 +49,7 @@ void ASDHUD::Start()
 			{
 				if (Info.Id == S.Fighters[s].Id)
 				{
-					Pictures[s] = Studio->Add(GetWorld(), Info.WithSkin(S.Fighters[s].Skin), s);
+					Pictures[s] = Studio->Add(GetWorld(), Info, s);
 					break;
 				}
 			}
@@ -62,6 +63,11 @@ void ASDHUD::Start()
 	if (GM->bTraining || (GM->IsScripted() && !bScriptRounds))
 	{
 		Widget->SetClock(-1);
+		if (GM->bLessons)
+		{
+			Coach = NewObject<USDMoveCoach>(this);
+			Coach->Begin(GM, GetOwningPlayerController());
+		}
 		return;
 	}
 	FSDMatchSetup Setup;
@@ -92,6 +98,10 @@ void ASDHUD::Tick(float DeltaSeconds)
 	{
 		Studio->Tick(DeltaSeconds);
 	}
+	if (Coach)
+	{
+		Coach->Tick(DeltaSeconds);
+	}
 }
 
 void ASDHUD::EndPlay(const EEndPlayReason::Type Reason)
@@ -105,6 +115,11 @@ void ASDHUD::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		Studio->End();
 		Studio = nullptr;
+	}
+	if (Coach)
+	{
+		Coach->End();
+		Coach = nullptr;
 	}
 	if (Widget)
 	{
@@ -152,9 +167,9 @@ void ASDHUD::DrawHUD()
 		DrawText(Read, FLinearColor(0.6f, 1.f, 0.6f), W * 0.37f, H * 0.175f, GEngine->GetSmallFont(), 1.2f);
 		// the controls, on a dark band so they read over the bright floor
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), 0.f, H * 0.915f, W, H * 0.085f);
-		DrawText(TEXT("PAD: X Y A B = 1 2 3 4   RT block   LB throw (back+LB)   LT+RT fatal blow   up: jump   F,F / B,B: dash   View: low HP   Menu: full meter"),
+		DrawText(TEXT("PAD: X Y A B = 1 2 3 4   RT block   LB throw (back+LB)   up: jump   F,F / B,B: dash   View: low HP   Menu: full meter"),
 			FLinearColor(1.f, 0.85f, 0.3f), W * 0.05f, H * 0.918f, GEngine->GetSmallFont(), 1.1f);
-		DrawText(FString::Printf(TEXT("KEYS: WASD move  U I J K = 1 2 3 4  L block  O throw  P fatal blow  H low HP  M meter   |  dummy: %s (7 stand, 8 block, 9 crouch block)  R reset  Esc quit"), *GM->DummyMode),
+		DrawText(FString::Printf(TEXT("KEYS: WASD move  U I J K = 1 2 3 4  L block  O throw  H low HP  M meter   |  dummy: %s (7 stand, 8 block, 9 crouch block)  R reset  Esc quit"), *GM->DummyMode),
 			FLinearColor(0.8f, 0.8f, 0.8f), W * 0.05f, H * 0.955f, GEngine->GetSmallFont(), 1.f);
 	}
 }

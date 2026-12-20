@@ -26,7 +26,6 @@ public:
 	void End();
 
 private:
-	static FVector HeadOf(const ASDShowcaseFighter* F);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ASDShowcaseFighter>> Sitters;
