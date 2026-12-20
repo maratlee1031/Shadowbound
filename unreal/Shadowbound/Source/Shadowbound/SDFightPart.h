@@ -8,7 +8,7 @@
 class ASDFighterActor;
 
 // One part of how the fight is shown: the camera (USDFightCamera), the blood and smoke (USDFightFx), the
-// round's opening shot (USDIntroShot) and the match's closing shot (USDVictoryShot). Each is a component
+// round's opening shot (USDIntroShot). Each is a component
 // of the fight GameMode, and each only shows the fight: none of them changes it.
 // The GameMode gives every part the two fighters' bodies once (Begin) and each new fight as it starts
 // (Watch, every round). It calls the parts itself each frame, always in the same order, so none of them

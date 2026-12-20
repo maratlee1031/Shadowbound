@@ -6,6 +6,8 @@
 #include "SDFightInterfaces.h"
 #include "SDFightStage.h"
 #include "SDScriptedRun.h"
+#include "SDPreload.h"
+#include "SDStageWarmup.h"
 #include "SDFightGameMode.generated.h"
 
 class ASDFighterActor;
@@ -15,7 +17,8 @@ class FSDScriptInput;
 class USDFightCamera;
 class USDFightFx;
 class USDIntroShot;
-class USDVictoryShot;
+class ASDPauseMenu;
+class ASDResultMenu;
 
 // Runs a fight: owns the combat core's Fight and steps it 60 times a second with each side's controls.
 // The GameMode itself only puts the pieces together and calls them in order; each job is an object of its own:
@@ -23,10 +26,9 @@ class USDVictoryShot;
 //                    computer (sd::fight::CpuController), the training dummy (FSDDummyInput) or a script
 //                    (FSDScriptInput)
 //   the picture      its components, each a USDFightPart: the camera (USDFightCamera), the blood and smoke
-//                    (USDFightFx), the round's opening shot (USDIntroShot) and the match's closing shot
-//                    (USDVictoryShot); the fighters' bodies are ASDFighterActor
-//   the place        an FSDFightStage: the plain arena (FSDArenaStage) or a place in the cave
-//                    (FSDCaveFightStage), as picked on the select screen
+//                    (USDFightFx), the round's opening shot (USDIntroShot); the fighters' bodies are ASDFighterActor
+//   the place        an FSDFightStage: the plain arena (FSDArenaStage) or a place in a pack's
+//                    map (FSDPlaceFightStage: the DOJO)
 //   the checks       FSDScriptedRun: -sdscript=B1,1,1,2,air,1,1,2 plays the left fighter by itself, -sdshots=N
 //                    saves a screenshot every N frames, then the game quits; a check that needs no player
 // It is the fight's host (ISDFightHost): the HUD, the rounds and the menus reach the fight only through that.
@@ -46,14 +48,14 @@ public:
 	virtual void RemoveFightObserver(ISDFightObserver* Observer) override;
 	virtual void StartRound() override;
 	virtual void SetFightPaused(bool bInPaused) override { bPaused = bInPaused; }
+	virtual void HoldInputs(bool bHold) override { bInputsHeld = bHold; }
 	virtual bool IsFightPaused() const override { return bPaused; }
 	virtual void PlayIntroShot(bool bPlay) override;
 	virtual bool IsIntroShotOn() const override;
+	virtual void HoldBlack(bool bHold) override;
+	virtual bool IsStageReady() const override;
 	virtual bool IsIntroOnFaces() const override;
 	virtual int32 GetIntroFace(float& SecondsLeft) const override;
-	virtual void PlayVictoryShot(int32 Winner) override;
-	virtual bool IsVictoryShotOn() const override;
-	virtual bool IsVictoryPosed() const override;
 	virtual void SetAutoRestart(bool bOn) override { bAutoRestart = bOn; }
 	virtual void EndMatch(const FSDMatchResult& Result) override;
 
@@ -62,6 +64,11 @@ public:
 	FString DummyMode = TEXT("stand");
 	// training: the dummy never runs out of health (T toggles; -sdtraining starts with it on)
 	bool bTraining = false;
+	// training with the move lessons (USDMoveCoach; chosen on the title screen, or -sdlessons)
+	bool bLessons = false;
+	const sd::fight::KombatLibrary* GetLibrary() const { return Library.Get(); }
+	// the move being taught (nullptr: none): the fight is kept ready for it (its lesson must outlive this, or be taken back)
+	void SetLesson(const sd::fight::MoveLesson* Lesson) { Drill.choose(Lesson); }
 	bool IsScripted() const { return bScripted; }
 	// what the player's controls read last frame, shown on screen (to check a pad works)
 	sd::fight::FrameInput LastInput;
@@ -76,6 +83,7 @@ private:
 		void onFightEvent(const sd::fight::FightEvent& E) override { Owner->OnFightEvent(E); }
 	};
 
+	void WantAll();
 	void StartFight();
 	void StepFight();
 	void ShowFight();
@@ -84,7 +92,6 @@ private:
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
 	std::string CharacterIds[2] = {"murdock", "murdock"};
-	int32 Skins[2] = {0, 0};   // each one's look (FSDMatchSetup::Skins)
 	TUniquePtr<sd::fight::Fight> Fight;
 	FEvents Events;
 
@@ -93,9 +100,14 @@ private:
 	bool bPaused = false;
 	bool bAutoRestart = true;
 	bool bSecondPlayer = false;   // 1P vs 2P: the right side is the second pad, not the dummy
+	bool bInputsHeld = false;     // (HoldInputs)
 	int32 RoundFrame = 0;
 	int32 EndFrames = 0;          // frames since the fight was decided: a new one starts after a while
 	double Accumulator = 0.0;
+	// a filmed run's clock, in fight frames: one picture each rendered frame, the fight stepped as the
+	// camera's time scale says (a close-up's slow motion falls between two fight frames)
+	double FilmTime = 0.0;
+	int64 FilmSteps = 0;
 
 	// each side's controls (0 left, 1 right), and the ones among them the GameMode talks to itself
 	TUniquePtr<sd::fight::InputSource> Inputs[2];
@@ -112,8 +124,13 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDIntroShot> IntroShot;
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<USDVictoryShot> VictoryShot;
+	TObjectPtr<ASDPauseMenu> PauseMenu;
+	UPROPERTY(Transient)
+	TObjectPtr<ASDResultMenu> ResultMenu;   // the match is over
 	TUniquePtr<FSDFightStage> Stage;
+	FSDPreload Preload;      // everything the fight will show, ready before it starts
+	sd::fight::LessonDrill Drill;   // the fight kept ready for the move being taught
+	FSDStageWarmup Warmup;   // the stage getting ready behind the black before a round
 
 	// the runs that play by themselves
 	bool bScripted = false;

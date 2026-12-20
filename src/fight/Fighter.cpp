@@ -29,7 +29,6 @@ bool Fighter::linking() const { return state_->linking(); }
 void Fighter::keepReeling() { state_->keepReeling(); }
 bool Fighter::lying() const { return state_->lying(); }
 bool Fighter::inCombo() const { return state_->inCombo(); }
-bool Fighter::armored() const { return state_->armored(); }
 bool Fighter::invulnerable() const { return state_->invulnerable(); }
 bool Fighter::hidden() const { return state_->hidden(); }
 int Fighter::framesToBlow() const { return state_->framesToBlow(); }
@@ -37,8 +36,9 @@ double Fighter::bodyHeight() const { return state_->bodyHeight(*this); }
 const AttackData* Fighter::liveAttack() const { return state_->liveAttack(); }
 const HitInfo* Fighter::liveHit() const { return state_->liveHit(); }
 int Fighter::attackPhase() const { return state_->attackPhase(); }
+const Paired* Fighter::paired() const { return state_->paired(); }
 const AttackData* Fighter::currentAttack() const { return state_->currentAttack(); }
-void Fighter::connected(bool landed) { state_->connected(landed); }
+double Fighter::connected(bool landed) { return state_->connected(*this, landed); }
 bool Fighter::opensJuggle() const { return state_->opensJuggle(); }
 const KomboString* Fighter::fullString() const { return state_->fullString(); }
 bool Fighter::outCold() const { return health_ <= 0 && opponent_ && opponent_->data().executions.empty(); }
@@ -46,11 +46,8 @@ bool Fighter::grabbing() const { return state_->grabbing(); }
 bool Fighter::canEscape() const { return state_->framesGrabbed(*this) >= 0; }
 bool Fighter::escapes() const { return canEscape() && sinceThrow_ <= state_->framesGrabbed(*this) + kEscapeEarly; }
 
-bool Fighter::fatalBlowReady() const {
-    return data_.fatalBlow.valid() && !fatalUsed_ && health_ > 0 && health_ * 10 < data_.health * 3;
-}
-
 bool Fighter::blocking() const { return state_->blocking(); }
+double Fighter::guardKnock() const { return state_->guardKnock(); }
 
 bool Fighter::perfectBlock() const { return blocking() && freshBlock_ && sinceBlock_ < lib_.rules().perfectBlock; }
 
@@ -180,7 +177,18 @@ std::optional<Fighter::Press> Fighter::takePressIf(const std::function<bool(cons
     return std::nullopt;
 }
 
+bool Fighter::startBoost() {
+    if (boost_ >= kMaxBoost || !spendMeter(kBar)) return false;
+    ++boost_;
+    ++boostCount_;
+    boostLeft_ = lib_.rules().boostFrames;
+    return true;
+}
+
+double Fighter::boostPower() const { return 1.0 + lib_.rules().boostPower * boost_; }
+
 void Fighter::update() {
+    if (boostLeft_ > 0 && --boostLeft_ == 0) boost_ = 0;
     state_->update(*this);
     applyNext();
     // out of health: once back on its feet it stands there dazed, waiting for the execution (or drops, with
@@ -217,12 +225,11 @@ void Fighter::takeHit(const HitInfo& hit) {
             setState(std::make_unique<JuggleState>(hit.launch, -1.0, hit));
         } else if (hit.reaction == "knockdown") {
             // the same flight, only lower (a low blow just takes the legs away)
-            const double up = hit.height == Height::Low ? JuggleState::kTripSpeed : JuggleState::kKnockdownSpeed;
+            const double up = hit.height == Height::Low ? JuggleState::kTripSpeed : lib().rules().knockUp;
             setState(std::make_unique<JuggleState>(up, -1.0, hit));
         } else {
             // (a low blow takes the legs, it doesn't throw the body back)
-            auto stun = std::make_unique<HitstunState>(data_.reaction(hit.reaction), hit.hitstun, hit.pushHit, hit.hitstop, hit.counter,
-                                                       hit.height == Height::Low ? 0.0 : HitstunState::kLeastBack);
+            auto stun = std::make_unique<HitstunState>(data_.reaction(hit.reaction, hit.heavy), hit);
             if (state_->inCombo() && !airborne()) stun->fromReeling();
             setState(std::move(stun));
         }
@@ -242,7 +249,6 @@ const Paired* Fighter::pairedMove(PairedKind k) const {
         case PairedKind::ThrowForward: return data_.throwForward.valid() ? &data_.throwForward : nullptr;
         case PairedKind::ThrowBack:
             return data_.throwBack.valid() ? &data_.throwBack : data_.throwForward.valid() ? &data_.throwForward : nullptr;
-        case PairedKind::FatalBlow: return data_.fatalBlow.valid() ? &data_.fatalBlow : nullptr;
         case PairedKind::Fatality:
             return data_.executions.empty() ? nullptr
                  : &data_.executions[static_cast<std::size_t>(executionsDone_) % data_.executions.size()];

@@ -17,8 +17,8 @@ if errorlevel 1 (
 if not exist build mkdir build
 echo Compiling the fight core and its tests (this takes about 20 seconds)...
 g++ -std=c++17 -Wall -Wextra -Wpedantic -O1 -static -Isrc -DSD_DATA_DIR=\"data\" ^
-  src/util/Json.cpp src/fight/KombatData.cpp src/fight/Fighter.cpp src/fight/FighterStates.cpp src/fight/Fight.cpp src/fight/CpuController.cpp ^
-  tests/main.cpp tests/test_json.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp -o build/core_tests.exe
+  src/util/Json.cpp src/fight/KombatData.cpp src/fight/Fighter.cpp src/fight/FighterStates.cpp src/fight/Fight.cpp src/fight/CpuController.cpp src/fight/MoveGuide.cpp ^
+  tests/main.cpp tests/test_json.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp tests/test_move_guide.cpp -o build/core_tests.exe
 if errorlevel 1 (
   echo.
   echo [x] Compile failed, see the errors above.

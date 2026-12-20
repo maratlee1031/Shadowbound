@@ -10,6 +10,7 @@ THIRD_PARTY_INCLUDES_START
 #include "fight/CpuController.h"
 #include "fight/Fight.h"
 #include "fight/KombatData.h"
+#include "fight/MoveGuide.h"
 THIRD_PARTY_INCLUDES_END
 #pragma pop_macro("verify")
 #pragma pop_macro("check")

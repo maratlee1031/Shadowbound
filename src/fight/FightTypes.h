@@ -20,7 +20,6 @@ const char* toString(Height height);
 enum Button : std::uint8_t {
     kButton1 = 1, kButton2 = 2, kButton3 = 4, kButton4 = 8,   // front punch, back punch, front kick, back kick
     kBlock = 16, kThrow = 32, kSuper = 64,
-    kStance = 128,                                            // LT: with 擋 (RT) it is the fatal blow
 };
 constexpr std::uint8_t kAttackButtons = kButton1 | kButton2 | kButton3 | kButton4;
 

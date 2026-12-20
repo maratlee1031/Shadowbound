@@ -10,9 +10,9 @@ class USpotLightComponent;
 
 // The round's opening shot (ISDFightHost::PlayIntroShot). Three ways to show the two fighters (-sdintro=faces|silhouette|versus):
 // - Faces: each face filling the picture in turn (the times below)
-// - Silhouette (the default): each fighter in turn, full length, a black figure against its name with
+// - Silhouette (the default): each fighter in turn, from the knees up, a black figure against its name with
 //   only a red and a cold edge light behind it (as the press screen's host), its back to us all through;
-//   standing at ease; each shot comes up out of black and goes down to black, and it ends on black
+//   standing at ease, quite still; each shot comes up out of black and goes down to black, and it ends on black
 // - Versus: the two together, front on, both names behind them, coming out of the dark together
 // Only the match's first round has the shot, before its ROUND (USDRoundManager). After each ROUND
 // a short shot brings the fight's view up out of black.
@@ -30,6 +30,8 @@ public:
 	// starts the shot (false stops it); its lights go on Camera; LeftId, RightId: the two characters (their poses)
 	void Play(bool bPlay, ACameraActor* Camera, const FString& LeftId, const FString& RightId);
 	void Cut() { bIntro = false; }   // gone at once (the closing shot takes over)
+	// the picture black (true) whatever the shots do, until let go (the stage getting ready behind it)
+	void HoldBlack(bool bHold) { bHoldBlack = bHold; }
 	bool IsOn() const { return bIntro; }
 	// the shot is still on the faces (not yet pulling out to the fight)
 	bool IsOnFaces() const { return bIntro && !bIntroShort && IntroTime < FeatureEnd(); }
@@ -47,8 +49,8 @@ private:
 	float FeatureEnd() const;   // when the shot leaves the fighters (IsOnFaces)
 	float Length() const;       // when it is back on the fight's view
 	float Dark() const;         // how far the picture is faded to black now (0 .. 1)
-	// fighter Index full length, from in front and a little round to our side, low; Push 0..1 brings the camera in
-	void BodyView(int32 Index, float Push, FVector& Loc, FVector& Look) const;
+	// fighter Index from the knees up, from in front and a little round to our side, low, with a lens of Lens degrees
+	void BodyView(int32 Index, float Lens, FVector& Loc, FVector& Look) const;
 	// on fighter Index's face, from a little to our side of straight in front: where the camera stands, where it looks
 	void FaceView(int32 Index, FVector& Loc, FVector& Look) const;
 
@@ -59,6 +61,7 @@ private:
 	int32 IntroShots = 0;            // shots played this match
 	bool bIntroHid = false;          // (Silhouette) the one not on screen is hidden
 	bool bIntroFaded = false;        // the picture was faded this frame (the fade is let go once)
+	bool bHoldBlack = false;         // HoldBlack
 	static constexpr float kSilOne = 3.8f;     // Silhouette: seconds on each fighter ...
 	static constexpr float kSilFadeIn = 0.9f;  // ... coming up out of black over the first of them ...
 	static constexpr float kSilFadeOut = 1.2f; // ... and slowly down to black over the last

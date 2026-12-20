@@ -9,16 +9,14 @@
 #include "Misc/Parse.h"
 #include "SDFighterActor.h"
 #include "SDIntroShot.h"
-#include "SDVictoryShot.h"
 
 using namespace sd::fight;
 
-void USDFightCamera::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro, USDVictoryShot* InVictory)
+void USDFightCamera::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro)
 {
 	USDFightPart::Begin(InFighters);
 	bStageShot = false;
 	Intro = InIntro;
-	Victory = InVictory;
 	Camera = World->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetFieldOfView(kBaseFov);
 	Camera->GetCameraComponent()->bConstrainAspectRatio = false;
@@ -27,7 +25,9 @@ void USDFightCamera::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActo
 	// one frame between two poses)
 	FPostProcessSettings& Lens = Camera->GetCameraComponent()->PostProcessSettings;
 	Lens.bOverride_MotionBlurAmount = true;
-	Lens.MotionBlurAmount = FParse::Param(FCommandLine::Get(), TEXT("sdnoblur")) ? 0.f : kBlur;   // (to compare without)
+	BlurBase = FParse::Param(FCommandLine::Get(), TEXT("sdnoblur")) ? 0.f : kBlur;   // (to compare without)
+	Lens.MotionBlurAmount = BlurBase;
+	bHasLast = false;
 	Lens.bOverride_MotionBlurMax = true;
 	Lens.MotionBlurMax = kBlurMax;
 	Lens.bOverride_MotionBlurTargetFPS = true;
@@ -49,8 +49,8 @@ void USDFightCamera::MoveTo(const FVector& Loc, const FRotator& Rot)
 void USDFightCamera::Watch(const sd::fight::Fight& InFight)
 {
 	Super::Watch(InFight);
+	StopFilm();
 	Shake = 0.f;
-	CinematicFrames = 0;
 	ZoomFrames = 0;
 	Focus = FVector(0.0, 0.0, 100.0);
 }
@@ -67,26 +67,38 @@ void USDFightCamera::FilmFrom(const FSDStageShot& Shot)
 
 void USDFightCamera::CountFrame()
 {
-	if (CinematicFrames > 0)
-	{
-		--CinematicFrames;
-	}
 	if (ZoomFrames > 0)
 	{
 		--ZoomFrames;
 	}
 }
 
+void USDFightCamera::StopFilm()
+{
+	Film.Stop();
+	FSDKillFilm::Undress(*Camera->GetCameraComponent());
+}
+
 void USDFightCamera::Calm()
 {
-	CinematicFrames = 0;
+	StopFilm();
 	ZoomFrames = 0;
 	Shake = 0.f;
+	Kick = 0.f;
 }
 
 double USDFightCamera::TimeScale() const
 {
-	return (CinematicFrames > 0 && bCinematicFatality) ? KillSpeed : (ZoomFrames > 0 && bZoomSlow) ? 0.5 : 1.0;
+	if (Film.IsOn())
+	{
+		return Fight && Fight->hitstop() > 0 ? 1.0 : Film.Speed();   // (the freeze on a blow plays at the fight's own speed)
+	}
+	if (ZoomFrames <= 0 || !bZoomSlow || (Fight && Fight->hitstop() > 0))
+	{
+		return 1.0;   // (the freeze on the blow plays at the fight's own speed)
+	}
+	const float T = 1.f - ZoomFrames / float(FMath::Max(1, ZoomTotal));
+	return FMath::Lerp(kSlowest, 1.0, double(FMath::SmoothStep(0.f, kSlowUntil, T)));
 }
 
 void USDFightCamera::onFightEvent(const FightEvent& E)
@@ -97,25 +109,14 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 	}
 	if (E.type == FightEvent::Type::Fatality)
 	{
-		CinematicFrames = CinematicTotal = E.frames + kKillLook;
-		KillSpeed = FMath::Clamp(E.frames / double(kKillFrames), 0.55, 0.9);
-		KillFar = 0.0;
-		CinematicAttacker = E.attacker;
-		bCinematicFatality = true;
+		FilmKiller = E.attacker;
+		Film.Start(UTF8_TO_TCHAR(Fight->fighter(E.attacker).anim().clip.c_str()));
 		ZoomFrames = 0;
 		return;
 	}
-	if (E.type == FightEvent::Type::FatalBlow)
+	if (Film.IsOn())   // a blow of the execution: the film is knocked, hardest by the last
 	{
-		CinematicFrames = CinematicTotal = E.frames;
-		CinematicAttacker = E.attacker;
-		bCinematicFatality = false;
-		ZoomFrames = 0;
-		return;
-	}
-	if (E.type == FightEvent::Type::Throw && !E.attack.empty())
-	{
-		Shake = FMath::Max(Shake, 3.f);   // a string's ender: filmed from the fight's own view, as in MK
+		Film.Knock(E.last ? 1.f : E.hitstop > 2 ? 0.6f : 0.3f);
 		return;
 	}
 	if (E.type == FightEvent::Type::Throw)
@@ -149,12 +150,19 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 	const FVector At(E.x, 0.0, E.z);
 	if (E.closeup)
 	{
-		// a flashy blow with its condition met: a quick close-up at half speed
+		// a combo that worked, or a flashy blow: in at once, a little above and tilted, then slow motion, both fighters in it
 		ZoomAttacker = E.attacker;
-		StartZoom(At, 48, true, -9.f * float(A.facing()), 0.1f, 3.f, 0.72f, true);
-		Shake = FMath::Max(Shake, 5.f);
+		StartZoom(At, 48, true, -20.f * float(A.facing()), 0.16f, 4.f, 0.66f, true);
+		ZoomIn = kBlowZoomIn;
+		Shake = FMath::Max(Shake, kBlowShake * 6.f);
 	}
-	Shake = FMath::Max(Shake, 2.f + E.damage / 12.f);
+	if (E.heavy || E.closeup)
+	{
+		Kick = 1.f;
+		KickSide = float(A.facing());
+	}
+	// a small shake on a light blow, more on a heavy one
+	Shake = FMath::Max(Shake, kBlowShake * ((E.heavy ? 2.5f : 1.25f) + E.damage / 20.f));
 }
 
 void USDFightCamera::StartZoom(const FVector& At, int32 Frames, bool bSlow, float Yaw, float Dolly, float Roll, float FovScale, bool bTrack)
@@ -164,22 +172,35 @@ void USDFightCamera::StartZoom(const FVector& At, int32 Frames, bool bSlow, floa
 	ZoomHalf = 0.f;
 	bZoomTrack = bTrack;
 	ZoomFrames = ZoomTotal = FMath::Max(1, Frames);
+	ZoomIn = kZoomIn;
 	bZoomSlow = bSlow;
-	ZoomYaw = Yaw;
+	// near the stage's end it swings round the other way, towards the middle: past the end stand the pillars
+	// and the lamps, and they would be in front of the picture
+	const bool bOutwards = At.X * Yaw < 0.0;
+	ZoomYaw = bOutwards && FMath::Abs(At.X) > kNearEnd ? -Yaw : Yaw;
 	ZoomDolly = Dolly;
 	ZoomRoll = Roll * (FMath::RandBool() ? 1.f : -1.f);
 }
 
 double USDFightCamera::HipsHeight(int32 i) const
 {
-	constexpr double Standing = 115.0;   // (where the camera aims at one on the ground, standing or lying)
 	const Fighter& F = Fight->fighter(i);
 	if (F.airborne())
 	{
 		return F.bodyHeight() + 10.0;
 	}
 	// a throw that carries both up into the air: only its clips know how high
-	return Fighters.IsValidIndex(i) ? FMath::Max(Standing, Fighters[i]->Mesh->GetBoneLocation(TEXT("pelvis")).Z + 20.0) : Standing;
+	return Fighters.IsValidIndex(i) ? FMath::Max(kStandingHips, Fighters[i]->Mesh->GetBoneLocation(TEXT("pelvis")).Z + 20.0) : kStandingHips;
+}
+
+double USDFightCamera::UpWith(int32 i) const
+{
+	const Fighter& F = Fight->fighter(i);
+	if (F.juggled())
+	{
+		return kUpWithThrown * FMath::Max(0.0, F.bodyHeight() - kThrownFrom);
+	}
+	return (F.airborne() ? kUpWithJump : kUpWithHeld) * (HipsHeight(i) - kStandingHips);
 }
 
 double USDFightCamera::PictureTop(double CameraZ, double Away, double PitchDegrees, double TanHalf)
@@ -191,11 +212,6 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 {
 	if (!Camera || !Fight)
 	{
-		return;
-	}
-	if (Victory && Victory->IsOn())
-	{
-		Victory->UpdateCamera(DeltaSeconds, Camera);
 		return;
 	}
 	const double A = Fight->fighter(0).x(), B = Fight->fighter(1).x();
@@ -216,24 +232,27 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 	// standing at the picture's)
 	const double ShotTan = FMath::Max(FMath::Tan(FMath::DegreesToRadians(StageShot.Fov * 0.5)), (Spread / 2.0 + kRoom) / ShotAlong);
 	const double ShotEdge = FMath::Max(0.0, Fight->stageHalfWidth() + 40.0 - ShotAlong * ShotTan);
-	// MK's camera keeps its height while a body is knocked into the air, so it is seen flying (a camera going up with
-	// it makes it hang there while the whole picture moves and blurs). It only goes up for one who would leave the
-	// picture at the top: high up in a jump, knocked out of one, or in a move that leaps by itself
+	// MK11's camera goes up with whoever leaves the floor, in a jump, knocked into the air or carried up by a throw,
+	// and comes down with them: only part of the way, so the body is still seen flying. And far enough to keep one in
+	// the picture who would leave it at the top, except in a plain jump (MK11 lets the head go)
 	const double Top = bStageShot ? PictureTop(StageShot.At.Z, StageShot.At.Y, StageShot.Look.Pitch, ShotTan)
 		: PictureTop(LookZ + kRise, Dist, -FMath::RadiansToDegrees(FMath::Atan2(kRise, Dist)), TanHalf);
 	auto Over = [this, Top](int32 i)
 	{
 		const Fighter& F = Fight->fighter(i);
-		const double Highest = F.airborne() ? F.bodyHeight() + (F.juggled() ? kFlatAbove : kUprightAbove)
+		const double Highest = F.juggled() ? F.bodyHeight() + kFlatAbove : F.airborne() ? 0.0
 			: Fighters.IsValidIndex(i) ? Fighters[i]->Mesh->GetBoneLocation(TEXT("head")).Z + kAboveHead : 0.0;
 		return FMath::Max(0.0, Highest - Top);
 	};
-	const double Rise = FMath::Min(kHighest, FMath::Max(Over(0), Over(1)));
+	const bool bThrown = Fight->fighter(0).juggled() || Fight->fighter(1).juggled();
+	const double Rise = FMath::Min(bThrown ? kHighestThrown : kHighest, FMath::Max(FMath::Max(Over(0), Over(1)), FMath::Max(UpWith(0), UpWith(1))));
 	const FVector Want = bStageShot ? FVector(FMath::Clamp((A + B) / 2.0, -ShotEdge, ShotEdge), 0.0, 100.0 + Rise)
 		: FVector(Mid, 0.0, LookZ + Rise);
 	if (bFollow)
 	{
+		const double Height = FMath::FInterpTo(Focus.Z, Want.Z, DeltaSeconds, kUpPace);
 		Focus = FMath::VInterpTo(Focus, Want, DeltaSeconds, 9.f);
+		Focus.Z = Height;
 	}
 	FVector Jitter = FVector::ZeroVector;
 	if (Shake > 0.05f)
@@ -241,67 +260,25 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		Jitter = FVector(FMath::FRandRange(-Shake, Shake), 0.0, FMath::FRandRange(-Shake, Shake)) * (bStageShot ? ShotShake : 1.0);
 		Shake *= FMath::Exp(-DeltaSeconds * 18.f);
 	}
-	if (CinematicFrames > 0)
+	if (Film.IsOn() && Fighters.IsValidIndex(1))
 	{
-		// low and close, swinging round from behind the attacker's shoulder
-		const float U = 1.f - CinematicFrames / float(FMath::Max(1, CinematicTotal));
-		const double Side = Fight->fighter(CinematicAttacker).facing();
-		double Yaw = -90.0 + Side * (55.0 - 70.0 * U);
-		double Pitch = -4.0;
-		if (bCinematicFatality)   // three cuts: low behind the killer, high over them, wide in front
+		const Fighter& Killer = Fight->fighter(FilmKiller);
+		FVector Loc;
+		FRotator Rot;
+		if (Film.IsWaiting())   // the move has not begun: both stand ready, breathing
 		{
-			Yaw = U < 0.35f ? -90.0 + Side * 60.0 : U < 0.7f ? -90.0 - Side * 35.0 : -90.0 + Side * (10.0 - 30.0 * U);
-			Pitch = U < 0.35f ? 2.0 : U < 0.7f ? -28.0 : -8.0;
-		}
-		const FRotator R(Pitch, Yaw, 0.0);
-		Camera->GetCameraComponent()->SetFieldOfView(32.f);   // the cinematics' framing was set with this lens
-		const double LookX = bCinematicFatality ? Fight->fighter(CinematicAttacker).x() : Mid;
-		double LookZ = FMath::Lerp(115.0, FMath::Max(HipsHeight(0), HipsHeight(1)), 0.4);
-		if (bCinematicFatality && Fighters.IsValidIndex(CinematicAttacker))   // a kill from the sky: look up at it
-		{
-			LookZ = FMath::Max(LookZ, 0.75 * Fighters[CinematicAttacker]->Mesh->GetBoneLocation(TEXT("pelvis")).Z);
-		}
-		FVector Look = FVector(LookX, 0.0, LookZ);
-		double Far = bCinematicFatality ? (U < 0.35f ? 380.0 : U < 0.7f ? 520.0 : 640.0) : 430.0;
-		FRotator View = R;
-		if (bCinematicFatality && Fighters.IsValidIndex(CinematicAttacker))
-		{
-			// the killer still up in the sky: wide, from the victim's side, looking up at both
-			const double KillerZ = Fighters[CinematicAttacker]->Mesh->GetBoneLocation(TEXT("pelvis")).Z;
-			const bool bVisible = Fighters[CinematicAttacker]->Mesh->IsVisible();
-			if (KillerZ > 420.0 || !bVisible)
+			for (int32 i = 0; i < 2; ++i)
 			{
-				const double VictimX = Fight->fighter(1 - CinematicAttacker).x();
-				Look = FVector(0.5 * (VictimX + LookX), 0.0, bVisible ? 0.5 * (KillerZ + 90.0) : 220.0);
-				View = FRotator(6.0, -90.0 + Side * 8.0, 0.0);
-				Far = 1600.0;   // (with the cinematics' narrow lens: the sky and the floor both in it)
-				KillFar = 0.0;
-			}
-			else
-			{
-				// both bodies in the picture: looking between their hips, from as far off as that takes. One
-				// thrown far away is let go
-				const FVector Killer = Fighters[CinematicAttacker]->Mesh->GetBoneLocation(TEXT("pelvis"));
-				const FVector Victim = Fighters[1 - CinematicAttacker]->Mesh->GetBoneLocation(TEXT("pelvis"));
-				const double Away = FMath::Clamp(Victim.X - Killer.X, -kKillRoom, kKillRoom);
-				Look = FVector(Killer.X + 0.5 * Away, 0.0, 0.5 * (Killer.Z + Victim.Z) + 15.0);
-				const double HalfWide = 0.5 * FMath::Abs(Away * FMath::Sin(FMath::DegreesToRadians(Yaw))) + 70.0;
-				const double HalfHigh = 0.5 * FMath::Abs(Killer.Z - Victim.Z) + 62.0;
-				const double Wide = FMath::Tan(FMath::DegreesToRadians(16.0));   // half the lens
-				const double Need = FMath::Max(Far, FMath::Max(HalfWide, HalfHigh * 16.0 / 9.0) / Wide);
-				const int32 Shot = U < 0.35f ? 0 : U < 0.7f ? 1 : 2;
-				KillFar = KillFar <= 0.0 || Shot != KillShot ? Need : FMath::FInterpTo(KillFar, Need, DeltaSeconds, 6.0);
-				KillShot = Shot;
-				Far = KillFar;
+				const CharacterData& Who = Fight->fighter(i).data();
+				const FString Ready = UTF8_TO_TCHAR((i == FilmKiller ? Who.idle : Who.dazeLoop).clip.c_str());
+				Fighters[i]->HoldExtra(Ready, float(FMath::Fmod(Film.WaitedFor(), double(FMath::Max(0.1f, Fighters[i]->ClipLength(Ready))))), 0, kReadyPart);
+				Fighters[i]->CutToFight();
 			}
 		}
-		if (Far > kKillFarthest)   // further off stands the stage's scenery: a wider lens shows as much from here
-		{
-			const double Wide = FMath::Tan(FMath::DegreesToRadians(16.0)) * Far / kKillFarthest;
-			Camera->GetCameraComponent()->SetFieldOfView(FMath::RadiansToDegrees(2.0 * FMath::Atan(Wide)));
-			Far = kKillFarthest;
-		}
-		MoveTo(Look - View.Vector() * Far + Jitter, View);
+		Film.Advance(DeltaSeconds, Killer.anim().time);
+		Film.View(*Fighters[FilmKiller], *Fighters[1 - FilmKiller], Killer.facing(), DeltaSeconds, Loc, Rot);
+		Film.Dress(*Camera->GetCameraComponent());
+		MoveTo(Loc, Rot);
 		return;
 	}
 	// a little above the fighters' waists, looking a touch down at them: little floor, as in MK1
@@ -320,14 +297,20 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 	{
 		if (bZoomTrack)   // between the two, wherever the blow or the throw takes them
 		{
-			const double Giver = HipsHeight(ZoomAttacker), Taker = HipsHeight(1 - ZoomAttacker);
+			// (a move for two goes down to the floor too, and the picture with it)
+			const bool bPaired = Fight->fighter(1 - ZoomAttacker).pairedVictim();
+			const auto Hips = [this, bPaired](int32 i)
+			{
+				return bPaired && Fighters.IsValidIndex(i) ? FMath::Max(kLowestHips, Fighters[i]->Mesh->GetBoneLocation(TEXT("pelvis")).Z + 20.0) : HipsHeight(i);
+			};
+			const double Giver = Hips(ZoomAttacker), Taker = Hips(1 - ZoomAttacker);
 			double Left = A, Right = B, Share = 0.65;   // mostly on the one taking the blow (slammed down, thrown away)
 			float Half = 0.f;
 			if (Fighters.Num() > 1)
 			{
 				// a throw's clips take the bodies where they like (a run-up, a leap, one held up over the other's head),
 				// and a blow throws one of them away: the lens widens as far as it must to keep both in the picture
-				const double Room = Fight->fighter(1 - ZoomAttacker).pairedVictim() ? kThrowRoom : kCloseRoom;
+				const double Room = bPaired ? kThrowRoom : kCloseRoom;
 				Left = Fighters[0]->Mesh->GetBoneLocation(TEXT("pelvis")).X;
 				Right = Fighters[1]->Mesh->GetBoneLocation(TEXT("pelvis")).X;
 				const double Apart = FMath::Abs(Giver - Taker);
@@ -343,9 +326,13 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		}
 		// in quickly, held, out a little slower
 		const float T = 1.f - ZoomFrames / float(ZoomTotal);
-		const float K = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(FMath::Min(T / kZoomIn, (1.f - T) / kZoomOut), 0.f, 1.f), 2.f);
+		const float K = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(FMath::Min(T / ZoomIn, (1.f - T) / kZoomOut), 0.f, 1.f), 2.f);
 		const FVector Off = (Loc - ZoomFocus).RotateAngleAxis(ZoomYaw * K, FVector::UpVector) * (1.0 - ZoomDolly * K);
 		Loc = ZoomFocus + Off;
+		if (bZoomSlow)
+		{
+			Loc.Z += kCloseHigh * K;   // a combo's close-up looks a little down at both
+		}
 		FRotator Aim = (ZoomFocus - Loc).Rotation();
 		Aim.Roll = ZoomRoll;
 		Rot = FQuat::Slerp(Rot.Quaternion(), Aim.Quaternion(), K).Rotator();
@@ -357,6 +344,24 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 	{
 		Intro->Frame(A, B, Loc, Rot, Fov);
 	}
+	if (Kick > 0.01f)
+	{
+		Fov *= 1.f - kKickFov * Kick;
+		Jitter.X += KickSide * kKickPush * Kick;
+		Kick *= FMath::Exp(-DeltaSeconds * kKickFade);
+	}
+	if (bHasLast && DeltaSeconds > 0.f && Fov > 0.f && LastFov > 0.f)
+	{
+		const float Turned = (float(FVector::Dist(Loc, LastLoc)) / kSwingAway + float(Rot.Quaternion().AngularDistance(LastRot))
+			+ FMath::Abs(FMath::Loge(Fov / LastFov))) / (60.f * DeltaSeconds);
+		const float Swing = FMath::Clamp((Turned - kSwingFrom) / (kSwingTo - kSwingFrom), 0.f, 1.f);
+		Camera->GetCameraComponent()->PostProcessSettings.MotionBlurAmount = NoBlurFrames > 0 ? 0.f : BlurBase * FMath::Lerp(1.f, kSwingBlur, Swing);
+	}
+	NoBlurFrames = FMath::Max(0, NoBlurFrames - 1);
+	LastLoc = Loc;
+	LastRot = Rot.Quaternion();
+	LastFov = Fov;
+	bHasLast = true;
 	Camera->GetCameraComponent()->SetFieldOfView(Fov);
 	MoveTo(Loc + Jitter, Rot);
 	if (Intro)

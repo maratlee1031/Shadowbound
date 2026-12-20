@@ -76,18 +76,18 @@ bool FSDArenaStage::Build(UWorld* World, double HalfWidth)
 	}
 	ADirectionalLight* Key = W->SpawnActor<ADirectionalLight>(FVector(0.0, 0.0, 500.0), FRotator(-35.0, -60.0, 0.0));
 	Key->SetMobility(EComponentMobility::Movable);
-	Key->GetComponent()->SetIntensity(6.f);
-	Cast<UDirectionalLightComponent>(Key->GetComponent())->SetForwardShadingPriority(2);   // the one light used for forward shading
+	Key->GetLightComponent()->SetIntensity(6.f);
+	Cast<UDirectionalLightComponent>(Key->GetLightComponent())->SetForwardShadingPriority(2);   // the one light used for forward shading
 	ADirectionalLight* Rim = W->SpawnActor<ADirectionalLight>(FVector(0.0, 0.0, 500.0), FRotator(-20.0, 100.0, 0.0));
 	Rim->SetMobility(EComponentMobility::Movable);
-	Rim->GetComponent()->SetIntensity(3.f);
-	Rim->GetComponent()->SetLightColor(FLinearColor(0.6f, 0.7f, 1.0f));
-	Rim->GetComponent()->SetCastShadows(false);
-	Cast<UDirectionalLightComponent>(Rim->GetComponent())->SetForwardShadingPriority(1);
+	Rim->GetLightComponent()->SetIntensity(3.f);
+	Rim->GetLightComponent()->SetLightColor(FLinearColor(0.6f, 0.7f, 1.0f));
+	Rim->GetLightComponent()->SetCastShadows(false);
+	Cast<UDirectionalLightComponent>(Rim->GetLightComponent())->SetForwardShadingPriority(1);
 	ADirectionalLight* Fill = W->SpawnActor<ADirectionalLight>(FVector(0.0, 0.0, 500.0), FRotator(-10.0, -90.0, 0.0));
 	Fill->SetMobility(EComponentMobility::Movable);
-	Fill->GetComponent()->SetIntensity(1.2f);
-	Fill->GetComponent()->SetCastShadows(false);
+	Fill->GetLightComponent()->SetIntensity(1.2f);
+	Fill->GetLightComponent()->SetCastShadows(false);
 
 	APostProcessVolume* PP = W->SpawnActor<APostProcessVolume>();
 	PP->bUnbound = true;

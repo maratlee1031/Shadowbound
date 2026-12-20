@@ -21,15 +21,30 @@ public class Shadowbound : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AssetRegistry" });
 		// the screens and the fight HUD are UMG widgets (UUserWidget) written in C++
 		PublicDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "Json" });
-		// effects: Niagara systems and geometry caches (the Alembic blood)
-		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache" });
+		// effects: Niagara systems, geometry caches (the Alembic blood) and the light behind a swing (USDSwingTrail)
+		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache", "IKRig", "ProceduralMeshComponent" });
+		// how many shaders are still being made ready (FSDLoadingScreen)
+		PrivateDependencyModuleNames.Add("RHI");
 		// the two-bone solver that keeps the feet on their spot (FSDFootPlant)
-		PrivateDependencyModuleNames.Add("AnimationCore");
+		PrivateDependencyModuleNames.AddRange(new string[] { "MoviePlayer", "AnimationCore", "ChaosCloth", "ClothingSystemRuntimeInterface" });
 
 		string repo = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", ".."));
 		string src = Path.Combine(repo, "src");
 		PublicIncludePaths.Add(src);
-		PublicDefinitions.Add("SD_REPO_DIR=\"" + repo.Replace('\\', '/') + "\"");
+		if (Target.bBuildEditor)
+		{
+			// the editor reads data/ where it is (FSDFiles) ...
+			PublicDefinitions.Add("SD_REPO_DIR=\"" + repo.Replace('\\', '/') + "\"");
+		}
+		else
+		{
+			// ... and a packaged game has its own copy beside its program
+			string data = Path.Combine(repo, "data");
+			foreach (string file in Directory.GetFiles(data, "*", SearchOption.AllDirectories))
+			{
+				RuntimeDependencies.Add("$(TargetOutputDir)/data/" + Path.GetRelativePath(data, file).Replace('\\', '/'), file, StagedFileType.NonUFS);
+			}
+		}
 
 		string gen = Path.Combine(ModuleDirectory, "CoreGenerated");
 		Directory.CreateDirectory(gen);

@@ -6,7 +6,7 @@
 // The arena the fight stands in, built from the engine's basic shapes: a dark stone floor, a back wall with
 // pillars, the invisible walls at the stage's edges (where the fight core stops the fighters: corner
 // pressure), a key, a rim and a fill light, and a plain exposure without motion blur. The stage when no
-// other place is chosen, or the cave is not there.
+// other place is asked for, or its map is not there.
 class FSDArenaStage : public FSDFightStage
 {
 public:

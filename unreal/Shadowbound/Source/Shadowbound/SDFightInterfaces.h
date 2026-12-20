@@ -20,14 +20,12 @@ struct FSDMatchResult;
 struct FSDFighterStatus
 {
 	FString Id;                // character id in data/kombat.json ("murdock")
-	int32 Skin = 0;            // its look (FSDCharacterInfo::WithSkin)
 	FString Name;              // the name to show (may be Chinese: needs a font with Chinese glyphs)
 	int32 Health = 0;
 	int32 MaxHealth = 1;
 	int32 Meter = 0;           // 0 .. MeterBars * MeterPerBar
 	int32 MeterBars = 2;
 	int32 MeterPerBar = 100;
-	bool bFatalBlowReady = false;
 	bool bDazed = false;       // at no health, waiting for its EXECUTION
 	int32 Combo = 0;           // hits of this fighter's current combo (0 when not comboing)
 	int32 ComboDamage = 0;     // damage that combo has done, in health points
@@ -43,11 +41,12 @@ struct FSDFightStatus
 	int32 Winner = -1;              // 0 / 1 once one fighter has finished the other, else -1
 	int32 Frame = 0;                // fight frames since the round started (60 a second)
 	bool bPaused = false;
+	bool bExecuting = false;        // an execution is being played (up to its last picture)
 };
 
 enum class ESDFightEventType : uint8
 {
-	Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FatalBlow, Armor, FinishHim, Fatality, KO
+	Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FinishHim, Fatality, KO
 };
 
 // Something that happened between the fighters this frame
@@ -62,7 +61,7 @@ struct FSDFightEvent
 	bool bPunish = false;                     // it hit the other in its recovery or a miss ("PUNISH")
 	bool bCloseUp = false;                    // a flashy blow the camera closes in on
 	bool bPerfect = false;                    // a Block at the last moment ("PERFECT BLOCK")
-	int32 Frames = 0;                         // Throw, Fatality: how long the two will be in it; FatalBlow: till its last blow
+	int32 Frames = 0;                         // Throw, Fatality: how long the two will be in it
 	FVector Location = FVector::ZeroVector;   // where the blow landed, in the world
 };
 
@@ -98,6 +97,8 @@ public:
 
 	// freezes the fight (the pause menu, the "ROUND 1 ... FIGHT" intro, time over); the camera still moves
 	virtual void SetFightPaused(bool bPaused) = 0;
+	// the fight runs, but neither side's input reaches it (the two stand in their stances, the computer's too)
+	virtual void HoldInputs(bool bHold) = 0;
 	virtual bool IsFightPaused() const = 0;
 
 	// the camera's look at the two before a round: the left fighter's face filling the picture, held still
@@ -109,20 +110,17 @@ public:
 	// whose face (or body) the shot is holding on (0 or 1; 2: both at once; -1: neither, between them or
 	// after), and for how many seconds more
 	virtual int32 GetIntroFace(float& SecondsLeft) const = 0;
-
-	// the match's end, as MK1 shows it: the loser gone, the camera close on the winner while it plays its
-	// victory clip (data/kombat.json "victory"), slowing almost to a stop on its last pose; the fight stands
-	// still meanwhile (-1 stops it)
-	virtual void PlayVictoryShot(int32 Winner) = 0;
-	virtual bool IsVictoryShotOn() const = 0;
-	// the winner has come to its last pose: the moment for "<NAME> WINS"
-	virtual bool IsVictoryPosed() const = 0;
+	// the picture held black (true) while the stage is drawn behind it, so it can finish loading out of sight
+	// (its textures, shaders and light: FSDStageWarmup); false lets go of the black
+	virtual void HoldBlack(bool bHold) = 0;
+	// the stage held behind the black is ready to be seen (always true when nothing is held)
+	virtual bool IsStageReady() const = 0;
 
 	// on its own the host starts a new fight a few seconds after a KO. The round manager turns this
 	// off and decides itself: StartRound for the next round, or EndMatch when someone has won
 	virtual void SetAutoRestart(bool bOn) = 0;
 
-	// the match is over: the result goes to the game instance and the result screen opens
+	// the match is over: the fight stands still, and its result comes up over the last picture (ASDResultMenu)
 	virtual void EndMatch(const FSDMatchResult& Result) = 0;
 
 	// the host of the world this object is in (nullptr outside a fight map)

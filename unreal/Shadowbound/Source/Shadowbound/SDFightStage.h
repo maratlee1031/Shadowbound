@@ -23,11 +23,13 @@ class FSDFightStage
 public:
 	virtual ~FSDFightStage() = default;
 
-	// the stage for a place id ("temple", "forest": a place in the cave; "arena"), built in World. An unknown id,
-	// or a cave that cannot be loaded (the pack is not in the project), gives the plain arena.
+	// the stage for a place id ("dojo": FSDPlace; "arena"), built in World. An unknown id, or a place whose map
+	// cannot be loaded (its pack is not in the project), gives the plain arena.
 	// HalfWidth: cm from the stage's middle to each edge, as the fight core has it
 	static TUniquePtr<FSDFightStage> Make(UWorld* World, const FString& Id, double HalfWidth);
 
+	// cm from the stage's middle to each edge, here: the fight core's own, unless the place has less room
+	virtual double HalfWidth(double Usual) const { return Usual; }
 	// what it is (for the log)
 	virtual FString Describe() const = 0;
 	// each frame, after the fighters have moved: lights that follow them, ...

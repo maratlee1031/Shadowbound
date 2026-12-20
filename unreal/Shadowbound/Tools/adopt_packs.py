@@ -3,8 +3,10 @@
 # - other Frank packs and the boxing pack, for Murdock (Frank Fighting Set 3)
 # - the dual-sword pack's attacks and Frank's knock-outs, for TwinBlast (the dual-blade pack)
 # - the katana and the tachi packs for the Oni, the sword and shield packs for the knight, the spear packs for Aurora,
-#   the dagger packs for Countess and the kung fu pack for the monk (Frank Fighting Set 3: they share Murdock's hits
+#   the dagger packs for the Cyborg and the kung fu pack for the monk (Frank Fighting Set 3: they share Murdock's hits
 #   and falls)
+# - the sword-and-shield Protector pack for the knight, the female spear and the halberd packs for Aurora (each
+#   pack's root-motion clips only: its in-place ones have the same names, in a folder of their own)
 #   UnrealEditor-Cmd Shadowbound.uproject -run=pythonscript -script=Tools/adopt_packs.py -unattended -nullrhi
 # env SD_ADOPT: comma list of content folders from PACKS (default: every one)
 # Copied once by hand the same way (the skeleton swapped onto a duplicate, each clip under its own name), and used
@@ -23,6 +25,9 @@ FRANK = ('/Game/Frank_Fighting_Set3/Skeletal_Meshes/Frank_Fighting_Set3_SK_Meshe
 BLADES = ('/Game/Orientalism_Dual_Blade_Anim_Set/Animation/Skeleton/SK_Mannequin', '/Game/Orientalism_Dual_Blade_Anim_Set/Animation/Extra')
 NODACHI = '/Game/Nodachi/Demo/Characters/'
 SPEAR = '/Game/Spear/Demo/Characters/'
+FSPEAR = '/Game/Female_Spear_WM/DEMO/Characters/'
+FSPEAR_RIG = (FSPEAR + 'Mannequins/Meshes/SKM_Quinn', FSPEAR + 'Mannequin_UE4/Meshes/SK_Mannequin',
+              FSPEAR + 'Mannequin_UE4/Rigs/RTG_UE5Manny_UE4Manny')
 # target: whose set it joins. folder: under its Extra. prefix: put in front of the clips' names (packs with plain
 # ones: attack01, AS_Combo_Attack_01_01, ...). retargeter: for packs on the UE5 mannequin, which has other bones
 # (source mesh, target mesh, IK retargeter); the others have the same bones and only change skeleton.
@@ -48,7 +53,19 @@ PACKS = {
         SPEAR + 'Mannequins/Meshes/SKM_Manny', SPEAR + 'Mannequin_UE4/Meshes/SK_Mannequin',
         SPEAR + 'Mannequin_UE4/Rigs/RTG_UE5Manny_UE4Manny')),
     '/Game/Dual_Sword/Animations/Sequence/02_Attack': Pack(BLADES, 'Dual_Sword'),
+    '/Game/Dual_Sword/Animations/Sequence/01_Idle': Pack(BLADES, 'Dual_Sword'),   # its upright idles, for the select screen
     '/Game/Frank_Damages/Animations/07_KnockOut': Pack(BLADES, 'Frank_KnockOut', 'Blades_'),
+    '/Game/Protector/Protector/Battle/Root': Pack(FRANK, 'Protector'),
+    '/Game/Protector/Protector/Hit/Root': Pack(FRANK, 'Protector'),
+    '/Game/Protector/Protector/Battle/Execution/Sword/Root': Pack(FRANK, 'Protector'),
+    '/Game/Female_Spear_WM/Female_Spear/Attack/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),
+    '/Game/Female_Spear_WM/Female_Spear/Execution/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),
+    '/Game/Female_Spear_WM/Female_Spear/Hit/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),
+    '/Game/Female_Spear_WM/Female_Spear/Dodge/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),
+    '/Game/Female_Spear_WM/Female_Spear/Defense/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),   # Aurora's guard stance and walks
+    '/Game/Female_Spear_WM/Female_Spear/Movement/Walk/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),
+    '/Game/Female_Spear_WM/Female_Spear/Movement/Crouch/Root': Pack(FRANK, 'Female_Spear', '', FSPEAR_RIG),
+    '/Game/ARPG_Pack/ARPG_Halberd/Animations': Pack(FRANK, 'Halberd'),
 }
 if 'SD_ADOPT' in os.environ:
     PACKS = {p: PACKS[p] for p in os.environ['SD_ADOPT'].split(',')}

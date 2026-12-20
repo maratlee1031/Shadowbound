@@ -1,10 +1,13 @@
 #include "SDFightFx.h"
 
+#include "SDAfterimage.h"
+
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -12,11 +15,42 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "UObject/StrongObjectPtr.h"
+#include "SDBloodBurst.h"
 #include "SDFightCamera.h"
+#include "SDFateStage.h"
 #include "SDFighterActor.h"
-#include "SDHitSpark.h"
+#include "SDPreload.h"
+#include "SDShockwave.h"
 
 using namespace sd::fight;
+
+namespace
+{
+	const FLinearColor kBlinkColor(0.5f, 0.62f, 0.8f);   // the blur of a blink
+
+	// a splash on a blow, bursts growing with the blow (the user's effect pack, Content/RealisticBlood)
+	const TCHAR* const kBloodSystems[4] = {
+		TEXT("/Game/RealisticBlood/Splash/Niagara/NS_BloodSplash_Low.NS_BloodSplash_Low"),
+		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_Low.NS_BloodBurst_Low"),
+		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_Med.NS_BloodBurst_Med"),
+		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_High.NS_BloodBurst_High"),
+	};
+	const TCHAR* const kImpactFrames =
+		TEXT("/Game/Vefects/Easy_Impact_Frames/VFX/Frames/Particles/NS_Impact_Frame_Advanced_10_Always.NS_Impact_Frame_Advanced_10_Always");
+
+	// a pack's effect, kept once read (null, looked for once only: its pack isn't in the project)
+	UNiagaraSystem* Effect(const TCHAR* Path)
+	{
+		static TMap<FString, TStrongObjectPtr<UNiagaraSystem>> Read;
+		if (const TStrongObjectPtr<UNiagaraSystem>* Known = Read.Find(Path))
+		{
+			return Known->Get();
+		}
+		UNiagaraSystem* System = LoadObject<UNiagaraSystem>(nullptr, Path);
+		Read.Add(Path, TStrongObjectPtr<UNiagaraSystem>(System));
+		return System;
+	}
+}
 
 void USDFightFx::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDFightCamera* InCamera)
 {
@@ -64,27 +98,117 @@ void USDFightFx::Watch(const sd::fight::Fight& InFight)
 	bShownHidden[0] = bShownHidden[1] = false;
 }
 
-bool USDFightFx::NoteHidden(int32 Index, bool bHidden, const FVector& At)
+void USDFightFx::WantAll(FSDPreload& Preload)
 {
-	if (Index < 0 || Index > 1 || bHidden == bShownHidden[Index])
+	for (const TCHAR* Path : kBloodSystems)
+	{
+		Preload.Want(Path);
+	}
+	Preload.Want(kImpactFrames);
+	ASDBloodBurst::WantAll(Preload);
+	ASDShockwave::WantAll(Preload);
+	ASDAfterimage::WantAll(Preload);
+}
+
+void USDFightFx::Rehearse(const FVector& At)
+{
+	EndRehearsal();
+	UWorld* World = GetWorld();
+	TArray<const TCHAR*> Systems(kBloodSystems, UE_ARRAY_COUNT(kBloodSystems));
+	Systems.Add(kImpactFrames);
+	for (const TCHAR* Path : Systems)
+	{
+		if (UNiagaraSystem* System = Effect(Path))
+		{
+#if WITH_EDITOR
+			System->WaitForCompilationComplete();
+#endif
+			if (UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, At))
+			{
+				Fx->AdvanceSimulation(6, 1.f / 60.f);   // (the world's own time stands nearly still meanwhile)
+				RehearsedFx.Add(Fx);
+			}
+		}
+	}
+	Rehearsed.Add(ASDBloodBurst::Spawn(World, false, At, 1.0));
+	Rehearsed.Add(ASDBloodBurst::Spawn(World, true, At, 1.0));
+	Rehearsed.Add(ASDShockwave::Spawn(World, At, kWaveHeavy, kPushHeavy));
+	for (int32 i = 0; i < Fighters.Num(); ++i)
+	{
+		Rehearsed.Add(ASDAfterimage::Spawn(World, Fighters[i]->Shown(), FVector(40.0, 0.0, 0.0), kBlinkColor));
+		Fighters[i]->MakeAura(i);
+	}
+}
+
+void USDFightFx::EndRehearsal()
+{
+	for (const TWeakObjectPtr<AActor>& A : Rehearsed)
+	{
+		if (A.IsValid())
+		{
+			A->Destroy();
+		}
+	}
+	for (const TWeakObjectPtr<UNiagaraComponent>& Fx : RehearsedFx)
+	{
+		if (Fx.IsValid())
+		{
+			Fx->DestroyComponent();
+		}
+	}
+	Rehearsed.Reset();
+	RehearsedFx.Reset();
+}
+
+bool USDFightFx::NoteHidden(const Fighter& F, int32 Index)
+{
+	if (Index < 0 || Index > 1 || !Fighters.IsValidIndex(Index) || F.hidden() == bShownHidden[Index])
 	{
 		return false;
 	}
-	bShownHidden[Index] = bHidden;
-	SpawnPuff(At);
+	bShownHidden[Index] = F.hidden();
+	const sd::fight::Paired* Move = F.paired();
+	if (!Move || Move->behindAt < 0.0)
+	{
+		SpawnPuff(FVector(F.x(), 0.0, F.bodyHeight() + 10.0));
+	}
+	else if (F.hidden())   // (its body is still drawn where it was: F is already where it will come back)
+	{
+		USkeletalMeshComponent* Body = Fighters[Index]->Shown();
+		ASDAfterimage::Spawn(GetWorld(), Body, FVector(F.x() - Body->GetComponentLocation().X, 0.0, 0.0), kBlinkColor);
+	}
 	return true;
+}
+
+double USDFightFx::BladeHeight(const FightEvent& E, const Fighter& A, const Fighter& V, double WoundX) const
+{
+	const sd::fight::AttackData* Blow = A.data().attack(E.attack);
+	if (E.paired || V.airborne() || !Blow || Blow->hit.limb.rfind("blade", 0) != 0 || !Fighters.IsValidIndex(E.attacker))
+	{
+		return E.z;
+	}
+	// a blade's blow lands where the blade is seen: where it crosses the body that was hit (the clip's own
+	// measure of it, taken on another skeleton, is only near that), on that body, a tip stopping just short of
+	// it counted
+	double Z = E.z;
+	if (!Fighters[E.attacker]->BladeCrossing(WoundX, E.z, V.data().width * 0.6, Z))
+	{
+		return E.z;
+	}
+	const double Top = V.crouching() ? sd::fight::HitInfo::kCrouchTop : 170.0 * V.data().meshScale;
+	return FMath::Clamp(Z, 20.0, Top);
 }
 
 void USDFightFx::onFightEvent(const FightEvent& E)
 {
 	if (E.type == FightEvent::Type::FinishHim || E.type == FightEvent::Type::KO || E.type == FightEvent::Type::Fatality
-		|| E.type == FightEvent::Type::FatalBlow || E.type == FightEvent::Type::Throw)
+		|| E.type == FightEvent::Type::Throw)
 	{
 		return;   // (words and camera work: the HUD's and USDFightCamera's)
 	}
 	if (E.type == FightEvent::Type::ThrowEscape)   // hands knocked away
 	{
-		ASDHitSpark::Spawn(GetWorld(), FVector(E.x, 0.0, E.z), 80.f, FLinearColor(1.f, 0.95f, 0.85f), 0.22f);
+		ASDShockwave::Spawn(GetWorld(), FVector(E.x, 0.0, E.z), kWaveLight, kPushLight, 0.32f);
 		return;
 	}
 	if (E.type == FightEvent::Type::Block)
@@ -96,16 +220,23 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 		return;
 	}
 	const Fighter& A = Fight->fighter(E.attacker);
-	const FVector At(E.x, 0.0, E.z);
 	const Fighter& V = Fight->fighter(1 - E.attacker);
-	// MK1's hit spark: a see-through pale flash where the blow lands, bigger for a heavy one or a close-up, red-tinged
-	// on a Kounter
-	const FLinearColor SparkTint = E.counter ? FLinearColor(1.f, 0.5f, 0.45f) : FLinearColor(0.8f, 0.9f, 1.f);
-	ASDHitSpark::Spawn(GetWorld(), At, E.closeup ? 120.f : FMath::Min(65.f + 0.4f * E.damage, 95.f), SparkTint, E.closeup ? 0.28f : 0.22f);
-	// blood, the way MK has it: a little on every blow, a burst on a close-up, a lot in a fatality. It comes
+	const double WoundX = V.x() - A.facing() * V.data().width * 0.4;
+	const double Z = BladeHeight(E, A, V, WoundX);
+	const FVector At(E.x, 0.0, Z);
+	// the air bends round where it lands: ripples running out, more on a heavy blow, the most on a close-up. No flash
+	if (E.closeup)
+	{
+		ASDShockwave::Spawn(GetWorld(), At, kWaveClose, kPushClose, 0.26f);
+	}
+	else
+	{
+		ASDShockwave::Spawn(GetWorld(), At, E.heavy ? kWaveHeavy : kWaveLight, E.heavy ? kPushHeavy : kPushLight, E.heavy ? 0.42f : 0.32f);
+	}
+	// blood, the way MK has it: a little on every blow, a burst on a close-up, a lot in an execution. It comes
 	// out of the body that was hit, just behind where the blow landed (not out of the attacker's fist, not
 	// out of the victim's back), and flies on the way the blow went
-	FVector Wound(V.x() - A.facing() * V.data().width * 0.4, 0.0, E.z);
+	FVector Wound(WoundX, 0.0, Z);
 	if (E.paired && Fighters.IsValidIndex(1 - E.attacker))   // (held up, thrown, on the floor: wherever the body is)
 	{
 		const FVector Body = Fighters[1 - E.attacker]->Mesh->GetBoneLocation(TEXT("spine_02"));
@@ -113,9 +244,10 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	}
 	const double Out = A.facing();
 	const bool Fatal = E.paired && Camera && Camera->IsFatalityPlaying();
-	if (Fatal && E.hitstop > 2)
+	if (Fatal && (E.last || E.hitstop > 2))   // an execution: the liquid blood, if its pack is there
 	{
-		if (!SpawnPackBlood(Wound, Out, 3, 1 - E.attacker)) SpawnBlood(Wound, Out, 90, 1.8f);
+		const FVector Near = Wound + FVector(0.0, 25.0, 0.0);   // (the side the camera sees)
+		if (!ASDBloodBurst::Spawn(GetWorld(), E.last, Near, Out) && !SpawnPackBlood(Wound, Out, 3, 1 - E.attacker)) SpawnBlood(Wound, Out, 90, 1.8f);
 	}
 	else if (E.closeup)
 	{
@@ -128,6 +260,10 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	else
 	{
 		if (!SpawnPackBlood(Wound, Out, 0, 1 - E.attacker)) SpawnBlood(Wound, Out, 6 + E.damage / 6, 1.f);
+	}
+	if (Fatal && E.last)
+	{
+		FlashFrames(Wound);
 	}
 }
 
@@ -148,22 +284,9 @@ bool USDFightFx::SpawnPackBlood(const FVector& At, double Facing, int32 Level, i
 {
 	constexpr double kBloodRise = 25.0;   // degrees up
 	constexpr double kBloodLean = 60.0;   // degrees towards the camera
-	// a splash on a blow, bursts growing with the blow (the user's effect pack, Content/RealisticBlood)
-	static const TCHAR* const kSystems[4] = {
-		TEXT("/Game/RealisticBlood/Splash/Niagara/NS_BloodSplash_Low.NS_BloodSplash_Low"),
-		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_Low.NS_BloodBurst_Low"),
-		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_Med.NS_BloodBurst_Med"),
-		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_High.NS_BloodBurst_High"),
-	};
-	static TStrongObjectPtr<UNiagaraSystem> Loaded[4];
-	static bool bTried[4] = {false, false, false, false};
 	const int32 L = FMath::Clamp(Level, 0, 3);
-	if (!bTried[L])
-	{
-		bTried[L] = true;
-		Loaded[L].Reset(LoadObject<UNiagaraSystem>(nullptr, kSystems[L]));
-	}
-	if (!Loaded[L])
+	UNiagaraSystem* Spray = Effect(kBloodSystems[L]);
+	if (!Spray)
 	{
 		return false;
 	}
@@ -178,7 +301,7 @@ bool USDFightFx::SpawnPackBlood(const FVector& At, double Facing, int32 Level, i
 		Yaw += kBloodLean * Side * (Facing > 0.0 ? 1.0 : -1.0);
 		From.Y += Side * 20.0;
 	}
-	UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Loaded[L].Get(), From, FRotator(kBloodRise, Yaw, 0.0));
+	UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Spray, From, FRotator(kBloodRise, Yaw, 0.0));
 	// less blood than the pack's own: its main burst and the spots left out, the smaller second burst kept (a fatality keeps them all)
 	if (Fx && L < 3)
 	{
@@ -218,6 +341,17 @@ bool USDFightFx::SpawnPackBlood(const FVector& At, double Facing, int32 Level, i
 	return true;
 }
 
+void USDFightFx::FlashFrames(const FVector& At)
+{
+	if (UNiagaraSystem* Frames = Effect(kImpactFrames))
+	{
+		if (UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Frames, At))
+		{
+			Fx->GetOwner()->Tags.AddUnique(USDFateStage::KeepTag);
+		}
+	}
+}
+
 void USDFightFx::SpawnBlood(const FVector& At, double Facing, int32 Count, float Power)
 {
 	for (int32 i = 0; i < Count; ++i)
@@ -238,6 +372,14 @@ void USDFightFx::SpawnBlood(const FVector& At, double Facing, int32 Count, float
 
 void USDFightFx::Advance(float DeltaSeconds)
 {
+	// an execution's blood hangs in the air with its slow motion
+	if (Camera && Camera->IsFatalityPlaying())
+	{
+		for (TActorIterator<ASDBloodBurst> It(GetWorld()); It; ++It)
+		{
+			It->CustomTimeDilation = FMath::Clamp(float(Camera->TimeScale()) * 1.5f, kBloodSlowest, 1.f);
+		}
+	}
 	// the pack's blood rides along with the bone it came out of (moved, not turned: it doesn't spin when
 	// the body flips over); gone once the effect is done
 	for (int32 i = Following.Num() - 1; i >= 0; --i)

@@ -1,10 +1,12 @@
 #include "SDGameInstance.h"
+#include "SDFiles.h"
+#include "SDLoadingScreen.h"
 
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "SDCoreIncludes.h"
 
-TArray<FSDPropInfo> FSDPropInfo::Of(const sd::fight::CharacterData& Character, int32 Skin)
+TArray<FSDPropInfo> FSDPropInfo::Of(const sd::fight::CharacterData& Character)
 {
 	TArray<FSDPropInfo> Out;
 	for (const sd::fight::CharacterData::Prop& P : Character.props)
@@ -15,14 +17,16 @@ TArray<FSDPropInfo> FSDPropInfo::Of(const sd::fight::CharacterData& Character, i
 		Prop.Location = FVector(P.loc[0], P.loc[1], P.loc[2]);
 		Prop.Rotation = FRotator(P.rot[0], P.rot[1], P.rot[2]);
 		Prop.Scale = float(P.scale);
+		Prop.Pommel = FVector(P.pommel[0], P.pommel[1], P.pommel[2]);
+		Prop.Guard = FVector(P.guard[0], P.guard[1], P.guard[2]);
+		Prop.Hold = UTF8_TO_TCHAR(P.hold.c_str());
 		for (const std::string& Word : P.material)
 		{
 			Prop.Material.Add(UTF8_TO_TCHAR(Word.c_str()));
 		}
 		Out.Add(Prop);
 	}
-	const bool bOwnLook = Skin < 1 || Skin > int32(Character.skins.size());
-	for (const std::string& Model : bOwnLook ? Character.wear : Character.skins[Skin - 1].wear)
+	for (const std::string& Model : Character.wear)
 	{
 		FSDPropInfo Worn;
 		Worn.MeshPath = UTF8_TO_TCHAR(Model.c_str());
@@ -44,8 +48,7 @@ const TArray<FSDCharacterInfo>& USDGameInstance::GetRoster()
 	{
 		try
 		{
-			const std::string Data = std::string(SD_REPO_DIR) + "/data/";
-			const sd::fight::KombatLibrary Library = sd::fight::KombatLibrary::fromFiles(Data + "kombat.json", Data + "kombat_clips.json");
+			const sd::fight::KombatLibrary Library = FSDFiles::Library();
 			for (const auto& [Id, Character] : Library.characters())
 			{
 				if (!Character.selectable)
@@ -56,24 +59,15 @@ const TArray<FSDCharacterInfo>& USDGameInstance::GetRoster()
 				Info.Id = UTF8_TO_TCHAR(Id.c_str());
 				Info.Name = UTF8_TO_TCHAR(Character.name.c_str());
 				Info.MeshPath = UTF8_TO_TCHAR(Character.mesh.c_str());
+				Info.ModelPath = UTF8_TO_TCHAR(Character.model.c_str());
+				Info.RetargeterPath = UTF8_TO_TCHAR(Character.retargeter.c_str());
 				Info.AnimFolder = UTF8_TO_TCHAR(Character.animFolder.c_str());
 				Info.IdleClip = UTF8_TO_TCHAR(Character.idle.clip.c_str());
 				Info.Scale = float(Character.meshScale);
+				Info.bCloth = Character.cloth;
 				for (const std::string& Word : Character.hideMaterials)
 				{
 					Info.HideMaterials.Add(UTF8_TO_TCHAR(Word.c_str()));
-				}
-				for (const sd::fight::CharacterData::Skin& S : Character.skins)
-				{
-					FSDSkinInfo Skin;
-					Skin.Name = UTF8_TO_TCHAR(S.name.c_str());
-					Skin.MeshPath = UTF8_TO_TCHAR(S.mesh.c_str());
-					for (const std::string& Word : S.hideMaterials)
-					{
-						Skin.HideMaterials.Add(UTF8_TO_TCHAR(Word.c_str()));
-					}
-					Skin.Props = FSDPropInfo::Of(Character, Info.Skins.Num() + 1);
-					Info.Skins.Add(Skin);
 				}
 				Info.Props = FSDPropInfo::Of(Character);
 				Roster.Add(Info);
@@ -94,7 +88,6 @@ const TCHAR* USDGameInstance::MapOf(ESDScreen Screen)
 	case ESDScreen::Title: return TEXT("/Game/SD/Maps/Title");
 	case ESDScreen::Select: return TEXT("/Game/SD/Maps/Select");
 	case ESDScreen::Fight: return TEXT("/Game/SD/Maps/Arena");
-	case ESDScreen::Result: return TEXT("/Game/SD/Maps/Result");
 	}
 	return TEXT("/Game/SD/Maps/Arena");
 }
@@ -102,6 +95,22 @@ const TCHAR* USDGameInstance::MapOf(ESDScreen Screen)
 void USDGameInstance::OpenScreen(ESDScreen Screen)
 {
 	UGameplayStatics::OpenLevel(this, FName(MapOf(Screen)));
+}
+
+void USDGameInstance::Init()
+{
+	Super::Init();
+	Loading = MakeShared<FSDLoadingScreen>();
+	Loading->Start(this);
+}
+
+void USDGameInstance::Shutdown()
+{
+	if (Loading)
+	{
+		Loading->Stop();
+	}
+	Super::Shutdown();
 }
 
 USDGameInstance* USDGameInstance::Get(const UObject* WorldContext)

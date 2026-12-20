@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "SDShockwave.generated.h"
 
+class FSDPreload;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
@@ -21,6 +22,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ShouldTickIfViewportsOnly() const override { return true; }
 
+	// its material, to be had ready before the first blow
+	static void WantAll(FSDPreload& Preload);
 	// one at At: Size cm across at its widest, Strength how far it pushes (M_Shockwave's Strength)
 	static ASDShockwave* Spawn(UWorld* World, const FVector& At, float Size, float Strength, float Life = 0.28f);
 

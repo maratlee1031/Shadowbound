@@ -9,6 +9,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SDPreload.h"
 
 namespace
 {
@@ -26,6 +27,11 @@ ASDShockwave::ASDShockwave()
 	Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Quad->SetCastShadow(false);
 	Quad->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, kPlane));
+}
+
+void ASDShockwave::WantAll(FSDPreload& Preload)
+{
+	Preload.Want(kMaterial);
 }
 
 ASDShockwave* ASDShockwave::Spawn(UWorld* World, const FVector& At, float InSize, float InStrength, float InLife)
@@ -66,6 +72,7 @@ void ASDShockwave::Show(float T)
 		{
 			Mid = UMaterialInstanceDynamic::Create(Base, this);
 			Quad->SetMaterial(0, Mid);
+			Mid->SetScalarParameterValue(TEXT("Seed"), FMath::FRand() * 100.f);   // each one uneven in its own way
 		}
 	}
 	SetActorScale3D(FVector(Size / 100.f));

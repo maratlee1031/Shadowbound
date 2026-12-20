@@ -33,8 +33,7 @@ FrameInput FSDPadInput::nextInput(const Fight&, int)
 	if (Down(EKeys::K) || Down(EKeys::Gamepad_FaceButton_Right)) Held |= kButton4;    // ○
 	if (Down(EKeys::L) || Down(EKeys::Gamepad_RightTrigger) || Down(EKeys::Gamepad_RightShoulder)) Held |= kBlock;   // RT 擋
 	if (Down(EKeys::O) || Down(EKeys::Gamepad_LeftShoulder)) Held |= kThrow;                                           // LB 摔
-	if (Down(EKeys::Gamepad_LeftTrigger)) Held |= kStance;                                                               // LT (+RT: fatal blow)
-	if (Down(EKeys::P)) Held |= kStance | kBlock;                                                                        // keyboard fatal blow
+	if (Down(EKeys::Y) || Down(EKeys::Gamepad_RightThumbstick)) Held |= kSuper;                                          // R3: a bar of meter, a boost
 	In.held = Held;
 	for (const FKey& K : {EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top, EKeys::Gamepad_FaceButton_Bottom,
 						  EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})
@@ -168,12 +167,6 @@ FrameInput FSDScriptInput::nextInput(const Fight& InFight, int Self)
 		ScriptWait = 0;
 		return FrameInput();
 	}
-	// "BF2!": a special enhanced (擋 pressed right after the button)
-	const bool bEnhance = Tok.EndsWith(TEXT("!"));
-	if (bEnhance)
-	{
-		Tok.LeftChopInline(1);
-	}
 	if (Tok == TEXT("air"))
 	{
 		bScriptWaitAir = true;
@@ -218,10 +211,10 @@ FrameInput FSDScriptInput::nextInput(const Fight& InFight, int Self)
 		ScriptWait = 6;
 		return nextInput(InFight, Self);
 	}
-	if (Tok == TEXT("T") || Tok == TEXT("BT") || Tok == TEXT("FB"))
+	if (Tok == TEXT("T") || Tok == TEXT("BT") || Tok == TEXT("BO"))
 	{
 		FrameInput S = Tok == TEXT("BT") ? Stick(TEXT('B')) : FrameInput();
-		S.held = Tok == TEXT("FB") ? uint8(kBlock | kStance) : uint8(kThrow);
+		S.held = Tok == TEXT("BO") ? uint8(kSuper) : uint8(kThrow);   // BO: a boost
 		Queue(S);
 		Queue(FrameInput());
 		ScriptWait = 10;
@@ -238,15 +231,7 @@ FrameInput FSDScriptInput::nextInput(const Fight& InFight, int Self)
 		Last.held = B == TEXT('1') ? kButton1 : B == TEXT('2') ? kButton2 : B == TEXT('3') ? kButton3 : kButton4;
 		Queue(Last);
 		Queue(FrameInput());
-		if (bEnhance)
-		{
-			FrameInput Bl;
-			Bl.held = kBlock;
-			Queue(FrameInput());
-			Queue(Bl);
-			Queue(FrameInput());
-		}
-		bPendingPress = !bEnhance;   // (an enhanced one has begun long before its presses are through)
+		bPendingPress = true;
 		return nextInput(InFight, Self);
 	}
 	const TCHAR Dir = Tok.Len() > 1 ? Tok[0] : TEXT(' ');

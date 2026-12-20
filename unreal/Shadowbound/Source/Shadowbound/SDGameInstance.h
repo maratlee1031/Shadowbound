@@ -12,7 +12,6 @@ enum class ESDScreen : uint8
 	Title,    // /Game/SD/Maps/Title   press any button
 	Select,   // /Game/SD/Maps/Select  pick the two characters
 	Fight,    // /Game/SD/Maps/Arena   the fight
-	Result,   // /Game/SD/Maps/Result  who won; fight again or back to select
 };
 
 enum class ESDInputDevice : uint8 { Pad, Keyboard, Phone };
@@ -24,10 +23,10 @@ enum class ESDFinishKind : uint8 { KO, Fatality, TimeOver };
 struct FSDMatchSetup
 {
 	FString Characters[2] = {TEXT("murdock"), TEXT("murdock")};   // character ids in data/kombat.json
-	int32 Skins[2] = {0, 0};   // each one's look (FSDCharacterInfo::WithSkin; 0: its own)
-	FString Stage = TEXT("arena");
+	FString Stage = TEXT("dojo");   // the place (FSDPlace::Main)
 	bool bVersusCpu = true;    // the right side is played by the computer
 	bool bPractice = false;    // training: the right side is a dummy that never runs out of health
+	bool bLessons = false;     // ... with the move lessons (a list of the moves, a pad showing how to do each)
 	int32 CpuLevel = 1;        // 0 easy, 1 normal, 2 hard
 	int32 RoundsToWin = 2;     // best of three
 	int32 RoundSeconds = 90;
@@ -54,62 +53,48 @@ struct FSDPropInfo
 	float Scale = 1.f;
 	TArray<FString> Material;   // drawn in the wearer's own material whose name contains one of these, or in the one at this path
 	bool bWorn = false;         // on the whole body, moving with its bones (hair, a hat), not at a socket
+	FVector Pommel = FVector::ZeroVector;   // a weapon for both hands: its grip's two ends (CharacterData::Prop)
+	FVector Guard = FVector::ZeroVector;
+	FString Hold;               // "fist" or "forearm": held as the model's own hand shows (CharacterData::Prop::hold)
 
-	// the ones in data/kombat.json, and what the character wears in look `Skin` (0: its own, 1, 2, ...: its skins)
-	static TArray<FSDPropInfo> Of(const sd::fight::CharacterData& Character, int32 Skin = 0);
-};
-
-// Another look of a character: another model on the same skeleton
-struct FSDSkinInfo
-{
-	FString Name;          // "Crypt Goddess"
-	FString MeshPath;
-	TArray<FString> HideMaterials;   // more parts left out, on top of the character's own
-	TArray<FSDPropInfo> Props;       // all it carries and wears in this look
+	// the ones in data/kombat.json, and what the character wears
+	static TArray<FSDPropInfo> Of(const sd::fight::CharacterData& Character);
 };
 
 // A character the select screen can offer, and what the menus need to show it
 struct FSDCharacterInfo
 {
 	FString Id;           // "murdock"
-	FString Name;         // the name in data/kombat.json (menus show DisplayName())
+	FString Name;         // its name in data/kombat.json (the screens show DisplayName())
 	FString MeshPath;     // its model (empty: not playable in Unreal yet)
+	// a model on other bones shown in its place, posed through an IK retargeter (data/kombat.json "model")
+	FString ModelPath;
+	FString RetargeterPath;
 	FString AnimFolder;   // where its clips are
 	FString IdleClip;     // its fighting stance
 	float Scale = 1.f;    // its model drawn this much bigger or smaller (a giant hero brought to fighting size)
+	bool bCloth = false;  // its loose cloth (a coat) swings by itself
 	TArray<FSDPropInfo> Props;
 	TArray<FString> HideMaterials;   // parts of its model left out (its own weapon): material name words
-	TArray<FSDSkinInfo> Skins;       // its other looks (data/kombat.json "skins")
 
 	bool IsPlayable() const { return !MeshPath.IsEmpty(); }
-	// the name the menus show: the id in capitals ("MURDOCK"); the game shows no Chinese
-	FString DisplayName() const { return Id.ToUpper(); }
-	// how many looks it has: its own (0) and its skins (1, 2, ...)
-	int32 SkinCount() const { return Skins.Num() + 1; }
-	// the name of a look, in capitals ("CLASSIC" for its own)
-	FString SkinName(int32 Skin) const { return Skins.IsValidIndex(Skin - 1) ? Skins[Skin - 1].Name.ToUpper() : FString(TEXT("CLASSIC")); }
-	// the character in look `Skin`: that model, and its parts left out
-	FSDCharacterInfo WithSkin(int32 Skin) const
-	{
-		FSDCharacterInfo Out = *this;
-		if (Skins.IsValidIndex(Skin - 1))
-		{
-			Out.MeshPath = Skins[Skin - 1].MeshPath;
-			Out.HideMaterials.Append(Skins[Skin - 1].HideMaterials);
-			Out.Props = Skins[Skin - 1].Props;
-		}
-		return Out;
-	}
+	// the name the screens show: its name in capitals ("GAUNTLET"). The id ("murdock") is for the code and the files only
+	FString DisplayName() const { return Name.ToUpper(); }
 };
 
 // Lives for the whole run of the game, across map changes, so the screens hand each other data
 // through it: select -> fight (the match setup), fight -> result (the match result).
+class FSDLoadingScreen;
+
 UCLASS()
 class USDGameInstance : public UGameInstance
 {
 	GENERATED_BODY()
 
 public:
+	virtual void Init() override;
+	virtual void Shutdown() override;
+
 	// written by the select screen, read by the fight
 	void SetMatchSetup(const FSDMatchSetup& InSetup);
 	const FSDMatchSetup& GetMatchSetup() const { return Setup; }
@@ -118,10 +103,6 @@ public:
 
 	// the title's "press any button" has been passed (it shows only when the game starts, not on coming back)
 	bool bPastPressScreen = false;
-
-	// written by the fight (ISDFightHost::EndMatch), read by the result screen
-	void SetMatchResult(const FSDMatchResult& InResult) { Result = InResult; }
-	const FSDMatchResult& GetMatchResult() const { return Result; }
 
 	// every character in data/kombat.json the player can pick, in id order (read once, then kept)
 	const TArray<FSDCharacterInfo>& GetRoster();
@@ -136,6 +117,6 @@ public:
 private:
 	FSDMatchSetup Setup;
 	bool bHasSetup = false;
-	FSDMatchResult Result;
+	TSharedPtr<FSDLoadingScreen> Loading;   // the black screen over a change of map
 	TArray<FSDCharacterInfo> Roster;
 };

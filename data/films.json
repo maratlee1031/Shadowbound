@@ -1,0 +1,169 @@
+{
+  "default": {
+    "ends": 3,
+    "shots": [
+      {"from": 0, "who": "both", "up": 0, "yaw": [30, 18.0], "pitch": 3, "far": [488, 440], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.2, "who": "both", "up": 0, "yaw": [-25, -15.0], "pitch": 3, "far": [464, 418], "fov": 48, "blur": 0.45, "light": 5, "speed": 1}
+    ]
+  },
+  "PA_F10": {
+    "ends": 3.45,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 0.7, "who": "both", "up": 0, "yaw": [-35, -21.0], "pitch": 3, "far": [329, 297], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 1.25, "who": "both", "up": 0, "yaw": [32, 19.2], "pitch": 4, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.75, "who": "both", "up": 0, "yaw": [20, 12.0], "pitch": 10, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.3, "who": "both", "up": 0, "yaw": [-28, -16.8], "pitch": 4, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.4], "roll": -4},
+      {"from": 2.75, "who": "victim", "up": [22, 12], "yaw": [25, 10.0], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 3.0, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-43, -37], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 0.7}
+    ]
+  },
+  "Frank_FS2_Fury": {
+    "ends": 5.65,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [22, 13.2], "pitch": 3, "far": [415, 374], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.4, "who": "both", "up": 0, "yaw": [-32, -19.2], "pitch": 3, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 2.1, "who": "both", "up": 0, "yaw": [10, 6.0], "pitch": 10, "far": [525, 473], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.7, "who": "both", "up": 0, "yaw": [-22, -13.2], "pitch": 14, "far": [756, 682], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.45, "who": "both", "up": 0, "yaw": [35, 21.0], "pitch": 8, "far": [488, 440], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": -4},
+      {"from": 4.0, "who": "both", "up": 0, "yaw": [-15, -9.0], "pitch": 12, "far": [451, 407], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.35]},
+      {"from": 4.74, "who": "victim", "up": [22, 12], "yaw": [-22, -8.8], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 5.2, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-6, 0], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "PA_F09": {
+    "ends": 3.0,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [378, 341], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 0.75, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 6, "far": [378, 341], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.35], "roll": 4},
+      {"from": 1.25, "who": "both", "up": 0, "yaw": [22, 13.2], "pitch": -12, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.9, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-40, -34], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 0.8}
+    ]
+  },
+  "DF_Attack_Rapid_Combo_ALL_Root": {
+    "ends": 5.0,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 4, "far": [415, 374], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 0.95, "who": "both", "up": 0, "yaw": [-35, -21.0], "pitch": 6, "far": [378, 341], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 1.4, "who": "both", "up": 0, "yaw": [32, 19.2], "pitch": 8, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.0, "who": "both", "up": 0, "yaw": [-18, -10.799999999999999], "pitch": 3, "far": [342, 308], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.6, "who": "both", "up": 0, "yaw": [-28, -16.8], "pitch": 5, "far": [390, 352], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.1, "who": "both", "up": 0, "yaw": [18, 10.799999999999999], "pitch": 10, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.3], "roll": -4},
+      {"from": 3.72, "who": "victim", "up": [22, 12], "yaw": [-22, -8.8], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.5, 1]},
+      {"from": 4.4, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [56, 62], "pitch": 5, "far": [350, 310], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "C_Frank_Damage_Critical_Dual": {
+    "ends": 7.3,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.3, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 4, "far": [390, 352], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.6], "roll": 4},
+      {"from": 1.95, "who": "both", "up": 0, "yaw": [12, 7.199999999999999], "pitch": 24, "far": [586, 528], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.6, "who": "both", "up": 0, "yaw": [32, 19.2], "pitch": 10, "far": [427, 385], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.3, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 5, "far": [415, 374], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": -4},
+      {"from": 4.12, "who": "victim", "up": [22, 12], "yaw": [20, 8.0], "pitch": -8, "far": [560, 460], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.8, 1]},
+      {"from": 4.42, "who": "killer", "up": 0, "yaw": [16, 8], "pitch": [64, 40], "far": [520, 200], "fov": 56, "blur": 0.3, "light": 6, "speed": [0.55, 0.8]},
+      {"from": 4.95, "who": "both", "up": 0, "yaw": [22, 13.2], "pitch": 4, "far": [415, 374], "fov": 48, "blur": 0.45, "light": 5, "speed": [0.5, 1]},
+      {"from": 5.5, "who": "both", "up": 0, "yaw": [-35, -21.0], "pitch": -10, "far": [464, 418], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 6.2, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-12, -6], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "SC_TB5": {
+    "ends": 4.9,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [205, 185], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 0.9, "who": "both", "up": 0, "yaw": [-20, -12.0], "pitch": 14, "far": [488, 440], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 1.5, "who": "both", "up": 0, "yaw": [30, 18.0], "pitch": 3, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.3, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 5, "far": [354, 319], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 2.85, "who": "both", "up": 0, "yaw": [32, 19.2], "pitch": 4, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.4, "who": "both", "up": 0, "yaw": [-22, -13.2], "pitch": 6, "far": [390, 352], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.35], "roll": -4},
+      {"from": 4.2, "who": "victim", "up": [22, 12], "yaw": [-22, -8.8], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 4.55, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-6, 0], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "PA_Sword2_Skill03": {
+    "ends": 4.0,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [22, 13.2], "pitch": 3, "far": [451, 407], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 0.9, "who": "both", "up": 0, "yaw": [-32, -19.2], "pitch": 4, "far": [439, 396], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 1.35, "who": "both", "up": 0, "yaw": [12, 7.199999999999999], "pitch": 14, "far": [683, 616], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.95, "who": "both", "up": 0, "yaw": [35, 21.0], "pitch": 8, "far": [451, 407], "fov": 48, "blur": 0.45, "light": 5, "speed": 0.85},
+      {"from": 2.55, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 6, "far": [439, 396], "fov": 48, "blur": 0.45, "light": 5, "speed": [0.9, 0.35], "roll": -4},
+      {"from": 3.08, "who": "victim", "up": [22, 12], "yaw": [-22, -8.8], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 3.5, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-33, -27], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 0.8}
+    ]
+  },
+  "C_Frank_Damage_Critical_Katana": {
+    "ends": 5.3,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [22, 13.2], "pitch": 3, "far": [451, 407], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.1, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 4, "far": [427, 385], "fov": 48, "blur": 0.45, "light": 5, "speed": [0.9, 0.6], "roll": 4},
+      {"from": 1.75, "who": "both", "up": 0, "yaw": [14, 8.4], "pitch": 9, "far": [525, 473], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.12, "who": "both", "up": 0, "yaw": [-24, -14.399999999999999], "pitch": 5, "far": [537, 484], "fov": 48, "blur": 0.45, "light": 5, "speed": [0.35, 0.8], "roll": -4},
+      {"from": 2.75, "who": "both", "up": 0, "yaw": [30, 18.0], "pitch": 4, "far": [488, 440], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.45, "who": "both", "up": 0, "yaw": [-26, -15.6], "pitch": 4, "far": [476, 429], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 4.35, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-86, -80], "pitch": 5, "far": [250, 215], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "C_Frank_Damage_Critical_GreatSword": {
+    "ends": 6.0,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [439, 396], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.55, "who": "both", "up": 0, "yaw": [-30, -18.0], "pitch": 4, "far": [427, 385], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 2.2, "who": "both", "up": 0, "yaw": [22, 13.2], "pitch": -8, "far": [415, 374], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.9, "who": "both", "up": 0, "yaw": [-16, -9.6], "pitch": 16, "far": [525, 473], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.4, "who": "both", "up": 0, "yaw": [32, 19.2], "pitch": 12, "far": [525, 473], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.9, "who": "both", "up": 0, "yaw": [12, 7.199999999999999], "pitch": 8, "far": [512, 462], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.35], "roll": -4},
+      {"from": 4.42, "who": "victim", "up": [22, 12], "yaw": [-22, -8.8], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 4.9, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-13, -7], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "C_Frank_Damage_Critical_Warrior": {
+    "ends": 5.8,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [415, 374], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.6, "who": "both", "up": 0, "yaw": [-32, -19.2], "pitch": 4, "far": [390, 352], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 2.35, "who": "both", "up": 0, "yaw": [20, 12.0], "pitch": 3, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.6]},
+      {"from": 3.05, "who": "both", "up": 0, "yaw": [-28, -16.8], "pitch": 4, "far": [403, 363], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.7, "who": "both", "up": 0, "yaw": [-20, -12.0], "pitch": 4, "far": [378, 341], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 4.35, "who": "both", "up": 0, "yaw": [30, 18.0], "pitch": 3, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.4], "roll": -4},
+      {"from": 5.1, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-11, -5], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  },
+  "C_Anim_finisher_03_1": {
+    "ends": 3.75,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [30, 18.0], "pitch": 3, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.2, "who": "both", "up": 0, "yaw": [-35, -21.0], "pitch": 4, "far": [342, 308], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 1.75, "who": "both", "up": 0, "yaw": [32, 19.2], "pitch": 4, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.2, "who": "both", "up": 0, "yaw": [12, 7.199999999999999], "pitch": 6, "far": [390, 352], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.35]},
+      {"from": 2.95, "who": "victim", "up": [22, 12], "yaw": [-22, -8.8], "pitch": 2, "far": [330, 400], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 3.3, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-25, -19], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 0.8}
+    ]
+  },
+  "C_Frank_Damage_Critical_Assassin": {
+    "ends": 5.8,
+    "shots": [
+      {"from": 0, "who": "killer", "bone": "head", "up": 3, "yaw": [-56, -50], "pitch": 9, "far": [100, 88], "fov": 34, "light": 1.8, "speed": 1, "hold": 1.15},
+      {"from": 0, "who": "both", "up": 0, "yaw": [25, 15.0], "pitch": 3, "far": [427, 385], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 1.2, "who": "both", "up": 0, "yaw": [-35, -21.0], "pitch": 4, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1, "roll": 4},
+      {"from": 1.95, "who": "both", "up": 0, "yaw": [30, 18.0], "pitch": 3, "far": [366, 330], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 2.6, "who": "both", "up": 0, "yaw": [-20, -12.0], "pitch": 5, "far": [390, 352], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.2, "who": "both", "up": 0, "yaw": [12, 7.199999999999999], "pitch": 22, "far": [573, 517], "fov": 48, "blur": 0.45, "light": 5, "speed": 1},
+      {"from": 3.7, "who": "both", "up": 0, "yaw": [-20, -12.0], "pitch": 10, "far": [464, 418], "fov": 48, "blur": 0.45, "light": 5, "speed": [1, 0.35], "roll": -4},
+      {"from": 4.15, "who": "victim", "up": [22, 12], "yaw": [20, 8.0], "pitch": 2, "far": [370, 360], "fov": 48, "blur": 0.5, "light": 5, "speed": [0.7, 1]},
+      {"from": 4.65, "who": "killer", "bone": "spine_03", "up": [4, 8], "aside": [40, 58], "yaw": [-6, 0], "pitch": 5, "far": [290, 250], "fov": 42, "blur": 0.3, "light": 4, "speed": 1}
+    ]
+  }
+}

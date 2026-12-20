@@ -11,14 +11,19 @@
 #include "SDFightCamera.h"
 #include "SDFightFx.h"
 #include "SDFightStage.h"
+#include "SDFiles.h"
+#include "SDPlaceStage.h"
 #include "SDFighterActor.h"
 #include "SDGameInstance.h"
-#include "SDHitSpark.h"
+#include "SDAnnouncer.h"
 #include "SDHUD.h"
 #include "SDInputSources.h"
 #include "SDIntroShot.h"
 #include "SDPauseMenu.h"
-#include "SDVictoryShot.h"
+#include "SDResultMenu.h"
+#include "SDShowcaseFighter.h"
+
+#include <set>
 
 using namespace sd::fight;
 
@@ -31,7 +36,6 @@ ASDFightGameMode::ASDFightGameMode()
 	FightCamera = CreateDefaultSubobject<USDFightCamera>(TEXT("FightCamera"));
 	Effects = CreateDefaultSubobject<USDFightFx>(TEXT("Effects"));
 	IntroShot = CreateDefaultSubobject<USDIntroShot>(TEXT("IntroShot"));
-	VictoryShot = CreateDefaultSubobject<USDVictoryShot>(TEXT("VictoryShot"));
 }
 
 void ASDFightGameMode::BeginPlay()
@@ -39,8 +43,7 @@ void ASDFightGameMode::BeginPlay()
 	Super::BeginPlay();
 	try
 	{
-		const std::string Data = std::string(SD_REPO_DIR) + "/data/";
-		Library = MakeUnique<KombatLibrary>(KombatLibrary::fromFiles(Data + "kombat.json", Data + "kombat_clips.json"));
+		Library = MakeUnique<KombatLibrary>(FSDFiles::Library());
 	}
 	catch (const std::exception& Ex)
 	{
@@ -62,7 +65,6 @@ void ASDFightGameMode::BeginPlay()
 			if (Library->characters().count(Id) > 0)
 			{
 				CharacterIds[i] = Id;
-				Skins[i] = GI->GetMatchSetup().Skins[i];
 			}
 		}
 		// 1P vs 2P: the second pad plays the right side
@@ -74,6 +76,7 @@ void ASDFightGameMode::BeginPlay()
 		// 1P vs CPU (practice keeps the dummy)
 		if (GI->GetMatchSetup().bVersusCpu && !GI->GetMatchSetup().bPractice)
 		{
+			UE_LOG(LogTemp, Log, TEXT("[SD] the computer plays: %s"), UTF8_TO_TCHAR(CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel).name.c_str()));
 			Cpu = MakeUnique<CpuController>(CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel), static_cast<uint32>(FMath::Rand()));
 		}
 	}
@@ -88,10 +91,10 @@ void ASDFightGameMode::BeginPlay()
 	if (FParse::Value(FCommandLine::Get(), TEXT("sdchars="), Chars, false))
 	{
 		FString L, R;
-		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); Skins[0] = Skins[1] = 0; }
+		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); }
 	}
-	// the place: picked on the select screen (-sdstage=temple|forest|arena from the command line wins)
-	FString StageId = TEXT("arena");
+	// the place (-sdstage=dojo|arena from the command line wins)
+	FString StageId = FSDPlace::Main;
 	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
 	{
 		StageId = GI->GetMatchSetup().Stage;
@@ -104,43 +107,58 @@ void ASDFightGameMode::BeginPlay()
 	{
 		ASDFighterActor* A = GetWorld()->SpawnActor<ASDFighterActor>();
 		const CharacterData& Ch = Library->character(CharacterIds[i]);
-		// the look picked on the select screen: another model, with more of its parts left out
-		const CharacterData::Skin* Look = Skins[i] >= 1 && Skins[i] <= int32(Ch.skins.size()) ? &Ch.skins[Skins[i] - 1] : nullptr;
-		A->Setup(UTF8_TO_TCHAR(Ch.animFolder.c_str()), UTF8_TO_TCHAR((Look ? Look->mesh : Ch.mesh).c_str()),
+		A->Setup(UTF8_TO_TCHAR(Ch.animFolder.c_str()), UTF8_TO_TCHAR(Ch.mesh.c_str()),
 			i == 0 ? FLinearColor(0.8f, 0.75f, 0.7f) : FLinearColor(0.15f, 0.15f, 0.18f), Ch.meshScale);
+		A->SwingCloth(Ch.cloth);
+		A->ShowModel(UTF8_TO_TCHAR(Ch.model.c_str()), UTF8_TO_TCHAR(Ch.retargeter.c_str()));
 		TArray<FString> Hidden;
 		for (const std::string& Word : Ch.hideMaterials)
 		{
 			Hidden.Add(UTF8_TO_TCHAR(Word.c_str()));
 		}
-		for (const std::string& Word : Look ? Look->hideMaterials : std::vector<std::string>())
-		{
-			Hidden.Add(UTF8_TO_TCHAR(Word.c_str()));
-		}
 		A->HideMaterials(Hidden);
-		for (const FSDPropInfo& P : FSDPropInfo::Of(Ch, Skins[i]))
+		for (const FSDPropInfo& P : FSDPropInfo::Of(Ch))
 		{
 			A->AddProp(P, Hidden);
 		}
+		const FString Light = ASDShowcaseFighter::TextOf(CharacterId(i), TEXT("glow"));
+		if (!Light.IsEmpty())
+		{
+			A->AddGlow(FLinearColor(FColor::FromHex(Light)));
+		}
 		Fighters.Add(A);
 	}
-	// one thrown or executed plays the attacker's clip for it
+	// one thrown or executed plays the attacker's clip for it; and a few clips are shared, in another one's folder
 	for (int32 i = 0; i < 2; ++i)
 	{
-		Fighters[i]->FindClipsIn(UTF8_TO_TCHAR(Library->character(CharacterIds[1 - i]).animFolder.c_str()));
+		const std::string& Others = Library->character(CharacterIds[1 - i]).animFolder;
+		Fighters[i]->FindClipsIn(UTF8_TO_TCHAR(Others.c_str()));
+		std::set<std::string> Rest;
+		for (const auto& [Id, Character] : Library->characters())
+		{
+			Rest.insert(Character.animFolder);
+		}
+		Rest.erase(Others);
+		for (const std::string& Folder : Rest)
+		{
+			Fighters[i]->FindClipsIn(UTF8_TO_TCHAR(Folder.c_str()));
+		}
 	}
 
 	// the parts that show the fight
-	FightCamera->Begin(GetWorld(), Fighters, IntroShot, VictoryShot);
+	FightCamera->Begin(GetWorld(), Fighters, IntroShot);
 	// a stage with a view of its own is filmed from there (-sdcloseview: the close side view on it, for testing)
 	FSDStageShot Shot;
 	if (Stage && Stage->GetShot(Shot) && !FParse::Param(FCommandLine::Get(), TEXT("sdcloseview")))
 	{
 		FightCamera->FilmFrom(Shot);
 	}
+	for (ASDFighterActor* A : Fighters)
+	{
+		A->OnTurned.AddUObject(FightCamera, &USDFightCamera::NoBlur);
+	}
 	Effects->Begin(GetWorld(), Fighters, FightCamera);
 	IntroShot->Begin(Fighters);
-	VictoryShot->Begin(Fighters);
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		PC->SetViewTarget(FightCamera->GetCameraActor());
@@ -161,6 +179,9 @@ void ASDFightGameMode::BeginPlay()
 	const USDGameInstance* SetupGI = USDGameInstance::Get(this);
 	bTraining = FParse::Param(FCommandLine::Get(), TEXT("sdtraining"))
 		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice);
+	bLessons = FParse::Param(FCommandLine::Get(), TEXT("sdlessons"))
+		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice && SetupGI->GetMatchSetup().bLessons);
+	bTraining |= bLessons;
 
 	// each side's controls: the left is the player (or the script), the right the second player, the
 	// computer or the training dummy
@@ -176,13 +197,18 @@ void ASDFightGameMode::BeginPlay()
 		Pads[0] = P.Get();
 		Inputs[0] = MoveTemp(P);
 	}
-	if (bSecondPlayer)
+	FString Script2;   // -sdscript2= (testing): the right side plays a script of its own
+	if (bScripted && FParse::Value(FCommandLine::Get(), TEXT("sdscript2="), Script2, false))
+	{
+		Inputs[1] = MakeUnique<FSDScriptInput>(Script2);
+	}
+	else if (bSecondPlayer)
 	{
 		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(this, 1);
 		Pads[1] = P.Get();
 		Inputs[1] = MoveTemp(P);
 	}
-	else if (Cpu && !bScripted)
+	else if (Cpu)
 	{
 		Inputs[1] = MoveTemp(Cpu);
 	}
@@ -193,7 +219,16 @@ void ASDFightGameMode::BeginPlay()
 		Inputs[1] = MoveTemp(D);
 	}
 
+	WantAll();
 	StartFight();
+	// -sdempty: the stage alone, nobody on it (how the select screen's pictures of the places are filmed)
+	if (FParse::Param(FCommandLine::Get(), TEXT("sdempty")))
+	{
+		for (ASDFighterActor* F : Fighters)
+		{
+			F->SetActorHiddenInGame(true);
+		}
+	}
 	if (Run.IsPreview())
 	{
 		Fighters[1]->SetActorHiddenInGame(true);
@@ -208,8 +243,26 @@ void ASDFightGameMode::BeginPlay()
 	// Start / Esc: the pause menu (not in the scripted or preview runs, which play themselves)
 	if (!bScripted && !Run.IsPreview())
 	{
-		GetWorld()->SpawnActor<ASDPauseMenu>();
+		PauseMenu = GetWorld()->SpawnActor<ASDPauseMenu>();
 	}
+}
+
+void ASDFightGameMode::WantAll()
+{
+	for (int32 i = 0; i < 2; ++i)
+	{
+		// a fighter's own clips, and the ones the other one's throws and executions put it through
+		std::set<std::string> Clips = Library->character(CharacterIds[i]).clips();
+		Clips.merge(Library->character(CharacterIds[1 - i]).clips());
+		for (const std::string& Clip : Clips)
+		{
+			Preload.Want(Fighters[i]->PathOf(UTF8_TO_TCHAR(Clip.c_str())));
+		}
+	}
+	USDFightFx::WantAll(Preload);
+	USDAnnouncer::WantAll(Preload);
+	const FVector Seen(0.0, 0.0, 120.0);   // (the middle of the stage, before the fight's camera)
+	Preload.Start([this, Seen] { Effects->Rehearse(Seen); }, [this] { Effects->EndRehearsal(); });
 }
 
 void ASDFightGameMode::StartFight()
@@ -219,7 +272,10 @@ void ASDFightGameMode::StartFight()
 	double Distance = 200.0;   // apart at the start (MK1: about the fighters' height)
 	FParse::Value(Src, TEXT("sddistance="), Distance);
 	Fight = MakeUnique<sd::fight::Fight>(*Library, CharacterIds[0], CharacterIds[1], Distance);
-	ASDHitSpark::Preload();   // the first blow has its spark too
+	if (Stage)
+	{
+		Fight->setStageHalfWidth(Stage->HalfWidth(Fight->stageHalfWidth()));
+	}
 	// who hears of the fight's events, in this order: the observers (HUD, rounds, announcer), then the
 	// camera, then the effects
 	Fight->addListener(&Events);
@@ -228,7 +284,6 @@ void ASDFightGameMode::StartFight()
 	FightCamera->Watch(*Fight);
 	Effects->Watch(*Fight);
 	IntroShot->Watch(*Fight);
-	VictoryShot->Watch(*Fight);
 	for (TUniquePtr<InputSource>& In : Inputs)
 	{
 		if (In)
@@ -245,6 +300,10 @@ void ASDFightGameMode::StartFight()
 	if (FParse::Value(Src, TEXT("sdmeter="), Meter) && Meter > 0)
 	{
 		Fight->fighter(0).addMeter(Fighter::kMeterMax);
+	}
+	if (FParse::Value(Src, TEXT("sdmeter2="), Meter) && Meter > 0)
+	{
+		Fight->fighter(1).addMeter(Fighter::kMeterMax);
 	}
 	if (Dummy)
 	{
@@ -271,10 +330,6 @@ void ASDFightGameMode::StartFight()
 	if (FParse::Value(Src, TEXT("sdexecution="), Execution))
 	{
 		Fight->fighter(0).setExecutionsDone(Execution);
-	}
-	if (VictoryShot->IsOn())
-	{
-		PlayVictoryShot(-1);
 	}
 	EndFrames = 0;
 	RoundFrame = 0;
@@ -309,17 +364,21 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 		const Fighter& F = Fight->fighter(i);
 		FSDFighterStatus& Out = S.Fighters[i];
 		Out.Id = CharacterId(i);
-		Out.Skin = Skins[i];
 		Out.Name = UTF8_TO_TCHAR(F.data().name.c_str());
 		Out.Health = F.health();
 		Out.MaxHealth = F.data().health;
 		Out.Meter = F.meter();
 		Out.MeterPerBar = Fighter::kBar;
 		Out.MeterBars = Fighter::kMeterMax / Fighter::kBar;
-		Out.bFatalBlowReady = F.fatalBlowReady();
 		Out.bDazed = F.dazed();
 		Out.Combo = Fight->combo(i);
 		Out.ComboDamage = Fight->comboDamage(i);
+		// (over two frames before its clips are: the next thing either of them does is not in the last picture)
+		const sd::fight::Paired* Move = F.paired();
+		if (Move && F.opponent() && (F.finished() || F.opponent()->finished()))
+		{
+			S.bExecuting |= F.anim().time < (F.pairedVictim() ? Move->victim.to : Move->attacker.to) - 2.0 / 60.0;
+		}
 	}
 	return S;
 }
@@ -366,6 +425,20 @@ bool ASDFightGameMode::IsIntroShotOn() const
 	return IntroShot->IsOn();
 }
 
+void ASDFightGameMode::HoldBlack(bool bHold)
+{
+	IntroShot->HoldBlack(bHold);
+	if (bHold)
+	{
+		Warmup.Start();
+	}
+}
+
+bool ASDFightGameMode::IsStageReady() const
+{
+	return Warmup.IsReady();
+}
+
 bool ASDFightGameMode::IsIntroOnFaces() const
 {
 	return IntroShot->IsOnFaces();
@@ -376,51 +449,24 @@ int32 ASDFightGameMode::GetIntroFace(float& SecondsLeft) const
 	return IntroShot->GetFace(SecondsLeft);
 }
 
-void ASDFightGameMode::PlayVictoryShot(int32 Winner)
-{
-	if (!VictoryShot->Play(Winner, FightCamera->GetCameraActor(), CharacterId(0), CharacterId(1)))
-	{
-		return;
-	}
-	// the fight stands still: the winner's clip is played outside it
-	bPaused = true;
-	IntroShot->Cut();
-	FightCamera->Calm();
-	VictoryShot->Advance(0.f);                  // the pose this very frame
-	FightCamera->Update(0.f, !Run.IsPreview());   // and the camera on it
-}
-
-bool ASDFightGameMode::IsVictoryShotOn() const
-{
-	return VictoryShot->IsOn();
-}
-
-bool ASDFightGameMode::IsVictoryPosed() const
-{
-	return VictoryShot->IsPosed();
-}
-
 void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 {
-	// a scripted run with rounds (-sdrounds) ends here: it was there to see the match's end
-	if (bScripted)
+	// a scripted run with rounds (-sdrounds) ends here: it was there to see the match's end (-sdresult: the result too)
+	if (bScripted && !FParse::Param(FCommandLine::Get(), TEXT("sdresult")))
 	{
 		FPlatformMisc::RequestExit(false, TEXT("SD script done"));
 		return;
 	}
-	// black from here: a hard cut to the result screen (MK1), the stage coming back meanwhile unseen
-	if (APlayerCameraManager* View = UGameplayStatics::GetPlayerCameraManager(this, 0))
+	bPaused = true;
+	if (PauseMenu)
 	{
-		View->SetManualCameraFade(1.f, FLinearColor::Black, false);
+		PauseMenu->Destroy();
+		PauseMenu = nullptr;
 	}
-	USDGameInstance* GI = USDGameInstance::Get(this);
-	if (!GI)
-	{
-		UE_LOG(LogTemp, Error, TEXT("[SD] EndMatch: the project's game instance is not USDGameInstance (Config/DefaultEngine.ini)"));
-		return;
-	}
-	GI->SetMatchResult(Result);
-	GI->OpenScreen(ESDScreen::Result);
+	const USDGameInstance* GI = USDGameInstance::Get(this);
+	const FSDFightStatus Status = GetFightStatus();
+	ResultMenu = GetWorld()->SpawnActor<ASDResultMenu>();
+	ResultMenu->Show(Result, Status.Fighters[0].Name, Status.Fighters[1].Name, GI && GI->GetMatchSetup().bVersusCpu);
 }
 
 // ---- each frame ----
@@ -438,9 +484,9 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		if (PC->WasInputKeyJustPressed(EKeys::Seven)) DummyMode = TEXT("stand");
 		if (PC->WasInputKeyJustPressed(EKeys::Eight)) DummyMode = TEXT("block");
 		if (PC->WasInputKeyJustPressed(EKeys::Nine)) DummyMode = TEXT("crouch");
-		if (PC->WasInputKeyJustPressed(EKeys::R)) StartFight();
+		if (PC->WasInputKeyJustPressed(EKeys::R) && !ResultMenu) StartFight();
 		if (PC->WasInputKeyJustPressed(EKeys::T)) bTraining = !bTraining;
-		// training: own health down to a quarter (to try the fatal blow), meter full
+		// training: own health down to a quarter, meter full
 		if (PC->WasInputKeyJustPressed(EKeys::H) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left))
 		{
 			Fight->fighter(0).takeDamage(Fight->fighter(0).health() - Fight->fighter(0).data().health / 4);
@@ -468,10 +514,22 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		}
 		Run.LogBones(Fighters, *Fight);
 		// one fight frame per rendered frame, so every frame can be captured (none while a round manager
-		// holds the fight: -sdrounds)
+		// holds the fight: -sdrounds); in slow motion fewer, the pictures between drawn in between
 		if (!bPaused)
 		{
-			StepFight();
+			const double Scale = FightCamera->TimeScale();
+			// (back at full speed: on the fight's own frames again, none drawn between two)
+			FilmTime = Scale >= 1.0 ? double(FilmSteps + 1) : FilmTime + Scale;
+			if (FilmTime > double(FilmSteps) + 1e-6)
+			{
+				StepFight();
+				++FilmSteps;
+			}
+			const float Alpha = FMath::Clamp(float(1.0 - (double(FilmSteps) - FilmTime)), 0.f, 1.f);
+			for (ASDFighterActor* A : Fighters)
+			{
+				A->Present(Alpha);
+			}
 		}
 		Run.AfterFightFrame();
 	}
@@ -496,17 +554,23 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	{
 		Stage->Follow(Fighters);
 	}
-	Effects->Advance(DeltaSeconds * (FightCamera->IsSlowZoom() ? 0.5f : 1.f));
+	Effects->Advance(DeltaSeconds * (FightCamera->IsSlowZoom() ? float(FightCamera->TimeScale()) : 1.f));
 	IntroShot->Advance(DeltaSeconds);
-	VictoryShot->Advance(DeltaSeconds);
+	Warmup.Advance(DeltaSeconds);
+	Preload.Advance();
 	FightCamera->Update(DeltaSeconds, !Run.IsPreview());
 }
 
 void ASDFightGameMode::StepFight()
 {
 	FightCamera->CountFrame();
+	if (bLessons && Drill.keepReady(*Fight))
+	{
+		StartFight();
+		return;
+	}
 	// training: the dummy never runs out of health
-	if (bTraining && Fight->fighter(1).health() <= 0 && Fight->fighter(1).canAct())
+	if (bTraining && !Drill.finishing() && Fight->fighter(1).health() <= 0 && Fight->fighter(1).canAct())
 	{
 		Fight->fighter(1).takeDamage(-Fight->fighter(1).data().health);
 	}
@@ -514,6 +578,12 @@ void ASDFightGameMode::StepFight()
 	if (Fight->winner() >= 0 && !bScripted && bAutoRestart && ++EndFrames > 60 * 7)
 	{
 		StartFight();
+		return;
+	}
+	if (bInputsHeld)
+	{
+		Fight->step(FrameInput(), FrameInput());
+		ShowFight();
 		return;
 	}
 	++RoundFrame;
@@ -525,7 +595,9 @@ void ASDFightGameMode::StepFight()
 		StartFight();
 	}
 	LastInput = Left;
-	const FrameInput Right = Inputs[1]->nextInput(*Fight, 1);
+	// (a lesson on the guard has the dummy attack)
+	InputSource* Partner = bLessons ? Drill.partner() : nullptr;
+	const FrameInput Right = (Partner ? Partner : Inputs[1].Get())->nextInput(*Fight, 1);
 	bPadSeen = (Pads[0] && Pads[0]->HasSeenPad()) || (Pads[1] && Pads[1]->HasSeenPad());
 	Fight->step(Left, Right);
 	ShowFight();
@@ -537,7 +609,7 @@ void ASDFightGameMode::ShowFight()
 	{
 		const Fighter& F = Fight->fighter(i);
 		// vanished, or back: a puff of smoke and a jolt
-		if (Effects->NoteHidden(i, F.hidden(), FVector(F.x(), 0.0, F.bodyHeight() + 10.0)))
+		if (Effects->NoteHidden(F, i))
 		{
 			FightCamera->AddShake(3.f);
 		}

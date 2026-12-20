@@ -4,6 +4,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "SDFootPlant.h"
+#include "SDHandGrip.h"
 #include "SDAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -45,6 +46,8 @@ private:
 	void AddOffsets(FPoseContext& Pose) const;
 	void Remember(const FPoseContext& Pose);
 	void WatchFeet(const FPoseContext& Clip);
+	// turns the upper body up `Degrees` about the waist, a share at each joint of the back
+	static void TurnUp(FPoseContext& Pose, float Degrees);
 
 	UAnimSequence* Current = nullptr;
 	float CurrentTime = 0.f;
@@ -67,6 +70,7 @@ private:
 	float LastAt = 0.f, BeforeAt = 0.f;
 	FSDStance Stance;
 	FSDFootPlant Feet;
+	FSDHandGrip Grip;
 	// the clip's own feet, before any blend: where they were, along its own steps and over the fight's floor
 	FVector2D FeetOwn[2], FeetOver[2];
 	uint32 FeetSerial = MAX_uint32;
@@ -100,6 +104,8 @@ public:
 	void SetRenderAlpha(float A) { RenderAlpha = FMath::Clamp(A, 0.f, 1.f); }
 	// where the body is this rendered frame, so that a foot on the floor stays where it stands
 	void SetStance(const FSDStance& S) { Stance = S; }
+	// the weapon it holds in both hands
+	void SetGrip(const FSDHandGrip& G) { Grip = G; }
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FSDAnimProxy(this); }
@@ -113,6 +119,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> Upper;
 	FSDStance Stance;
+	FSDHandGrip Grip;
 	float UpperTime = 0.f;
 	float CurrentTime = 0.f;
 	float StepPrevTime = 0.f;   // the clip time at the fight frame before (same action), to draw between

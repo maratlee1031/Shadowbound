@@ -12,7 +12,7 @@ namespace sd::fight {
 // Something that happened between the fighters this frame, for whoever shows the fight
 // (sparks, sounds, the combo counter).
 struct FightEvent {
-    enum class Type { Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FatalBlow, Armor, FinishHim, Fatality, KO };
+    enum class Type { Hit, Block, Launch, Knockdown, Throw, ThrowEscape, FinishHim, Fatality, KO };
     Type type = Type::Hit;
     int attacker = 0;         // 0 or 1 (ThrowEscape: the one whose throw was broken off)
     std::string attack;       // attack id
@@ -26,8 +26,10 @@ struct FightEvent {
     double z = 0.0;           // ... and how high (cm)
     int hitstop = 0;
     bool closeup = false;     // the camera closes in on this blow a moment (a whole string landed, an enhanced special)
-    bool paired = false;      // a blow of a move for two (a throw, an ender, the fatal blow, a fatality)
-    int frames = 0;           // Throw, Fatality: how long the two will be in it; FatalBlow: till its last blow has landed
+    bool heavy = false;       // a heavy blow (HitInfo::heavy): the fight stands still on it longer
+    bool paired = false;      // a blow of a move for two (a throw, an ender, a fatality)
+    bool last = false;        // ... and the last one of it
+    int frames = 0;           // Throw, Fatality: how long the two will be in it
 };
 
 // Observer: told about every FightEvent as it happens
@@ -60,12 +62,16 @@ public:
     const std::vector<FightEvent>& events() const { return events_; }   // this frame's
     void addListener(FightListener* l) { listeners_.push_back(l); }
     double stageHalfWidth() const { return stageHalf_; }
+    void setStageHalfWidth(double half);   // a narrower (or wider) place to fight in; both fighters are kept inside it
     int winner() const;   // the fighter who finished the other (0 / 1), or -1 while the fight goes on
 
     static constexpr double kComboScaling = 0.08;   // each hit after the first deals 8% less ...
     static constexpr double kMinScaling = 0.5;      // ... down to half
     static constexpr double kAirReach = 95.0;       // cm between a limb and the hips of a body in the air that it still hits
     static constexpr int kPerfectStop = 8;          // frames both freeze on a perfect block
+    static constexpr int kCloseupStop = 10;         // ... on a blow filmed close, at least ...
+    static constexpr int kHeavyStop = 7;            // ... and on a heavy one (a jab: its own 2 or 3)
+    static constexpr int kHeavyDamage = 60;         // a blow this hard is heavy wherever it comes
     static constexpr double kOverHead = 185.0;      // hips this high in a jump pass over the other's head
     static constexpr double kJuggleRoom = 30.0;    // cm more than standing that an attacker keeps from a body in the air
     static constexpr double kPartStep = 12.0;       // one come down on the other: they part this much a frame (cm)
@@ -73,7 +79,6 @@ public:
     static constexpr int kEnderAfter = 5;           // frames a string's last blow shows before its ender goes on from it
     static constexpr int kEnderSettle = 8;          // frames the two take into the ender's first pose ...
     static constexpr int kThrowSettle = 4;          // ... and into a throw's
-    static constexpr int kFatalLook = 9;            // frames the fatal blow's last blow is still looked at
     static constexpr double kMaxApart = 480.0;      // the picture's edges are walls too: they never part further than it shows (cm)
 
 private:
@@ -82,6 +87,7 @@ private:
     void keepInPicture();
     void resolvePaired();
     void resolveEnders();
+    double roomFor(const Paired& p, PairedKind kind, double t, double origin, int facing, double width) const;
     void takeHold(int attacker, const Paired& p, PairedKind kind, double t, const std::string& name);
     void resolveEscapes();
     void breakThrow(int attacker);

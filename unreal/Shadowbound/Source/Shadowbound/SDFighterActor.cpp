@@ -1,10 +1,15 @@
 #include "SDFighterActor.h"
+#include "SDBoostAura.h"
+#include "SDRetargetLook.h"
+#include "ChaosCloth/ChaosClothingSimulationInteractor.h"
+#include "ClothingAssetBase.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
+#include "AnimationRuntime.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -16,9 +21,11 @@
 #include "GameFramework/GameModeBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SDAnimInstance.h"
+#include "SDBlade.h"
 #include "SDCoreIncludes.h"
 #include "SDGameInstance.h"
 #include "SDShowcaseFighter.h"
+#include "SDWeaponGlow.h"
 #include "UObject/ConstructorHelpers.h"
 
 ASDFighterActor::ASDFighterActor()
@@ -33,6 +40,7 @@ ASDFighterActor::ASDFighterActor()
 	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	// no cloth simulation: the model is mirrored (a negative scale) to face the other way, and the
 	// simulated cloth (a skirt, a loincloth) jitters and flickers between the legs then; it follows the body instead
+	// (unless SwingCloth says otherwise: a coat hangs clear of the legs)
 	Mesh->bDisableClothSimulation = true;
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Mannequin(TEXT("/Game/Unleashed_Boxer/Demo/UEmannequin/Skeleton/SK_Mannequin.SK_Mannequin"));
 	if (Mannequin.Succeeded())
@@ -81,14 +89,45 @@ void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath
 		}
 	}
 	Mesh->SetAnimInstanceClass(USDAnimInstance::StaticClass());
+	Mesh->SetTextureForceResidentFlag(true);   // a body in the fight is never drawn with its textures half in
 	ShieldMaterial = Shield->CreateAndSetMaterialInstanceDynamic(0);
-	for (int32 i = 0; i < Mesh->GetNumMaterials(); ++i)
+	BodyTint = Tint;
+	TintModel(Mesh);
+}
+
+void ASDFighterActor::SwingCloth(bool bSwing)
+{
+	LetClothSwing(*Mesh, bSwing);
+}
+
+void ASDFighterActor::LetClothSwing(USkeletalMeshComponent& Body, bool bSwing)
+{
+	Body.bDisableClothSimulation = !bSwing;
+	Body.SetClothMaxDistanceScale(kClothReach);
+	Body.ClothBlendWeight = kClothShare;
+}
+
+void ASDFighterActor::TintModel(USkeletalMeshComponent* Body) const
+{
+	for (int32 i = 0; i < Body->GetNumMaterials(); ++i)
 	{
-		if (UMaterialInstanceDynamic* M = Mesh->CreateAndSetMaterialInstanceDynamic(i))
+		if (UMaterialInstanceDynamic* M = Body->CreateAndSetMaterialInstanceDynamic(i))
 		{
-			M->SetVectorParameterValue(TEXT("BodyColor"), Tint);
-			M->SetVectorParameterValue(TEXT("Color"), Tint);
+			M->SetVectorParameterValue(TEXT("BodyColor"), BodyTint);
+			M->SetVectorParameterValue(TEXT("Color"), BodyTint);
 		}
+	}
+}
+
+void ASDFighterActor::ShowModel(const FString& ModelPath, const FString& RetargeterPath)
+{
+	USDRetargetAnimInstance::Undress(Mesh, Look);
+	Look = USDRetargetAnimInstance::Dress(Mesh, ModelPath, RetargeterPath);
+	if (Look)
+	{
+		ShowAfterFight(Look);
+		Look->SetTextureForceResidentFlag(true);
+		TintModel(Look);
 	}
 }
 
@@ -151,7 +190,123 @@ void ASDFighterActor::HideMaterialsOf(USkeletalMeshComponent* Body, const TArray
 
 void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& HideWords)
 {
-	AttachProp(Mesh, Prop, HideWords);
+	// a long one is a blade: where it is shows where its blows land
+	UMeshComponent* Held = AttachProp(Shown(), Prop, HideWords);
+	if (Held && Prop.Hold == TEXT("forearm"))
+	{
+		OnForearm.Add(Held);
+	}
+	USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance());
+	if (Held && Anim && Prop.Pommel != Prop.Guard)
+	{
+		// held in both hands: the left one finds the grip
+		const FTransform Own = Held->GetRelativeTransform();
+		Anim->SetGrip(FSDHandGrip(Own.TransformPosition(Prop.Pommel), Own.TransformPosition(Prop.Guard)));
+	}
+	if (Held && !Prop.bWorn && FSDBlade::Is(Held))
+	{
+		Blades.Add(Held);
+	}
+}
+
+void ASDFighterActor::AddGlow(const FLinearColor& Colour)
+{
+	GlowColour = Colour;
+	Glow = NewObject<USDWeaponGlow>(this);
+	Glow->RegisterComponent();
+	Glow->Light(Shown(), Blades, Colour);
+}
+
+bool ASDFighterActor::HoldFrame(const USkeletalMeshComponent* Model, FName Bone, const FString& Hold, FTransform& Out)
+{
+	const USkeletalMesh* Asset = Model ? Model->GetSkeletalMeshAsset() : nullptr;
+	if (!Asset)
+	{
+		return false;
+	}
+	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+	const bool bRight = Bone.ToString().EndsWith(TEXT("_r"));
+	const TCHAR* Side = bRight ? TEXT("_r") : TEXT("_l");
+	// where a bone is in the reference pose (the mesh's own space)
+	auto Where = [&Ref](const FString& Name, FTransform& At)
+	{
+		const int32 Index = Ref.FindBoneIndex(FName(*Name));
+		if (Index == INDEX_NONE)
+		{
+			return false;
+		}
+		At = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Index);
+		return true;
+	};
+	FTransform On, Wrist, Index, Pinky, Middle, Elbow;
+	if (!Where(Bone.ToString(), On) || !Where(FString(TEXT("hand")) + Side, Wrist) || !Where(FString(TEXT("index_01")) + Side, Index)
+		|| !Where(FString(TEXT("pinky_01")) + Side, Pinky) || !Where(FString(TEXT("middle_01")) + Side, Middle))
+	{
+		return false;
+	}
+	// the hand: across its knuckles from the little finger to the first (past the thumb), the way the knuckles
+	// point, and out of its back (a right hand and a left are each other's mirror image)
+	const FVector Across = (Index.GetLocation() - Pinky.GetLocation()).GetSafeNormal();
+	const FVector ToKnuckles = Middle.GetLocation() - Wrist.GetLocation();
+	const FVector Ahead = FVector::VectorPlaneProject(ToKnuckles, Across).GetSafeNormal();
+	const FVector Back = bRight ? (Across ^ Ahead) : (Ahead ^ Across);
+	FTransform Frame;
+	if (Hold == TEXT("fist"))
+	{
+		// in the fist's middle, a little in from the back of the hand
+		Frame = FTransform(FRotationMatrix::MakeFromXZ(Across, Ahead).ToQuat(), Wrist.GetLocation() + 0.8 * ToKnuckles - 2.5 * Back);
+	}
+	else if (Hold == TEXT("forearm") && Where(FString(TEXT("lowerarm")) + Side, Elbow))
+	{
+		// halfway down the forearm, facing out of its back
+		const FVector Along = Wrist.GetLocation() - Elbow.GetLocation();
+		Frame = FTransform(FRotationMatrix::MakeFromXZ(Along, Back).ToQuat(), Elbow.GetLocation() + 0.55 * Along);
+	}
+	else
+	{
+		return false;
+	}
+	Out = Frame.GetRelativeTransform(On);
+	return true;
+}
+
+bool ASDFighterActor::BladeCrossing(double AtX, double NearZ, double Short, double& OutZ) const
+{
+	bool bFound = false;
+	for (const UMeshComponent* Blade : Blades)
+	{
+		if (!Blade || !Blade->IsVisible())
+		{
+			continue;
+		}
+		// its two ends as drawn now; here the tip is the end further along the way it faces
+		FVector EndA, EndB;
+		FSDBlade::Ends(Blade, EndA, EndB);
+		EndA = Blade->GetComponentTransform().TransformPosition(EndA);
+		EndB = Blade->GetComponentTransform().TransformPosition(EndB);
+		const bool bForward = (EndB.X - EndA.X) * Facing >= 0.0;
+		const FVector Tip = bForward ? EndB : EndA;
+		const FVector Hilt = bForward ? EndA : EndB;
+		double Z;
+		if ((AtX - Hilt.X) * (AtX - Tip.X) <= 0.0 && !FMath::IsNearlyEqual(Tip.X, Hilt.X))
+		{
+			Z = FMath::Lerp(Hilt.Z, Tip.Z, (AtX - Hilt.X) / (Tip.X - Hilt.X));
+		}
+		else if (FMath::Abs(AtX - Tip.X) <= Short)
+		{
+			Z = Tip.Z;
+		}
+		else
+		{
+			continue;
+		}
+		if (!bFound || FMath::Abs(Z - NearZ) < FMath::Abs(OutZ - NearZ))
+		{
+			OutZ = Z;
+			bFound = true;
+		}
+	}
+	return bFound;
 }
 
 UMeshComponent* ASDFighterActor::AttachProp(USkeletalMeshComponent* To, const FSDPropInfo& Prop, const TArray<FString>& HideWords)
@@ -182,7 +337,10 @@ UMeshComponent* ASDFighterActor::AttachProp(USkeletalMeshComponent* To, const FS
 	}
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetupAttachment(To, Prop.Socket);
-	C->SetRelativeLocationAndRotation(Prop.Location, Prop.Rotation);
+	// held as the model's hand shows: its own place and turn moved on from there
+	FTransform Held;
+	const FTransform Own(Prop.Rotation, Prop.Location);
+	C->SetRelativeTransform(!Prop.Hold.IsEmpty() && HoldFrame(To, Prop.Socket, Prop.Hold, Held) ? Own * Held : Own);
 	C->SetRelativeScale3D(FVector(Prop.Scale));
 	C->RegisterComponent();
 	if (UMaterialInterface* Own = MaterialOf(To, Prop.Material))
@@ -214,18 +372,29 @@ void ASDFighterActor::FindClipsIn(const FString& Folder)
 	}
 }
 
+FString ASDFighterActor::PathOf(const FString& Name) const
+{
+	const FString* Found = ClipPaths.Find(Name);
+	// a whole path (/Game/Pack/Clip) reaches a clip outside the character's folder
+	return Found ? *Found
+		: Name.StartsWith(TEXT("/")) ? Name + TEXT(".") + FPaths::GetBaseFilename(Name)
+		: AnimFolder + Name + TEXT(".") + Name;
+}
+
 UAnimSequence* ASDFighterActor::Clip(const FString& Name)
 {
 	if (TObjectPtr<UAnimSequence>* Found = Clips.Find(Name))
 	{
 		return *Found;
 	}
-	const FString* Found = ClipPaths.Find(Name);
-	// a whole path (/Game/Pack/Clip) reaches a clip outside the character's folder
-	const FString Path = Found ? *Found
-		: Name.StartsWith(TEXT("/")) ? Name + TEXT(".") + FPaths::GetBaseFilename(Name)
-		: AnimFolder + Name + TEXT(".") + Name;
-	UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, *Path);
+	const FString Path = PathOf(Name);
+	UAnimSequence* Seq = FindObject<UAnimSequence>(nullptr, *Path);
+	if (!Seq)
+	{
+		// (FSDPreload has those of the fight ready: one read here holds the picture up)
+		UE_LOG(LogTemp, Log, TEXT("[SD] clip %s read as it is played"), *Name);
+		Seq = LoadObject<UAnimSequence>(nullptr, *Path);
+	}
 	if (!Seq)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[SD] missing clip %s"), *Path);
@@ -236,12 +405,24 @@ UAnimSequence* ASDFighterActor::Clip(const FString& Name)
 
 void ASDFighterActor::Place(const FVector& Loc)
 {
-	SetActorRotation(FRotator(0.0, -90.0, 0.0));   // (the mesh, with its own -90 yaw, is the root)
+	SetActorRotation(FRotator(0.0, Turn - 90.0, 0.0));   // (the mesh, with its own -90 yaw, is the root)
 	SetActorLocation(Loc);
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
-		Anim->SetStance({float(Loc.X), float(Loc.Z), float(Facing), float(BodyScale), bOnFeet, bReeling, bAtEase, bGuarding});
+		Anim->SetStance({float(Loc.X), float(Loc.Z), float(Facing), float(BodyScale), bOnFeet, bReeling, Thrown, bAtEase, bGuarding, bChoreo, Aim + Knock});
 	}
+}
+
+void ASDFighterActor::SetTurn(double Yaw)
+{
+	if (Yaw == Turn)
+	{
+		return;
+	}
+	Turn = Yaw;
+	SetActorRotation(FRotator(0.0, Turn - 90.0, 0.0));
+	// at once, not a spin: its loose cloth goes with it
+	Mesh->ForceClothNextUpdateTeleportAndReset();
 }
 
 void ASDFighterActor::Present(float A)
@@ -363,12 +544,64 @@ float ASDFighterActor::ClipLength(const FString& ClipName)
 	return S ? S->GetPlayLength() : 0.f;
 }
 
+void ASDFighterActor::MakeAura(int32 Side)
+{
+	if (!Aura)
+	{
+		Aura = NewObject<USDBoostAura>(this);
+		Aura->RegisterComponent();
+		constexpr int32 kMark = 10;   // (10 and 11: one for each side)
+		Aura->Begin(Shown(), GlowColour, kMark + Side);
+	}
+}
+
+void ASDFighterActor::ShowBoost(const sd::fight::Fighter& F)
+{
+	if (F.boostStacks() > 0)
+	{
+		MakeAura(F.opponent() && &F > F.opponent() ? 1 : 0);
+	}
+	if (Aura)
+	{
+		// stronger with the second bar, breathing, and fading over its last second
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(float(GetWorld()->GetTimeSeconds()) * 5.f);
+		const float Fade = FMath::Min(1.f, F.boostLeft() / 60.f);
+		const bool bOn = F.boostStacks() > 0 && !F.hidden();
+		Aura->SetStrength(bOn ? (F.boostStacks() >= 2 ? 1.f : 0.6f) * (0.8f + 0.2f * Pulse) * Fade : 0.f);
+	}
+}
+
+void ASDFighterActor::ShowPaired(const sd::fight::Fighter& F)
+{
+	const sd::fight::Paired* Move = F.paired();
+	const bool bVictim = F.pairedVictim();
+	const bool bTurned = bVictim ? Move && F.finished() && !Move->fromBehind : bTurnedVictim && F.lying();
+	if (bTurned != bTurnedVictim)
+	{
+		bTurnedVictim = bTurned;
+		SetTurn(bTurned ? 180.0 : 0.0);
+	}
+	const UAnimSequence* Seq = Move ? Clip(UTF8_TO_TCHAR(F.anim().clip.c_str())) : nullptr;
+	if (Seq)
+	{
+		const double Across = Seq->ExtractRootTrackTransform(FAnimExtractContext(F.anim().time), nullptr).GetTranslation().X;
+		Aside = Across * BodyScale * (bTurned ? 1.0 : -1.0);
+	}
+	else if (!F.lying())
+	{
+		Aside *= kAsideBack;
+	}
+}
+
 void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 {
+	ShowBoost(F);
 	// a fighter facing left is mirrored rather than turned round, so both show their front to the
 	// camera (as in 2D fighting games)
-	PrevLoc = bHasLoc ? CurLoc : FVector(F.x(), 0.0, F.y());
-	CurLoc = FVector(F.x(), 0.0, F.y());
+	ShowPaired(F);
+	const FVector At(F.x(), Aside, F.y());
+	PrevLoc = bHasLoc ? CurLoc : At;
+	CurLoc = At;
 	if (bWasHidden)   // back from a teleport: it appears there, it doesn't slide there
 	{
 		PrevLoc = CurLoc;
@@ -376,22 +609,75 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	bHasLoc = true;
 	bWasHidden = F.hidden();
 	Mesh->SetVisibility(!F.hidden(), true);
+	for (UMeshComponent* Held : OnForearm)
+	{
+		Held->SetVisibility(!F.hidden() && !(F.paired() && F.paired()->twoHanded && !F.pairedVictim()));
+	}
 	Facing = F.facing() > 0 ? 1 : -1;
 	bOnFeet = !F.airborne() && !F.lying() && !F.pairedVictim() && !F.hidden() && F.y() < 1.0;
+	// (a two-person move's feet are both its clips' own: the one doing it is not held to the floor either)
+	bChoreo = F.opponent() && F.opponent()->pairedVictim();
 	const FString State(F.stateName());
 	bReeling = State == TEXT("hitstun") || State == TEXT("blockstun") || State == TEXT("knockdown") || State == TEXT("juggle");
+	Thrown = State == TEXT("hitstun") ? float(F.travelAhead()) : 0.f;
 	bAtEase = State == TEXT("neutral") || State == TEXT("block");
 	bGuarding = State == TEXT("block") || State == TEXT("blockstun");
+	// a blade aimed up at the body: a string's next swing takes over from the last one's aim without a jerk
+	const sd::fight::AttackData* Doing = F.currentAttack();
+	const double WantAim = Doing && !bChoreo && !F.pairedVictim() && Doing->anim.clip == F.anim().clip ? Doing->aimAt(F.anim().time) : 0.0;
+	Aim += FMath::Clamp(float(WantAim) - Aim, -kAimPace, kAimPace);
+	const bool bCutNow = Cut == kCutFrames;
+	Cut = FMath::Max(0, Cut - 1);
+	if (bCutNow)
+	{
+		Mesh->ForceClothNextUpdateTeleportAndReset();
+	}
+	if (Glow)
+	{
+		const bool bIntoBlow = Doing && F.attackPhase() == 1 && F.anim().time > Doing->hit.time - kSwingLead;
+		Glow->SetSwinging(Cut <= 0 && (bChoreo || bIntoBlow || F.attackPhase() == 2));
+	}
+	// a blocked blow knocks the guard back, the guard held up all the while (MK1)
+	Knock = float(F.guardKnock()) * kKnockLean;
 	Place(CurLoc);
 	// (the root is the mesh, whose own +Y is the way the mannequin faces: flipping Y turns it
 	// round and mirrors it in one go)
-	SetActorScale3D(FVector(1.0, F.facing() > 0 ? 1.0 : -1.0, 1.0) * BodyScale);
+	const FVector Scale = FVector(1.0, (F.facing() > 0) != bTurnedVictim ? 1.0 : -1.0, 1.0) * BodyScale;
+	const bool bMirrored = Scale.Y * GetActorScale3D().Y < 0.0;   // turned round in one picture
+	SetActorScale3D(Scale);
+	if (bMirrored)
+	{
+		Mesh->ForceClothNextUpdateTeleportAndReset();   // the cloth isn't dragged through the body
+		// which side of its faces is the outside is kept from when a model was made ready to draw: made ready again,
+		// or it is drawn inside out from now on
+		TInlineComponentArray<UMeshComponent*> Parts(this);
+		for (UMeshComponent* Part : Parts)
+		{
+			Part->MarkRenderStateDirty();
+		}
+		OnTurned.Broadcast();
+	}
+	if (!Mesh->bDisableClothSimulation)
+	{
+		// a coat follows the body more than the world's motion: backing away, it isn't left in front of the legs
+		const USkeletalMesh* Model = Mesh->GetSkeletalMeshAsset();
+		if (UClothingSimulationInteractor* Sim = Mesh->GetClothingSimulationInteractor())
+		{
+			for (const UClothingAssetBase* Asset : Model ? Model->GetMeshClothingAssets() : TArray<UClothingAssetBase*>())
+			{
+				if (UChaosClothingInteractor* Cloth = Cast<UChaosClothingInteractor>(Sim->GetClothingInteractor(Asset->GetFName())))
+				{
+					Cloth->SetVelocityScale(FVector(kClothInertia), kClothInertia, kClothInertia);
+				}
+			}
+		}
+	}
 	const sd::fight::AnimFrame& A = F.anim();
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
 		UAnimSequence* Upper = A.upper.empty() ? nullptr : Clip(UTF8_TO_TCHAR(A.upper.c_str()));
-		Anim->SetPose(Clip(UTF8_TO_TCHAR(A.clip.c_str())), float(A.time), A.serial, A.blend, float(A.anchor), float(F.y()),
-			Upper, float(A.upperTime), A.blendMost);
+		Anim->SetPose(Clip(UTF8_TO_TCHAR(A.clip.c_str())), float(A.time), A.serial, bCutNow ? 0 : A.blend, float(A.anchor), float(F.y()),
+			Upper, float(A.upperTime), bCutNow ? 0 : A.blendMost);
 	}
 
 	// the guard shield: a small disc where the blow was blocked, popping out and fading
@@ -402,9 +688,10 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	{
 		const double Z = F.crouching() ? FMath::Min(ShieldHeight, 75.0) : ShieldHeight;
 		Shield->SetWorldLocation(FVector(F.x() + F.facing() * 38.0, 35.0, F.y() + Z));   // on the camera side of the body
-		Shield->SetWorldRotation(FRotator::ZeroRotator);
+		// its face to the blow (along the fight line), turned a little towards the camera
+		Shield->SetWorldRotation(FRotator(0.0, F.facing() * kFlashTurn, 0.0));
 		const float Pop = 0.75f + 0.25f * FMath::Min(1.f, (1.f - ShieldFlash) * 4.f);   // grows in the first frames
-		Shield->SetWorldScale3D(FVector(0.38, 0.1, 0.38) * Pop * (bPerfectShield ? 1.2 : 1.0));
+		Shield->SetWorldScale3D(FVector(0.06, 0.38, 0.42) * Pop * (bPerfectShield ? 1.2 : 1.0));
 		if (ShieldMaterial)
 		{
 			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), (bPerfectShield ? 0.35f : 0.9f) * ShieldFlash);

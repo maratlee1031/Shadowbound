@@ -6,7 +6,9 @@ with the whip set's. Every bone keeps its length on the hero's own body, and the
 (USDEditorTools::FitBodyToClips). The characters themselves are in data/kombat.json.
 
   UnrealEditor-Cmd.exe Shadowbound.uproject -run=pythonscript -script=Tools/fit_bodies.py -unattended -nullrhi
+env SD_FIT: comma list of words; only the bodies whose path has one of them are fitted (default: every one)
 """
+import os
 import unreal
 
 CLIPS = [
@@ -30,7 +32,13 @@ BODIES = [
     '/Game/Oni_Samurai/Meshes/SK_Oni_Samurai_NoSword',
     '/Game/HeavyKnight/Mesh/SK_HeavyKnight',
     '/Game/G2_Monk/Meshes/Characters/Combines/SK_MaleMonk_B',   # (his looks and hers share one skeleton)
+    '/Game/G2_CyborgCharacters/Meshes/Characters/Combines/SK_LP287_A4',   # (all her looks)
+    # the plain UE4 mannequin the knight's moves are played on, hidden: his model (on the UE5 mannequin's bones) takes
+    # its pose through a retargeter (data/kombat.json "model")
+    '/Game/Female_Spear_WM/DEMO/Characters/Mannequin_UE4/Meshes/SK_Mannequin',
 ]
+if 'SD_FIT' in os.environ:
+    BODIES = [b for b in BODIES if any(w in b for w in os.environ['SD_FIT'].split(','))]
 
 for path in BODIES:
     mesh = unreal.load_asset(path)

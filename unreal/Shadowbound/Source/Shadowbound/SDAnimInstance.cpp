@@ -127,6 +127,7 @@ void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	}
 	Pace = Step >= 0.f && Step < 0.25f ? Step * 60.f : 1.f;
 	Stance = I->Stance;
+	Grip = I->Grip;
 }
 
 namespace
@@ -134,7 +135,16 @@ namespace
 void SamplePose(UAnimSequence* Seq, float Time, FPoseContext& Ctx)
 {
 	FAnimationPoseData Data(Ctx);
-	Seq->GetAnimationPose(Data, FAnimExtractContext(double(Time), false));
+	const FAnimExtractContext At(double(Time), false);
+	Seq->GetAnimationPose(Data, At);
+	// some models' skeletons keep their own root in place of the clip's: a jump recorded there would stay on the floor
+	if (Ctx.Pose.GetNumBones() > 0)
+	{
+		FTransform& Root = Ctx.Pose[FCompactPoseBoneIndex(0)];
+		FVector Place = Root.GetTranslation();
+		Place.Z = Seq->ExtractRootTrackTransform(At, nullptr).GetTranslation().Z;
+		Root.SetTranslation(Place);
+	}
 }
 
 // the upper body from another clip: legs walking, guard up. The root, the hips and the legs keep
@@ -420,6 +430,36 @@ void FSDAnimProxy::Remember(const FPoseContext& Pose)
 	}
 }
 
+void FSDAnimProxy::TurnUp(FPoseContext& Pose, float Degrees)
+{
+	if (FMath::Abs(Degrees) < 0.05f || Pose.Pose.GetNumBones() == 0)
+	{
+		return;
+	}
+	static const FName kBack[3] = {TEXT("spine_01"), TEXT("spine_02"), TEXT("spine_03")};
+	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
+	FCSPose<FCompactPose> CS;
+	CS.InitPose(Pose.Pose);
+	// about the body's side: the mannequin faces +Y, so its side is X, and a turn about +X lifts what is ahead
+	const FQuat Share(FVector::XAxisVector, FMath::DegreesToRadians(Degrees / UE_ARRAY_COUNT(kBack)));
+	for (const FName& Name : kBack)
+	{
+		const int32 Index = Bones.GetPoseBoneIndexForBoneName(Name);
+		const FCompactPoseBoneIndex Bone = Index == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE)
+															   : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+		if (!Bone.IsValid())
+		{
+			continue;
+		}
+		FTransform At = CS.GetComponentSpaceTransform(Bone);
+		At.SetRotation(Share * At.GetRotation());
+		TArray<FBoneTransform> One;
+		One.Emplace(Bone, At);
+		CS.SafeSetCSBoneTransforms(One);   // (what hangs from it goes along)
+	}
+	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Pose.Pose);
+}
+
 bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 {
 	if (!Current)
@@ -440,6 +480,11 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 	}
 	AddOffsets(Output);
 	Remember(Output);
+	static const bool bNoAim = FParse::Param(FCommandLine::Get(), TEXT("sdnoaim"));
+	if (!bNoAim)
+	{
+		TurnUp(Output, Stance.Aim);   // (not remembered: it comes and goes smoothly by itself)
+	}
 	static const bool bNoSnap = FParse::Param(FCommandLine::Get(), TEXT("sdnosnap"));
 	static const bool bNoFeet = FParse::Param(FCommandLine::Get(), TEXT("sdnofeet"));
 	if (Output.Pose.GetNumBones() > 0)
@@ -451,6 +496,7 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 		{
 			Feet.Apply(Output, Stance, Now, FeetSpeed);
 		}
+		Grip.Apply(Output);
 		if (!bNoSnap)
 		{
 			SnapIkBones(Output);

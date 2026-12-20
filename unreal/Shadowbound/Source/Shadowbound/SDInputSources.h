@@ -47,7 +47,7 @@ private:
 
 // A scripted run's player (-sdscript=B1,1,1,2,air,1,1,2): plays the script like a player, each input a few
 // frames after the attack before it came out. "air" waits for the other fighter to be launched, "wN" waits
-// N frames, "HF" / "HB" walk, "J" jumps, "FF" / "BB" dash, "T" throws, "FB" is the fatal blow, "BF2" a
+// N frames, "HF" / "HB" walk, "J" jumps, "FF" / "BB" dash, "T" throws, "BF2" a
 // special ("BF2!" enhanced), and "R:sddistance=110;sdhp2=1" starts a demo reel's next segment: a new fight
 // with those settings (TakeSegment)
 class FSDScriptInput : public sd::fight::InputSource

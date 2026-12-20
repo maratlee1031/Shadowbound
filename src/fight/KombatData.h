@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "fight/FightTypes.h"
@@ -87,9 +88,23 @@ struct HitInfo {
     double touchTime(double dist) const;
     double z = -1.0;              // cm off the floor the limb is at contact (from the clip): a body in the
                                   // air is hit only by a blow at its height
+    // cm off the floor where it lands on a body on its feet (where its blood and sparks go): where the limb is,
+    // at the attacker's size `scale` and `lift` cm up in a jump, kept on the part of the body the blow's height
+    // goes for, and no higher than a crouching body's head
+    double landsAt(double scale, double lift, bool crouching) const;
+    static constexpr double kCrouchTop = 100.0;
+    // the reaction to it when it lands `at` cm off the floor: only a blow that reaches the head snaps the head
+    // back, one on the chest or the belly folds the body, whichever way the attack's own `reaction` says
+    std::string reactionAt(double at, bool crouching) const;
+    static constexpr double kHeadFrom = 125.0;         // cm off the floor: from here up it is the head's
+    static constexpr double kCrouchHeadFrom = 85.0;    // ... of a crouching body
     bool counter = false;         // set by Fight when dealt: a Kounter (into the other fighter's wind-up)
     int nextIn = 0;               // set by Fight when dealt: frames till the same attack's next blow (0: its last)
     std::uint32_t swing = 0;      // set by Fight when dealt: the attack it belongs to (a multi-hit one's blows share it)
+    bool heavy = false;           // set by Fight when dealt: a heavy blow (a string's last, a special's, a launcher,
+                                  // a knockdown, a big one): held longer, the body thrown its whole way
+    double drive = -1.0;          // set by Fight when dealt: cm the striking limb went on into the body as it
+                                  // struck home, on the contact frame (< 0: not known)
     bool opens = false;           // set by Fight when dealt: other attacks can follow the body it launches
                                   // (FightRules::juggleHits)
     bool faceDown = false;        // how the body flies from it (MK: each move has its own): face up, thrown back,
@@ -115,10 +130,9 @@ struct AttackData {
     double travelScale = 1.0;     // how much of the clip's own forward travel the attacker moves
     HitInfo hit;
     bool special = false;         // a special move (必殺技): from a stick motion; normals cancel into it
-    std::string enhanced;         // the attack it becomes when enhanced (擋 during its wind-up, 1 bar)
     bool air = false;             // a jump attack: the body keeps flying while it plays
     std::vector<HitInfo> more;    // further blows of a multi-hit move (each at its own clip time)
-    bool closeup = false;         // its last blow gets a short close-up shot, once a round (an enhanced special)
+    bool closeup = false;         // its last blow gets a short close-up shot (an enhanced special; a string that lands whole always does)
     bool invulnStartup = false;   // a wake-up attack: nothing touches it during its wind-up
     bool guardStartup = false;    // a shield held out during its wind-up: a blow a standing guard would block is
                                   // blocked on it, and the attack goes on (a low one still gets through)
@@ -143,17 +157,29 @@ struct AttackData {
     // its frames: u^kSnap), the time taken from the pose drawn back before it, so no blow comes a frame
     // later. `t`: clip time at an even pace; the wind-up: `frames` from clip time `from`
     double paced(double t, double from, int frames) const;
-    static constexpr int kSwingFrames = 6;
-    static constexpr double kSnap = 1.5;
+    static constexpr int kSwingFrames = 4;
+    static constexpr double kSnap = 2.0;
+    static constexpr double kStrikeRate = 1.85;    // any swing is played this much faster than the clip's own, the
+                                                  // pose drawn back before it held the longer (it reads as power)
     static constexpr double kSwingShare = 0.75;   // ... but never more than this share of the time since the last blow
     static constexpr double kDrawRate = 2.0;      // ... nor the drawing back played faster than this, unless that leaves
-    static constexpr int kLeastFrames = 4;        //     the swing fewer frames than these
+    static constexpr int kLeastFrames = 3;        //     the swing fewer frames than these (with the blur, 3 still read as one move)
     double windupStart() const;            // where the clip starts: as late as startupRate allows
     // A body that stands nearer than the limb's full reach is touched before the clip's blow (a thrust's tip
     // gets there early, a sweep crosses it on the way): the blow is shown landing there, this much clip time
     // before `hit.time` (kMostLead at most: before that it is the wind-up)
     double touchLead(double dist) const;
     static constexpr double kMostLead = 0.15;
+    // A blade's blow measured landing low on a body (a clip made for a smaller foe, or a deep lunge) is aimed
+    // higher: the upper body turns up about the waist this many degrees at clip time `t`, so the blade reaches
+    // the part of the body its height goes for. It grows over the swing into the blow, holds a moment, and goes
+    // as the move winds down. 0 for a fist or a foot, a low or an overhead blow, a jump's, or one high enough
+    double aimAt(double t) const;
+    double stature = 1.0;                        // the attacker's (CharacterData::stature)
+    static constexpr double kMostAim = 20.0;     // degrees
+    static constexpr double kAimWaist = 90.0;    // cm off the floor the upper body turns about
+    static constexpr double kAimMid = 110.0;     // cm off the floor a mid blow's blade is aimed at
+    static constexpr double kAimHigh = 130.0;    // ... and a high one's
 private:
     double evenTimeAt(int frame) const;    // clip time `frame` frames after the blow, at an even pace
 };
@@ -193,17 +219,23 @@ struct Juggle {
     double knockAway = 400.0;     // cm/s it flies back at most (how far: FightRules::landApart)
 };
 
+// A jump's clip: off the floor from clip time `takeoff` to `landAt`. A flip (MK's forward and back jumps) turns over
+// evenly all the way; any other is shown by how high the body is.
+struct JumpClip : AnimRef {
+    double takeoff = 0.2;
+    double landAt = 0.8;
+    bool flip = false;
+};
+
 // Moving: dashes (F,F / B,B) and jumps (U, UF, UB). A jump clip carries the height itself; it is
-// played over `jumpFrames`, off the floor from clip time `takeoff` to `landAt`.
+// played over `jumpFrames`.
 struct Movement {
     AnimRef dash;
     int dashFrames = 20;
     AnimRef backdash;
     int backdashFrames = 22;
-    AnimRef jumpUp, jumpForward, jumpBack;
+    JumpClip jumpUp, jumpForward, jumpBack;
     int jumpFrames = 48;
-    double takeoff = 0.2;
-    double landAt = 0.8;
     double jumpDistance = 220.0;   // cm a forward or back jump covers
     double jumpSpeed = 850.0;      // cm/s up at takeoff; the height is physics, the clip only the pose
     double jumpGravity = 2400.0;   // cm/s^2
@@ -217,7 +249,7 @@ struct Special {
     std::string attack;
 };
 
-// A move where both fighters play recorded clips in step (a throw, the fatal blow): the attacker
+// A move where both fighters play recorded clips in step (a throw, an execution): the attacker
 // plays its clip from `start` for `startup` frames, and if the other fighter is then within
 // `range`, the other is put `distance` in front and both play on together; `hits` deal damage at
 // those clip times. Out of range, the attacker plays `whiff` instead.
@@ -233,7 +265,13 @@ struct Paired {
     int whiffFrames = 30;
     int vanish = 0;   // the attacker is gone for this many frames first (a kill that drops from the sky)
     bool fromBehind = false;   // recorded on the victim's back: it stands turned away from the attacker
+    double behindAt = -1.0;    // >= 0: once it takes, the attacker is gone for `vanish` frames and then stands behind
+                               // the victim, which never turned round, its clip at this time
+    double fling = 1.0;        // the victim's way along the floor from clip time `flingFrom` on, times this: a body
+    double flingFrom = 0.0;    // the recording throws across the whole stage lands nearer
+    bool twoHanded = false;    // the attacker's shield is put away for it: both hands on the sword
     bool valid() const { return !attacker.clip.empty(); }
+    double flung(double t) const { return t >= flingFrom ? fling : 1.0; }   // how much of its recorded way the victim goes then
     int framesFrom(double t) const;   // what is left of it at clip time t, till both are done with it
 };
 
@@ -267,20 +305,18 @@ public:
     std::string name;
     std::string animFolder;       // where the presenter finds the clips (e.g. /Game/Unleashed_Boxer/Animation/)
     std::string mesh;             // the presenter's character model
+    // a model on other bones (the UE5 mannequin's) the presenter shows in place of `mesh`, which then plays the
+    // clips unseen: posed from it through the IK retargeter at `retargeter` ("" = `mesh` shows itself)
+    std::string model;
+    std::string retargeter;
+    double stature = 1.0;         // how tall the model stands in a clip, against the body the clips were measured on:
+                                  // a shorter one's blade comes lower, and is aimed up more (AttackData::aimAt)
     double meshScale = 1.0;       // the presenter draws the model this much bigger or smaller (the fight ignores it)
+    bool cloth = false;           // the presenter lets the model's loose cloth (a coat) swing by itself
     std::string base;             // the character whose moves this one borrows ("" = its own moves)
     // parts of the model the presenter leaves out: material names containing any of these words (a
     // hero's own weapon, which the moves it borrows don't use)
     std::vector<std::string> hideMaterials;
-    // other looks of the character to pick from (the presenter's; the fight ignores them): another
-    // model on the same skeleton, and more of its parts to leave out (its weapon has another name there)
-    struct Skin {
-        std::string name;
-        std::string mesh;
-        std::vector<std::string> hideMaterials;   // on top of the character's own
-        std::vector<std::string> wear;            // instead of the character's own
-    };
-    std::vector<Skin> skins;
     // models worn over the body, which move with its bones (hair, a hat: a body sold in pieces)
     std::vector<std::string> wear;
     bool selectable = true;       // false: the select screen leaves the character out
@@ -295,6 +331,13 @@ public:
         double rot[3] = {0, 0, 0};
         double scale = 1.0;
         std::vector<std::string> material;
+        std::string hold;      // "fist": in the fist of the hand `socket` names, its +X out past the thumb, its +Z the
+                               // way the knuckles point; "forearm": strapped on the forearm `socket` names, its +X
+                               // towards the wrist, its +Z out of the back of the arm. Worked out from the model's
+                               // own hand, whatever its bones' axes; loc and rot then move it from there
+        // a weapon for both hands: its grip's two ends on the model, the pommel's and the guard's (both zero: one hand)
+        double pommel[3] = {0, 0, 0};
+        double guard[3] = {0, 0, 0};
     };
     std::vector<Prop> props;
     int health = 1000;
@@ -316,7 +359,7 @@ public:
     std::map<std::string, std::string> airButtons;   // "1".."4" -> jump attack id
     std::vector<Special> specials;
     std::vector<Special> airSpecials;                // specials done in the air
-    Paired throwForward, throwBack, fatalBlow;
+    Paired throwForward, throwBack;
     ThrowBreak throwBreak;
     // the end of a round: at no health the fighter stands up dazed, and the other one executes it (button 3),
     // with another of its executions each time in a match. One who has none just knocks the other out
@@ -324,19 +367,20 @@ public:
     TimedAnim dazeStart;
     AnimRef dazeLoop;
     TimedAnim koFall;
-    // the match's end: the clip the winner plays alone (ISDFightHost::PlayVictoryShot), from `from` to its
-    // last pose at `to`, where it slows almost to a stop under "<NAME> WINS" (none: its taunt)
-    AnimRef victory;
     std::string wakeupMid, wakeupLow;                // attacks out of a knockdown (3 / 4, down + 3 / 4)
     std::string dashAttack;                          // 3 / 4 during a forward dash: a running attack
 
     const AttackData* attack(const std::string& id) const;   // nullptr when unknown
     // how this body takes a blow: its own reaction to it, or a plainer one where it has none (the blow is
     // the other fighter's, and names the reaction it was made for)
-    const AnimRef& reaction(const std::string& id) const;
+    // A light blow (not HitInfo::heavy) takes the plainer "<id>_light" where the body has one.
+    const AnimRef& reaction(const std::string& id, bool heavy = true) const;
     // the attack bound to a button with the stick held a direction ("B1"), falling back to the
     // button alone ("1"); nullptr when the button isn't bound
     const AttackData* attackFor(const std::string& input) const;
+    // every clip a fight of its can play, its own and those it puts the other fighter through (a presenter has them
+    // all ready before the fight: one read from the disk as it is first played holds the picture up)
+    std::set<std::string> clips() const;
 };
 
 // "F" -> 6, "B" -> 4, "D" -> 2, "DF" -> 3 ... (numpad notation, facing right); throws std::invalid_argument
@@ -350,7 +394,10 @@ struct FightRules {
     // After any other the body can't be touched till it is up again. 0: a launcher only knocks down.
     // A blow in a juggle comes when the body is down at the attacker's head (MK1: about every 30 frames); it
     // arches the body again and carries it for `juggleBeat` frames.
-    int juggleHits = 2;
+    int juggleHits = 3;
+    // a boost (a bar of meter): so much more damage dealt for each stack (two at most), for so many frames
+    double boostPower = 0.10;
+    int boostFrames = 600;
     int juggleBeat = 32;
     // a perfect block: the block pressed (afresh, not mashed) this many frames or fewer before the blow lands.
     // It pushes nobody back, and the one who blocked is free at once
@@ -373,8 +420,22 @@ struct FightRules {
     int stringRecovery = 18;
     // a body knocked off its feet comes down `landApart` cm from the attacker, wherever the attacker's
     // own move still carries it: within reach of a step and a blow. It always flies `leastFlight` cm back.
+    // One that no blow can follow is knocked right away, as MK11's are: it comes down `knockApart` cm off (not one
+    // whose legs were swept away), and flies up at `knockUp` cm/s if the blow has no `launch` of its own
     double landApart = 165.0;
     double leastFlight = 50.0;
+    double knockApart = 300.0;
+    double knockUp = 760.0;
+    // how far a blow moves the two of them, as MK11 has it (measured on its matches, the camera's own movement
+    // taken out: the body is driven back 50-90 cm by every blow of a string, the attacker comes 60-90 cm forward).
+    // A blow drives the body back `knockBase` cm and `knockShare` of the push it is written with;
+    // one that is written to push next to nothing (the first blows of a multi-hit move) stays as it is
+    double knockBase = 0.0;
+    double knockShare = 1.0;
+    double knocked(const HitInfo& hit) const;
+    // an attack comes `lunge` cm further forward than its clip over its wind-up, fast at first, up to where its
+    // blow reaches the other fighter
+    double lunge = 0.0;
 };
 
 // Every character, plus the measured clips. Loaded from data/kombat.json (written by hand) and

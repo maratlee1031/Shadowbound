@@ -3,16 +3,16 @@
 #include "CoreMinimal.h"
 #include "SDFightPart.h"
 #include "SDFightStage.h"
+#include "SDKillFilm.h"
 #include "SDFightCamera.generated.h"
 
 class ACameraActor;
 class USDIntroShot;
-class USDVictoryShot;
 
 // The fight's camera. It films the fight from the side as MK1 does: close, a little above the fighters'
 // waists, further back as they part, never past a wall, and up only for one who would leave the picture; or, on a
 // stage with a view of its own (FSDFightStage::GetShot), from that view, sliding after the fighters. It shakes
-// with the blows, closes in for a moment on a throw or a flashy blow, and films the fatal blow and the
+// with the blows, closes in for a moment on a throw or a flashy blow, and films the
 // fatality as cinematics. It hears of those from the fight itself (a FightListener: the Observer pattern).
 // While the round's opening shot or the match's closing shot plays, that shot frames the picture instead.
 UCLASS()
@@ -24,7 +24,7 @@ public:
 	static constexpr float kBaseFov = 40.f;   // the fight's lens
 
 	// spawns the camera; the opening and closing shots take it over while they play
-	void Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro, USDVictoryShot* InVictory);
+	void Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro);
 	ACameraActor* GetCameraActor() const { return Camera; }
 
 	// a new fight: no close-up, no cinematic, no shake, looking at the middle of the stage
@@ -32,7 +32,7 @@ public:
 	// films the fight from a stage's own view, with its lens, instead of the close side view: its aim kept, the
 	// camera moves along the stage after the fighters and back along its aim as they part
 	void FilmFrom(const FSDStageShot& Shot);
-	// sd::fight::FightListener: the camera's answer to a blow, a block, a throw, the fatal blow, the fatality
+	// sd::fight::FightListener: the camera's answer to a blow, a block, a throw, the fatality
 	virtual void onFightEvent(const sd::fight::FightEvent& E) override;
 
 	// one fight frame of the close-up and the cinematic gone
@@ -44,8 +44,10 @@ public:
 	void SetFocus(const FVector& At) { Focus = At; }
 	// how fast the fight plays now: the fatality in slow motion, a close-up at half speed
 	double TimeScale() const;
+	// a fighter turned round (mirrored in one picture): its motion vectors are wrong for a moment, so no motion blur
+	void NoBlur() { NoBlurFrames = 4; }
 	bool IsSlowZoom() const { return ZoomFrames > 0 && bZoomSlow; }
-	bool IsFatalityPlaying() const { return CinematicFrames > 0 && bCinematicFatality; }
+	bool IsFatalityPlaying() const { return Film.IsOn(); }
 
 	// places the camera for this rendered frame; bFollow: it follows the fighters (not in the clip preview)
 	void Update(float DeltaSeconds, bool bFollow);
@@ -57,8 +59,6 @@ private:
 	TObjectPtr<ACameraActor> Camera;
 	UPROPERTY(Transient)
 	TObjectPtr<USDIntroShot> Intro;
-	UPROPERTY(Transient)
-	TObjectPtr<USDVictoryShot> Victory;
 
 	// puts the camera there; a jump is marked as a cut (no motion blur across it)
 	void MoveTo(const FVector& Loc, const FRotator& Rot);
@@ -67,32 +67,59 @@ private:
 	static double PictureTop(double CameraZ, double Away, double PitchDegrees, double TanHalf);
 	// cm above the floor to aim at for this fighter: its hips, when it is off the ground
 	double HipsHeight(int32 i) const;
+	// cm the camera goes up with this fighter, off the ground
+	double UpWith(int32 i) const;
 	static constexpr double kFlatAbove = 50.0;      // cm above its hips: a body thrown through the air (its feet, turning over)
-	static constexpr double kUprightAbove = 80.0;   // ... and one in a jump (its head)
 	static constexpr double kAboveHead = 20.0;     // ... and one whose own move leaps (above its head bone)
-	static constexpr double kHighest = 75.0;        // cm it goes up at most: the one on the floor is seen from the hips up, as in MK1
-	static constexpr int32 kKillLook = 20;         // frames more on an execution once it has played
+	static constexpr double kUpPace = 14.0;         // how quickly it does: a jump is soon over
+	static constexpr double kHighest = 112.0;       // cm it goes up at most: the one on the floor is seen from the hips up
+	static constexpr double kStandingHips = 115.0;  // where it aims at one on the ground, standing or lying
+	static constexpr double kLowestHips = 78.0;     // ... in a move for two, which its own close shot follows
+	static constexpr double kHighestThrown = 78.0;  // ... after a body knocked up: the attacker's next blow at it is in the picture too
+	static constexpr double kUpWithJump = 0.5;      // it goes up this share of the way a jumper's hips do (MK11's picture: 11-26 %) ...
+	static constexpr double kUpWithHeld = 0.85;     // ... of one carried up by a throw ...
+	static constexpr double kUpWithThrown = 0.9;    // ... and of a body knocked into the air (MK11: 11-16 %) ...
+	static constexpr double kThrownFrom = 95.0;     // ... from its hips at this height on
 	static constexpr double kThrowRoom = 90.0;     // cm of picture beyond each of two bodies in a throw's close-up
-	static constexpr double kCloseRoom = 70.0;     // ... and in the close-up of a blow
+	static constexpr double kCloseRoom = 110.0;     // ... and in the close-up of a blow
 	static constexpr double kLiftFrom = 40.0;      // one is held up when its hips are this much (cm) over the other's ...
 	static constexpr double kLiftRoom = 110.0;     // ... then the picture reaches this far above the one and below the other
-	static constexpr float kBlur = 0.5f;      // the shutter stays open half of 1/30 s: one fight frame
-	static constexpr float kBlurMax = 4.f;    // a smear is at most this much of the picture's width (%)
+	static constexpr float kBlur = 0.7f;      // the shutter stays open 0.7 of 1/30 s: a little more than one fight frame
+	static constexpr float kBlurMax = 6.f;    // a smear is at most this much of the picture's width (%)
+	// the blur is for what moves in the picture: while the camera itself swings fast (a close-up going in or
+	// out) it is turned down, or the whole picture smears. How far the picture turned in 1/60 s (radians;
+	// the camera's moves counted at kSwingAway cm, the lens's as the log of its change):
+	static constexpr float kSwingFrom = 0.012f;   // from here the blur goes down ...
+	static constexpr float kSwingTo = 0.05f;      // ... to kSwingBlur of itself here
+	static constexpr float kSwingBlur = 0.15f;
+	static constexpr float kSwingAway = 400.f;
+	float BlurBase = kBlur;
+	int32 NoBlurFrames = 0;
+	FVector LastLoc = FVector::ZeroVector;
+	FQuat LastRot = FQuat::Identity;
+	float LastFov = kBaseFov;
+	bool bHasLast = false;
 
 	FVector Focus = FVector::ZeroVector;   // where the fight's view looks, followed smoothly
 	float Shake = 0.f;
-	// the fatal blow's camera: frames left of the cinematic view, and who struck
-	int32 CinematicFrames = 0;
-	int32 CinematicTotal = 120;
-	int32 CinematicAttacker = 0;
-	bool bCinematicFatality = false;
-	// the execution's slow motion (a long one is slowed less: each lasts about as long), and how far off it is filmed from
-	static constexpr int32 kKillFrames = 270;
-	static constexpr double kKillRoom = 420.0;   // cm between the two bodies kept in the picture at most
-	static constexpr double kKillFarthest = 680.0;
-	double KillSpeed = 0.55;
-	double KillFar = 0.0;
-	int32 KillShot = 0;
+	static constexpr float kBlowShake = 1.2f;   // how hard a blow that lands shakes the picture
+	// a heavy blow kicks the picture: the lens narrows a moment and the camera is knocked the blow's way
+	float Kick = 0.f;
+	float KickSide = 1.f;
+	static constexpr float kKickFov = 0.07f;   // the lens narrows this share at the kick's height ...
+	static constexpr float kKickPush = 6.f;    // ... the camera knocked this many cm the blow's way ...
+	static constexpr float kKickFade = 14.f;   // ... and it settles this fast (1/s)
+	// a flashy blow's close-up: in at once, low, looking up at the blow; the fight held still on the blow,
+	// then slow motion easing back to the fight's own speed
+	static constexpr float kBlowZoomIn = 0.08f;
+	static constexpr double kSlowest = 0.3;
+	static constexpr float kSlowUntil = 0.75f;
+	static constexpr double kCloseHigh = 60.0;
+	// an execution is filmed shot by shot, each with its own slow motion; its last picture stays up till the next fight
+	FSDKillFilm Film;
+	int32 FilmKiller = 0;
+	static constexpr int32 kReadyPart = 9;   // (its pose is none of the opening shot's: ASDFighterActor::HoldExtra)
+	void StopFilm();
 	// a short close-up (MK1's look on a throw or a flashy blow): the lens narrows, the camera moves in,
 	// turns a little round the blow and tilts, then goes back; counted in fight frames
 	int32 ZoomFrames = 0;
@@ -101,6 +128,7 @@ private:
 	static constexpr float kZoomOut = 0.25f;   // ... and to come back out
 	FVector ZoomFocus = FVector::ZeroVector;
 	float ZoomYaw = 0.f;
+	static constexpr double kNearEnd = 220.0;   // cm from the middle: from here on a close-up swings inwards
 	float ZoomRoll = 0.f;
 	float ZoomDolly = 0.f;
 	float ZoomFov = 0.62f;    // the close-up's lens, times the fight's
@@ -108,6 +136,7 @@ private:
 	bool bZoomSlow = false;   // the fight runs at half speed meanwhile
 	bool bZoomTrack = false;  // the focus follows the two fighters (a throw moves them about)
 	int32 ZoomAttacker = 0;
+	float ZoomIn = kZoomIn;   // this close shot's part to go in
 	// how far back the fight's camera stands (cm): near enough that the fighters stand a little over half the
 	// picture's height (MK1's own gameplay: 55-60%), further as they part, kRoom left beyond each of them
 	static constexpr double kNearest = 680.0;

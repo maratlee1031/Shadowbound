@@ -1,14 +1,16 @@
 // Murdock's Mortal Kombat systems: strings, juggles that stay in reach, specials and their cancels,
-// enhanced specials, throws and breaking them off, the fatal blow, jumps and dashes.
+// the boost, throws and breaking them off, jumps and dashes.
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "TestFramework.h"
+#include "fight/CpuController.h"
 #include "fight/Fight.h"
 #include "fight/KombatData.h"
 #include "util/Json.h"
@@ -145,24 +147,6 @@ TEST("systems: back, forward + 2 is the rush punch special; a jab that hits canc
     CHECK_EQ(c.maxCombo, 2);
 }
 
-TEST("systems: 擋 during a special's wind-up enhances it for a bar of meter") {
-    Arena a(130);
-    a.fight.fighter(0).addMeter(Fighter::kBar);
-    a.motion("BF");
-    a.press("F2");
-    a.pressButtons(kBlock, 1);
-    a.wait(60);
-    CHECK_EQ(a.fight.fighter(0).meter() < Fighter::kBar, true);
-    CHECK(a.fight.fighter(1).airborne() || std::string(a.fight.fighter(1).stateName()) == "knockdown");   // the enhanced one launches
-
-    Arena b(130);   // no meter: plain
-    b.motion("BF");
-    b.press("F2");
-    b.pressButtons(kBlock, 1);
-    b.wait(60);
-    CHECK_EQ(b.count(FightEvent::Type::Launch), 0);
-}
-
 TEST("systems: a throw takes a standing opponent in range and floors it; out of range it misses") {
     Arena a(kClose);
     a.pressButtons(kThrow);
@@ -174,6 +158,12 @@ TEST("systems: a throw takes a standing opponent in range and floors it; out of 
     int thrown = 0;   // every blow of the throw
     for (const auto& h : kombat().character("murdock").throwForward.hits) thrown += h.second;
     CHECK_EQ(a.fight.fighter(1).health(), 1000 - thrown);
+    std::vector<bool> last;   // only its last blow says so
+    for (const FightEvent& e : a.events)
+        if (e.paired) last.push_back(e.last);
+    CHECK_EQ(last.size(), kombat().character("murdock").throwForward.hits.size());
+    CHECK_EQ(std::count(last.begin(), last.end(), true), 1);
+    CHECK(last.back());
     CHECK(a.fight.fighter(1).lying() || a.fight.fighter(1).canAct());
 
     Arena m(320);
@@ -205,18 +195,39 @@ TEST("systems: a throw recorded on the victim's back takes it turned away, from 
     CHECK_EQ(fight.fighter(1).facing(), fight.fighter(0).facing());
 }
 
-TEST("systems: a special launches open only when it is enhanced") {
-    for (const bool bar : {false, true}) {   // down, back + 4: the flip kick, a launcher both ways
-        Arena a(kClose);
-        if (bar) a.fight.fighter(0).addMeter(Fighter::kBar);
-        a.step(Arena::stick('D'));
-        a.step(Arena::stick('1'));
-        a.press("B4");
-        a.pressButtons(kBlock);
-        for (int i = 0; i < 60 && !a.fight.fighter(1).juggled(); ++i) a.wait(1);
-        CHECK_EQ(a.count(FightEvent::Type::Launch), 1);
-        CHECK_EQ(a.fight.fighter(1).untouchable(), !bar);
-    }
+TEST("systems: a throw from behind: gone a moment, then behind the other one, which never turned round") {
+    const Paired& grab = kombat().character("twinblast").throwBack;
+    CHECK(grab.behindAt >= 0.0 && grab.fromBehind && grab.vanish > 0);
+    Fight fight(kombat(), "twinblast", "murdock", 110);
+    const int looks = fight.fighter(1).facing();
+    const double side = fight.fighter(1).x() - fight.fighter(0).x();
+    FrameInput in;
+    in.held = kThrow;
+    in.x = -1;   // (back: the back throw)
+    fight.step(in, {});
+    for (int i = 0; i < 20 && !fight.fighter(1).pairedVictim(); ++i) fight.step({}, {});
+    CHECK(fight.fighter(1).pairedVictim());
+    CHECK(fight.fighter(0).hidden());
+    for (int i = 0; i < grab.vanish; ++i) fight.step({}, {});
+    CHECK(!fight.fighter(0).hidden());
+    CHECK_EQ(fight.fighter(1).facing(), looks);
+    CHECK_EQ(fight.fighter(0).facing(), looks);
+    CHECK((fight.fighter(1).x() - fight.fighter(0).x()) * side < 0.0);   // on its other side
+}
+
+TEST("systems: a body thrown far by the recording lands nearer where the data says so") {
+    const Paired& cut = kombat().character("twinblast").throwForward;
+    CHECK(cut.fling < 1.0);
+    Fight fight(kombat(), "twinblast", "murdock", 110);
+    FrameInput in;
+    in.held = kThrow;
+    fight.step(in, {});
+    for (int i = 0; i < 20 && !fight.fighter(1).pairedVictim(); ++i) fight.step({}, {});
+    const double from = fight.fighter(1).x();
+    for (int i = 0; i < 200 && fight.fighter(1).pairedVictim(); ++i) fight.step({}, {});
+    const double recorded = -kombat().clipTravel(cut.victim, 0.0, cut.victim.to);
+    const double went = std::abs(fight.fighter(1).x() - from);
+    CHECK(went > 200.0 && went < recorded * 0.7);
 }
 
 TEST("systems: throw pressed just after the grab breaks it off, and both stagger apart") {
@@ -269,22 +280,6 @@ TEST("systems: two throws at once: neither gets hold") {
     CHECK_EQ(a.fight.fighter(1).health(), 1000);
 }
 
-TEST("systems: the fatal blow only below 30% health, once, and it hits hard") {
-    Arena a(150);
-    a.pressButtons(kBlock | kStance);
-    a.wait(40);
-    CHECK_EQ(a.count(FightEvent::Type::FatalBlow), 0);   // full health: not yet
-
-    Arena b(150);
-    b.fight.fighter(0).takeDamage(750);
-    CHECK(b.fight.fighter(0).fatalBlowReady());
-    b.pressButtons(kBlock | kStance);
-    b.wait(320);
-    CHECK_EQ(b.count(FightEvent::Type::FatalBlow), 1);
-    CHECK_EQ(b.fight.fighter(1).health(), 1000 - 330);
-    CHECK(!b.fight.fighter(0).fatalBlowReady());   // used up
-}
-
 TEST("systems: a forward jump carries the fighter forward through the air; a jump kick lands") {
     Arena a(400);
     double x0 = a.fight.fighter(0).x();
@@ -335,29 +330,25 @@ TEST("systems: nobody jumps after a launched body") {
     CHECK(a.fight.fighter(1).canAct());   // knocked down, and up again
 }
 
-TEST("systems: every special of the fighters besides Murdock lands all its blows, and enhanced it launches or knocks down") {
-    for (const std::string who : {"twinblast", "oni", "aurora", "knight", "monk", "countess"}) {
+TEST("systems: every special of the fighters besides Murdock lands all its blows") {
+    for (const std::string who : {"twinblast", "oni", "knight", "monk", "cyborg"}) {
         const CharacterData& ch = kombat().character(who);
         CHECK_EQ(ch.specials.size(), std::size_t(5));
         for (const Special& special : ch.specials) {
-            for (bool enhanced : {false, true}) {
+            {
                 Arena a(kClose, who);
                 a.fight.fighter(0).addMeter(100);
                 std::string dirs;
                 for (int d : special.motion) dirs += d == 6 ? 'F' : d == 4 ? 'B' : 'D';
                 a.motion(dirs);
                 a.press(special.button);
-                for (int i = 0; enhanced && i < 4; ++i) a.pressButtons(kBlock);
                 a.wait(120);
                 const AttackData* move = ch.attack(special.attack);
-                if (enhanced) move = ch.attack(move->enhanced);
                 CHECK(move != nullptr && !a.events.empty());
                 CHECK_EQ(a.events.back().attack, move->id);
                 if (a.landed() != 1 + static_cast<int>(move->more.size()))
                     std::cout << "    " << who << " " << move->id << ": " << a.landed() << " of " << 1 + move->more.size() << "\n";
                 CHECK_EQ(a.landed(), 1 + static_cast<int>(move->more.size()));
-                const FightEvent::Type last = a.events.back().type;
-                if (enhanced) CHECK(last == FightEvent::Type::Launch || last == FightEvent::Type::Knockdown);
             }
         }
     }
@@ -384,31 +375,82 @@ TEST("systems: the knight's counter catches a blow on the shield he holds out an
             CHECK(a.events.size() == 1 && a.events.front().type == FightEvent::Type::Hit && lost > 0);
         }
     }
-    // his shield charge is only guarded when it is enhanced
-    for (bool enhanced : {false, true}) {
-        Arena a(200, "knight");
-        a.fight.fighter(0).addMeter(100);
-        a.motion("BF");
-        a.press("3");
-        if (enhanced) a.pressButtons(kBlock);
-        CHECK_EQ(a.fight.fighter(0).catches(Height::Mid), enhanced);
-    }
 }
 
-TEST("systems: only throws are filmed close: no string or special asks for a close-up") {
+TEST("systems: a whole string's last blow is filmed close, every time") {
     Arena a(kClose);
-    a.presses({"1", "2", "4"});           // a whole string
+    auto closeups = [&a] {
+        int n = 0;
+        for (const FightEvent& e : a.events) n += e.closeup ? 1 : 0;
+        return n;
+    };
+    a.presses({"1", "2", "4"});           // Murdock's 1 2 4 asks for a close-up ("closeup" in kombat.json)
     a.wait(60);
     CHECK_EQ(a.landed(), 3);
+    CHECK_EQ(closeups(), 1);
+    int hits = 0;
+    for (const FightEvent& e : a.events) {
+        if (e.type != FightEvent::Type::Hit) continue;
+        CHECK_EQ(e.closeup, ++hits == 3);   // on its last blow, not the first two
+    }
     a.wait(200);
     a.fight.fighter(0).setX(a.fight.fighter(1).x() - kClose);
-    a.fight.fighter(0).addMeter(100);
-    a.motion("DB");                       // an enhanced special
-    a.press("1");
-    a.pressButtons(kBlock);
-    a.wait(120);
-    CHECK(a.landed() >= 5);
-    for (const FightEvent& e : a.events) CHECK(!e.closeup);
+    a.presses({"1", "2", "4"});           // the same string again: a close-up again
+    a.wait(60);
+    CHECK_EQ(a.landed(), 6);
+    CHECK_EQ(closeups(), 2);
+}
+
+TEST("systems: a bar of meter boosts the fighter: more damage dealt for 10 s, two bars twice as much") {
+    Arena a(kClose);
+    Fighter& me = a.fight.fighter(0);
+    me.addMeter(Fighter::kMeterMax);
+    a.pressButtons(kSuper);
+    a.wait(2);
+    CHECK_EQ(me.boostStacks(), 1);
+    CHECK_EQ(me.meter(), Fighter::kBar);
+    a.pressButtons(kSuper);
+    a.wait(2);
+    CHECK_EQ(me.boostStacks(), 2);
+    CHECK(std::abs(me.boostPower() - 1.2) < 1e-9);
+    a.pressButtons(kSuper);   // there is no third
+    a.wait(2);
+    CHECK_EQ(me.boostStacks(), 2);
+    CHECK_EQ(me.meter(), 0);
+    a.wait(kombat().rules().boostFrames);
+    CHECK_EQ(me.boostStacks(), 0);
+    CHECK(std::abs(me.boostPower() - 1.0) < 1e-9);
+
+    auto dealt = [](bool boosted) {
+        Arena b(kClose);
+        if (boosted) {
+            b.fight.fighter(0).addMeter(Fighter::kBar);
+            b.pressButtons(kSuper);
+            b.wait(2);
+        }
+        const int before = b.fight.fighter(1).health();
+        b.press("1");
+        b.wait(40);
+        return before - b.fight.fighter(1).health();
+    };
+    CHECK(dealt(true) > dealt(false));
+}
+
+TEST("systems: a string's first blows are light, its last heavy: the fight stands still on it longer") {
+    Arena a(kClose);
+    a.presses({"1", "1", "2"});           // Murdock's 1 1 2 (no close-up)
+    a.wait(60);
+    CHECK_EQ(a.landed(), 3);
+    std::vector<const FightEvent*> hits;
+    for (const FightEvent& e : a.events)
+        if (e.type == FightEvent::Type::Hit || e.type == FightEvent::Type::Knockdown) hits.push_back(&e);
+    CHECK_EQ(hits.size(), std::size_t{3});
+    for (std::size_t i = 0; i + 1 < hits.size(); ++i) {
+        CHECK(!hits[i]->heavy);
+        CHECK(hits[i]->hitstop < Fight::kHeavyStop);
+    }
+    CHECK(hits.back()->heavy);
+    CHECK(hits.back()->hitstop >= Fight::kHeavyStop);
 }
 
 namespace {
@@ -425,8 +467,8 @@ const KombatLibrary& withEnder() {
         std::string moves = read("/kombat.json");
         const std::string steps = "\"steps\":";
         moves.insert(moves.find(steps, moves.find("\n    \"murdock\": {")),
-            "\"ender\": {\"attacker\": {\"clip\": \"Frank_FS3_Grapple_B1\"}, \"victim\": {\"clip\": \"Frank_FS3_Hit_Grapple_B1\"}, "
-            "\"start\": 0.15, \"distance\": 190, \"hits\": [[0.8, 60]]}, ");
+            "\"ender\": {\"attacker\": {\"clip\": \"PA_F14\"}, \"victim\": {\"clip\": \"PA_F14_Hit\"}, "
+            "\"start\": 0.15, \"distance\": 140, \"hits\": [[1.2, 60]]}, ");
         return KombatLibrary::load(sd::JsonValue::parse(moves), sd::JsonValue::parse(read("/kombat_clips.json")));
     }();
     return lib;
@@ -449,7 +491,7 @@ TEST("systems: a string landed whole goes on into its ender, once a round") {
     CHECK_EQ(a.count(FightEvent::Type::Throw), 1);
     CHECK(a.fight.fighter(1).pairedVictim());
     CHECK(jump < 20.0);          // taken to its place, not put there
-    a.wait(40);
+    a.wait(65);
     CHECK_EQ(a.events.back().damage, 60);
     CHECK_EQ(a.events.back().combo, static_cast<int>(inputs.size()) + 1);   // the string's count goes on
     a.wait(300);
@@ -473,6 +515,57 @@ TEST("systems: an ender does not come out of a string that was blocked, or that 
     won.wait(60);
     CHECK_EQ(won.count(FightEvent::Type::Throw), 0);
     CHECK_EQ(won.fight.fighter(1).health(), 0);
+}
+
+TEST("systems: a narrower stage keeps both fighters inside it") {
+    Arena a(kClose);
+    a.fight.setStageHalfWidth(400.0);
+    CHECK_EQ(a.fight.stageHalfWidth(), 400.0);
+    a.fight.fighter(1).setX(700.0);
+    a.wait(2);
+    CHECK_EQ(a.fight.fighter(1).x(), 400.0 - a.fight.fighter(1).data().width);
+}
+
+TEST("systems: thrown from behind with its back to the wall, a fighter is pushed off the wall and the other is behind it") {
+    for (const char* id : {"twinblast", "oni", "knight"}) {
+        for (const double side : {1.0, -1.0}) {
+            const int who = side > 0.0 ? 0 : 1;   // (the one nearer the middle throws)
+            Fight fight(kombat(), who == 0 ? id : "murdock", who == 0 ? "murdock" : id, 110);
+            Fighter& a = fight.fighter(who);
+            Fighter& d = fight.fighter(1 - who);
+            const bool back = a.data().throwBack.behindAt >= 0.0;
+            const Paired& grab = back ? a.data().throwBack : a.data().throwForward;
+            CHECK(grab.behindAt >= 0.0);
+            const double edge = fight.stageHalfWidth() - d.data().width;
+            d.setX(side * edge);
+            a.setX(side * (edge - 80.0));
+            for (int i = 0; i < 3; ++i) fight.step({}, {});
+            FrameInput in;
+            in.held = kThrow;
+            in.x = back ? static_cast<int>(-side) : 0;
+            fight.step(who == 0 ? in : FrameInput{}, who == 0 ? FrameInput{} : in);
+            for (int i = 0; i < 20 && !d.pairedVictim(); ++i) fight.step({}, {});
+            CHECK(d.pairedVictim());
+            for (int i = 0; i < grab.vanish + 2; ++i) fight.step({}, {});
+            CHECK((a.x() - d.x()) * side > 20.0);   // between it and the wall
+            CHECK(std::abs(a.x()) <= edge + 1.0);
+        }
+    }
+}
+
+TEST("systems: every clip a fight plays is on the two fighters' lists of clips, to be had ready before it") {
+    for (const char* id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
+        Fight fight(kombat(), id, "oni", 200);
+        std::set<std::string> ready = kombat().character(id).clips();
+        ready.merge(kombat().character("oni").clips());
+        CHECK(ready.size() > 40);
+        CpuController left(CpuProfile::forLevel(2), 7), right(CpuProfile::forLevel(2), 11);
+        for (int frame = 0; frame < 60 * 90; ++frame) {
+            const FrameInput l = left.nextInput(fight, 0), r = right.nextInput(fight, 1);
+            fight.step(l, r);
+            for (int i = 0; i < 2; ++i) CHECK(ready.count(fight.fighter(i).anim().clip) == 1);
+        }
+    }
 }
 
 TEST("systems: a throw by the wall moves both off it, so the two stay as far apart as the recording has them") {

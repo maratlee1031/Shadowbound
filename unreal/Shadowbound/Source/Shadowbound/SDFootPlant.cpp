@@ -22,12 +22,23 @@ constexpr float kMostLift = 16.f;    // ... up to this
 constexpr float kSwingLift = 6.f;    // a foot swung along the floor out of a move is lifted this high at most (cm) ...
 constexpr float kSwingPace = 0.6f;   // ... so much for every cm a frame it goes faster than a standing one
 constexpr float kLetGo = 8.f;        // a lifted foot is back on the clip's way after so many frames
+constexpr float kReelFrames = 10.f;   // thrown back by a blow, a step takes this long (MK11: the first foot lands 9-12 frames after the blow, the other 15-18) ...
+constexpr float kReelLift = 0.38f;   // ... and lifts the foot so much of its length (up to kMostLift)
+constexpr float kReelLeft = 20.f;    // a foot left this far behind a body still on its way steps after it (cm) ...
+constexpr float kReelStands = 24.f;  // ... one under a body that has come to rest only when it is this far off
 constexpr float kFollowGuard = 0.5f; // a guarding body's foot slides after it: so much of the way behind is left a frame
-constexpr float kFollow = 0.95f;     // a reeling body's foot follows along the floor: the same (1 to 2 cm a frame, as MK1's)
+constexpr float kStillUp = 0.5f;     // a foot on its way is this much of the way left off the floor at least (up to kStepLift)
+constexpr float kHoldFar = 40.f;     // in a move, or standing still, a foot on the floor stays there through the clip's own steps,
+constexpr float kMoveHigh = 25.f;    // taps and slides: the clips lunge two or three times as far as the body goes (the other
+                                     // body in the way), and their footwork, followed or stepped after, reads as the feet
+                                     // twitching. The legs take it up instead (the weight going onto the front foot); a foot is
+                                     // stepped over only when the clip has it this far off (cm) or the leg can't reach, and let
+                                     // go only when the clip lifts it this high (a kick)
+constexpr float kDragStep = 1.5f;    // a foot the leg can't reach any more is dragged this far at most (cm): then it steps
+constexpr float kQuickest = 12.f;    // a foot near the floor goes at most this fast past the body (cm a frame) ...
+constexpr float kQuickLow = 14.f;    // ... (one lower than this, cm) ...
+constexpr float kLateFade = 0.45f;   // ... and what it is held back fades so much a frame
 constexpr float kFloor = 2.f;        // the ball of a standing foot is never lower than this (cm)
-constexpr float kSettleAfter = 18.f; // standing still this long with a foot off the clip's spot: it is set right
-constexpr float kSettleFrom = 10.f;  // (when it is off its stance by more than this, cm: less is never seen, a step for it is)
-constexpr float kShiftMost = 14.f;   // (or when both feet are off the same way by more than this, cm)
 constexpr float kJump = 60.f;        // the body put somewhere else, not moved there (cm in a frame)
 constexpr double kLongest = 0.985;   // a leg is never quite straight
 constexpr double kHeelMost = 50.0;   // how far the heel comes up before the foot is dragged (degrees)
@@ -41,15 +52,43 @@ FCompactPoseBoneIndex FindBone(const FBoneContainer& Bones, const TCHAR* Name)
 }
 }
 
+void FSDFootPlant::Stagger(FLeg& Leg, const FVector2D& Clip, const FSDStance& Stance, float Dt)
+{
+	const FVector2D Goal = Clip + FVector2D(0.0, Stance.Facing * Stance.Thrown);
+	Leg.Step = FMath::Min(1.f, Leg.Step + Dt / kReelFrames);
+	const float S = Leg.Step;
+	Leg.Offset = FMath::Lerp(Leg.Spot, Goal, S * S * (3.f - 2.f * S)) - Clip;
+	Leg.Lift = FMath::Min(kMostLift, kReelLift * float((Goal - Leg.Spot).Size())) * FMath::Sin(UE_PI * S);
+	if (S >= 1.f)
+	{
+		Leg.State = EFoot::Planted;
+		Leg.Spot = Goal;
+	}
+}
+
 // One foot, `Dt` fight frames on. `Clip`: where the clip has it on the floor, `Height`: how high.
-void FSDFootPlant::Advance(FLeg& Leg, const FLeg& Other, const FVector2D& Clip, float Height, float Speed, const FSDStance& Stance, bool bStill, float Dt)
+void FSDFootPlant::Advance(FLeg& Leg, const FLeg& Other, const FVector2D& Clip, float Height, float Speed, const FSDStance& Stance, bool bStill,
+	float Moved, float Dt)
 {
 	const bool bHeld = Leg.State == EFoot::Planted;
-	// standing still out of a move, a foot on the floor the clip slides along it (into another stance) is set
-	// down where it is and stays put till it is stepped over: it isn't dragged
-	const bool bSlid = bStill && Stance.bAtEase && !Stance.bReeling;
-	const bool bDown = Stance.bOnFeet && Height < (bHeld ? kUp : kDown) && (Stance.bReeling || Stance.bGuarding || bSlid || Speed < (bHeld ? kMoved : kStands));
+	// in a move, or standing still, a foot on the floor stays put whatever the clip does with it on the floor (a
+	// bounce, a stance shifting, a blend from one clip to the next): the body not moving, the feet don't. A foot
+	// that comes down stands at once (one the clip still moves along the floor would be dragged)
+	const bool bHold = !Stance.bReeling && (!Stance.bAtEase || bStill);
+	const bool bDown = !Stance.bChoreo && Stance.bOnFeet && (bHold ? Height < (bHeld ? kMoveHigh : kDown)
+		: Height < (bHeld ? kUp : kDown) && (Stance.bReeling || Stance.bGuarding || Speed < (bHeld ? kMoved : kStands)));
 	Leg.Lift = 0.f;
+	if (Leg.State == EFoot::Staggering)
+	{
+		if (Stance.bReeling && Stance.bOnFeet)
+		{
+			Stagger(Leg, Clip, Stance, Dt);
+			return;
+		}
+		Leg.State = EFoot::Free;   // (knocked off its feet, or its own master again: back on the clip's way)
+		Leg.From = Leg.Offset;
+		Leg.Step = 0.f;
+	}
 	if (Leg.State == EFoot::Stepping)
 	{
 		// (where the clip has the foot may still be going on, out of a blend: the step grows with it)
@@ -63,7 +102,10 @@ void FSDFootPlant::Advance(FLeg& Leg, const FLeg& Other, const FVector2D& Clip, 
 			const float S = Leg.Step;
 			Leg.Offset = (Leg.Spot - Clip) * (1.f - S * S * (3.f - 2.f * S));
 			const float Way = FMath::Max(float(Leg.From.Size()), Gap);
-			Leg.Lift = FMath::Min(kMostLift, FMath::Max(FMath::Min(kStepLift, 0.35f * Way), kLongLift * Way)) * FMath::Sin(UE_PI * S);
+			// (and off the floor till it is there: where the clip has it may move on, the body lunging, and a foot
+			// near the end of its arc would be dragged after it)
+			Leg.Lift = FMath::Max(FMath::Min(kMostLift, FMath::Max(FMath::Min(kStepLift, 0.35f * Way), kLongLift * Way)) * FMath::Sin(UE_PI * S),
+				FMath::Min(kStepLift, kStillUp * float(Leg.Offset.Size())));
 			return;
 		}
 		Leg.State = EFoot::Free;
@@ -86,28 +128,32 @@ void FSDFootPlant::Advance(FLeg& Leg, const FLeg& Other, const FVector2D& Clip, 
 			// behind it (MK's block pushback), not a shuffle of steps
 			Leg.Offset *= FMath::Pow(kFollowGuard, Dt);
 			Leg.Spot = Clip + Leg.Offset;
-			Leg.Settled = 0.f;
 			return;
 		}
 		else if (Stance.bReeling)
 		{
-			Leg.Offset *= FMath::Pow(kFollow, Dt);
-			Leg.Spot = Clip + Leg.Offset;
-			Leg.Settled = 0.f;
+			if (Stance.bGuarding)   // (a blocked blow: the feet slide with the body, and stop when it stops)
+			{
+				Leg.Spot.Y += Moved;
+				Leg.Offset = Leg.Spot - Clip;
+				return;
+			}
+			// thrown back by a blow: one foot after the other
+			const float Far = float(Leg.Offset.Size()), Enough = FMath::Abs(Stance.Thrown) > kReelLeft ? kReelLeft : kReelStands;
+			if (Far > Enough && Other.State != EFoot::Staggering)
+			{
+				Leg.State = EFoot::Staggering;
+				Leg.Step = 0.f;
+			}
 			return;
 		}
 		else
 		{
-			Leg.Settled = bStill ? Leg.Settled + Dt : 0.f;
 			const float Along = float(Leg.Offset.Y) * Stance.Facing;   // (behind the body: negative)
 			const float Off = FMath::Max(Along < 0.f ? -Along / kBehind : Along / kAhead, float(FMath::Abs(Leg.Offset.X)) / kAhead);
-			const bool bTooFar = Off > (Other.State == EFoot::Stepping ? kBoth : 1.f);
-			// both feet off the clip's spots the same way is the clip's stance only moved under the body: stepping that
-			// right shows as a shuffle, so it stays (a foot off the stance is set right, and so is a stance moved far)
-			const FVector2D Shared = Other.State == EFoot::Planted ? (Leg.Offset + Other.Offset) * 0.5f : FVector2D::ZeroVector;
-			const bool bSettle = Leg.Settled > kSettleAfter && Other.State != EFoot::Stepping
-				&& ((Leg.Offset - Shared).Size() > kSettleFrom || Shared.Size() > kShiftMost);
-			if (bTooFar || bSettle)
+			const bool bTooFar = bHold ? Leg.Offset.Size() > kHoldFar * (Other.State == EFoot::Stepping ? kBoth : 1.f)
+				: Off > (Other.State == EFoot::Stepping ? kBoth : 1.f);
+			if (bTooFar)
 			{
 				Leg.State = EFoot::Stepping;
 				Leg.From = Leg.Offset;
@@ -123,11 +169,10 @@ void FSDFootPlant::Advance(FLeg& Leg, const FLeg& Other, const FVector2D& Clip, 
 	{
 		Leg.State = EFoot::Planted;
 		Leg.Spot = Clip + Leg.Offset;
-		Leg.Settled = 0.f;
 	}
-	else if (Stance.bOnFeet && Stance.bAtEase && !Stance.bReeling && Height < kUp)
+	else if (Stance.bOnFeet && !Stance.bReeling && Height < kUp)
 	{
-		// walking, a foot the clip swings along the floor (a guard's shuffle) clears it: a low step, not a drag
+		// a foot the clip swings along the floor (a guard's shuffle, a quick turn in a move) clears it: a low step, not a drag
 		Leg.Lift = FMath::Min(kSwingLift, FMath::Max(0.f, Speed - kStands) * kSwingPace);
 	}
 }
@@ -139,6 +184,7 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 									   {TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"), TEXT("ball_r")}};
 	const float Dt = Now - At;
 	const bool bStill = FMath::Abs(Stance.X - LastX) < 0.3f * FMath::Max(Dt, 0.01f);
+	const float Moved = Stance.X - LastX;
 	if (At < 0.f || Dt < 0.f || Dt > 6.f || Stance.Facing != LastFacing || FMath::Abs(Stance.X - LastX) > kJump)
 	{
 		Legs[0] = Legs[1] = FLeg();   // it starts anew from wherever the clip has the feet
@@ -175,17 +221,33 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 		const double Along = Stance.Facing * Stance.Scale;
 		const FVector BallAt = Ball.GetLocation();
 		FLeg& Leg = Legs[L];
-		Advance(Leg, Legs[1 - L], FVector2D(BallAt.X * Stance.Scale, Stance.X + Along * BallAt.Y), float(BallAt.Z) * Stance.Scale,
-			Speed[L], Stance, bStill, FMath::Max(Dt, 0.f));
+		const FVector2D Clip(BallAt.X * Stance.Scale, Stance.X + Along * BallAt.Y);
+		const float Height = float(BallAt.Z) * Stance.Scale;
+		Advance(Leg, Legs[1 - L], Clip, Height, Speed[L], Stance, bStill, Moved, FMath::Max(Dt, 0.f));
+		// a foot near the floor never jumps (from where it was shown, past the body)
+		const FVector2D Body(0.0, Stance.X);
+		Leg.Late *= FMath::Pow(kLateFade, FMath::Max(Dt, 0.f));
+		if (Leg.bSeen && Stance.bOnFeet && Height < kQuickLow)
+		{
+			const FVector2D Went = Clip + Leg.Offset + Leg.Late - Body - Leg.LastRel;
+			const float Most = kQuickest * FMath::Max(Dt, 0.f);
+			if (Went.Size() > Most)
+			{
+				Leg.Late -= Went * (1.f - Most / float(Went.Size()));
+			}
+		}
+		Leg.LastRel = Clip + Leg.Offset + Leg.Late - Body;
+		Leg.bSeen = true;
+		const FVector2D Shift = Leg.Offset + Leg.Late;
 		if (Leg.State != EFoot::Free && Stance.bOnFeet)
 		{
 			Leg.Lift = FMath::Max(Leg.Lift, kFloor - float(BallAt.Z) * Stance.Scale);
 		}
-		if (Leg.Offset.Size() < 0.05 && Leg.Lift < 0.05f && Leg.Heel < 0.1f)
+		if (Shift.Size() < 0.05 && Leg.Lift < 0.05f && Leg.Heel < 0.1f)
 		{
 			continue;
 		}
-		FVector Move(Leg.Offset.X / Stance.Scale, Leg.Offset.Y / Along, Leg.Lift / Stance.Scale);
+		FVector Move(Shift.X / Stance.Scale, Shift.Y / Along, Leg.Lift / Stance.Scale);
 		const FVector Hip = Thigh.GetLocation();
 		const FVector Ankle = Foot.GetLocation() - BallAt;   // from the ball of the foot
 		const FVector FootAt = Foot.GetLocation();
@@ -230,6 +292,15 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 			const FVector2D Dragged(Back.X * Stance.Scale, Back.Y * Along);
 			Leg.Offset += Dragged;
 			Leg.Spot += Dragged;
+			// a foot standing where the leg can't reach any more (the body lunging on away from it) isn't dragged
+			// along the floor: it steps after the body
+			if (Leg.State == EFoot::Planted && !Stance.bGuarding && Dragged.Size() > kDragStep)
+			{
+				Leg.State = Stance.bReeling ? EFoot::Staggering : EFoot::Stepping;
+				Leg.From = Leg.Offset;
+				Leg.Step = 0.f;
+				Leg.Frames = FMath::Min(kStepFrames + float(Leg.Offset.Size()) / kStepPace, kStepMost);
+			}
 		}
 		// the knee keeps pointing the way it does, turned as the leg's own line is; one that hardly bends could
 		// go either way: over the toes

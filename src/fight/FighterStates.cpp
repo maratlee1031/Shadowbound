@@ -51,12 +51,7 @@ double wrap(double t, const AnimRef& a) {
     return a.from + std::fmod(std::max(0.0, t - a.from), len);
 }
 
-// the fatal blow: 擋 and the stance button (RT + LT) pressed together
-bool fatalInput(const Fighter& f) {
-    return (f.pressed(kStance) && f.holding(kBlock)) || (f.pressed(kBlock) && f.holding(kStance));
-}
-
-const AnimRef& jumpClip(const Fighter& f, int dir) {
+const JumpClip& jumpClip(const Fighter& f, int dir) {
     const Movement& m = f.data().move;
     return dir > 0 ? m.jumpForward : dir < 0 ? m.jumpBack : m.jumpUp;
 }
@@ -67,34 +62,50 @@ double pelvisHeight(const Fighter& f, const std::string& clip, double t, double 
     return h < 0.0 ? fallback : h;
 }
 
+// ... and of a flip: as far through it as the body is through its flight
+double flipPoseTime(const Fighter& f, const JumpClip& jump, const Flight& fl) {
+    const double g = std::max(1.0, f.data().move.jumpGravity);
+    const double floor = pelvisHeight(f, jump.clip, jump.landAt, 90.0);
+    double h = pelvisHeight(f, jump.clip, jump.takeoff, 90.0), vy = f.data().move.jumpSpeed;
+    int all = 0, gone = 0;
+    for (; all < 600 && (vy > 0.0 || h > floor); ++all) {
+        if (vy > fl.vy) ++gone;
+        vy -= apexGravity(g, vy) * kFrameTime;
+        h += vy * kFrameTime;
+    }
+    return jump.takeoff + (jump.landAt - jump.takeoff) * std::min(1.0, static_cast<double>(gone) / std::max(1, all));
+}
+
 // clip time of a jump's pose for a body at `fl`: the clip's own climb (or fall) at the moment its
 // hips are as far up their arc as the body's are up its own, so the recorded jump plays as the
 // body actually flies (however high the jump is tuned)
 double jumpPoseTime(const Fighter& f, int dir, const Flight& fl) {
     const Movement& m = f.data().move;
-    const std::string& clip = jumpClip(f, dir).clip;
-    double peak = m.takeoff, top = -1.0;
-    for (double t = m.takeoff; t <= m.landAt; t += kFrameTime) {
+    const JumpClip& jump = jumpClip(f, dir);
+    const std::string& clip = jump.clip;
+    if (jump.flip) return flipPoseTime(f, jump, fl);
+    double peak = jump.takeoff, top = -1.0;
+    for (double t = jump.takeoff; t <= jump.landAt; t += kFrameTime) {
         double p = pelvisHeight(f, clip, t, 0.0);
         if (p > top) { top = p; peak = t; }
     }
-    double h0 = pelvisHeight(f, clip, m.takeoff, 90.0);
+    double h0 = pelvisHeight(f, clip, jump.takeoff, 90.0);
     double rise = riseHeight(m.jumpSpeed, std::max(1.0, m.jumpGravity));
     double s = std::clamp((fl.h - h0) / std::max(1.0, rise), 0.0, 1.0);
     double want = h0 + s * (top - h0);
     if (fl.vy > 0.0) {
-        for (double t = m.takeoff; t < peak; t += kFrameTime)
+        for (double t = jump.takeoff; t < peak; t += kFrameTime)
             if (pelvisHeight(f, clip, t, 0.0) >= want) return t;
         return peak;
     }
-    for (double t = peak; t < m.landAt; t += kFrameTime)
+    for (double t = peak; t < jump.landAt; t += kFrameTime)
         if (pelvisHeight(f, clip, t, 0.0) <= want) return t;
-    return m.landAt;
+    return jump.landAt;
 }
 
 // the hips' height at which a falling body is back on its feet
 double landingHeight(const Fighter& f, int dir) {
-    return pelvisHeight(f, jumpClip(f, dir).clip, f.data().move.landAt, 90.0);
+    return pelvisHeight(f, jumpClip(f, dir).clip, jumpClip(f, dir).landAt, 90.0);
 }
 
 }  // namespace
@@ -229,10 +240,7 @@ void NeutralState::update(Fighter& f) {
         f.pose(time_);
         return;
     }
-    if (fatalInput(f) && f.fatalBlowReady()) {
-        f.setState(std::make_unique<PairedStartState>(d.fatalBlow, PairedKind::FatalBlow));
-        return;
-    }
+    if (f.pressed(kSuper)) f.startBoost();   // (it takes no time: the fighter goes on)
     if (f.pressed(kThrow)) {
         PairedKind k = f.stickForward() < 0 ? PairedKind::ThrowBack : PairedKind::ThrowForward;
         if (const Paired* p = f.pairedMove(k)) {
@@ -334,10 +342,6 @@ void BlockState::update(Fighter& f) {
         f.setState(std::make_unique<NeutralState>());
         return;
     }
-    if (fatalInput(f) && f.fatalBlowReady()) {
-        f.setState(std::make_unique<PairedStartState>(f.data().fatalBlow, PairedKind::FatalBlow));
-        return;
-    }
     bool crouch = f.stickUp() < 0;
     const AnimRef& a = crouch ? f.data().crouchBlock : f.data().block;
     if (crouch != crouch_) {
@@ -416,10 +420,30 @@ int AttackState::attackPhase() const {
 
 double AttackState::gapToClose(const Fighter& f) const {
     const Fighter* o = f.opponent();
-    if (!o || !o->inCombo()) return 0.0;
-    double gap = (o->x() - f.x()) * f.facing();
-    double want = attack_->hit.reach + o->data().hurt - 15.0;
-    return std::max(0.0, gap - want);
+    return o && o->inCombo() ? spotAhead(f) : 0.0;
+}
+
+double AttackState::spotAhead(const Fighter& f) const {
+    const Fighter* o = f.opponent();
+    if (!o) return 0.0;
+    const double gap = (o->x() - f.x()) * f.facing();
+    return std::max(0.0, gap - (attack_->hit.reach + o->data().hurt - 15.0));
+}
+
+// MK11: every attack comes forward, whether it lands or not. The steps get shorter from the first frame on, so it
+// shoots off like a dash and is on its feet when the blow lands
+double AttackState::lungeStep(const Fighter& f, int windup) const {
+    if (attack_->vanishTo > 0 || attack_->air) return 0.0;
+    const double share = 2.0 * (windup + 1 - frame_) / (static_cast<double>(windup) * (windup + 1));
+    // (no further than the spot it hits from, what the clip itself still covers till the blow counted in)
+    const double own = std::max(0.0, f.lib().hasClip(attack_->anim.clip)
+        ? f.lib().clipTravel(attack_->anim, clipTime_, attack_->hit.time) * attack_->travelScale : 0.0);
+    return std::min(f.lib().rules().lunge * share, std::max(0.0, spotAhead(f) + kLungeDeep - own));
+}
+
+double AttackState::followed(const Fighter& f) const {
+    if (!connected_) return 0.0;
+    return kFollow * (landed_ ? f.lib().rules().knocked(attack_->hit) : attack_->hit.pushBlock);
 }
 
 const KomboString* AttackState::fullString() const {
@@ -449,19 +473,7 @@ void AttackState::coil(Fighter& f) {
         chased_ += in;
     }
     --coil_;
-    enhance(f);
     listen(f);
-}
-
-// enhancing a special: 擋 during its wind-up, for a bar of meter
-bool AttackState::enhance(Fighter& f) {
-    if (!attack_->special || attack_->enhanced.empty() || frame_ > kEnhanceWindow || !f.pressed(kBlock)) return false;
-    const AttackData* e = f.data().attack(attack_->enhanced);
-    if (!e || !f.spendMeter(Fighter::kBar)) return false;
-    if (e->anim.clip != attack_->anim.clip) f.play(e->anim.clip, clipTime_, 2);
-    attack_ = e;
-    enhanced_ = true;
-    return true;
 }
 
 // a kombo string's next input, pressed any time during this attack, waits for its turn
@@ -498,6 +510,24 @@ int AttackState::nextCoil(const FightRules& rules, int full) const {
 double AttackState::backShare(const Fighter& f) const {
     if (attack_->forwardOnly) return 0.0;
     return landed_ && f.opponent() && f.opponent()->juggled() ? kHoldGround : 1.0;
+}
+
+double AttackState::connected(Fighter& f, bool landed) {
+    const HitInfo* blow = liveHit();
+    connected_ = true;
+    landed_ = landed;
+    if (hitIndex_ >= 0) moreDone_ |= 1u << hitIndex_;
+    if (!landed || !blow) return -1.0;
+    // it struck home: the limb goes on at once from where it touched the body to its full reach (the body
+    // gives way as far, HitstunState::keepContact), and the hit stop freezes the two of them in contact
+    const double before = f.anim().time;
+    debt_ -= touched_;
+    touched_ = 0.0;
+    f.pose(clipTime_ - debt_ - lag_);
+    const std::string& clip = attack_->anim.clip;
+    if (!f.lib().hasClip(clip) || !f.lib().clip(clip).measures(blow->limb)) return -1.0;
+    const ClipInfo& c = f.lib().clip(clip);
+    return std::max(0.0, c.aheadAt(blow->limb, f.anim().time) - c.aheadAt(blow->limb, before));
 }
 
 int AttackState::framesToNextBlow() const {
@@ -562,6 +592,8 @@ void AttackState::update(Fighter& f) {
         }
     } else if (chase_ > 0.0 && frame_ <= windup) {
         f.moveForward(chase_ / windup);
+    } else if (frame_ <= windup) {
+        f.moveForward(lungeStep(f, windup));
     }
     // MK: where a blow lands the strike lingers a few frames (played slow), then catches up, so it
     // reads heavy while the timing stays as it is
@@ -578,6 +610,7 @@ void AttackState::update(Fighter& f) {
     } else if (debt_ > 0.0) {
         debt_ = std::max(0.0, debt_ - advance * kImpactRepay);
     }
+    touched_ = std::min(touched_, debt_);
     clipTime_ = t;
     // the blow is shown landing where the limb touches the body (MK1: where the hitbox meets it): a body that
     // stands nearer than its full reach is touched earlier in the clip. The wind-up eases into that pose; after
@@ -593,13 +626,13 @@ void AttackState::update(Fighter& f) {
         lag_ = std::clamp(lead * share, lag_ - 2.0 * most, lag_ + most);
         if (frame_ == windup) {
             debt_ += lag_;
+            touched_ = lag_;
             lag_ = 0.0;
         }
     }
     f.pose(t - debt_ - lag_);
     int recoveryStart = attack_->startupFrom(start_) + attack_->active;
 
-    enhance(f);
     // a normal that connected (hit or blocked) cancels into a special
     if (!attack_->special && connected_) {
         if (!special_) {
@@ -608,7 +641,7 @@ void AttackState::update(Fighter& f) {
         int wait = special_ ? waitBefore(f, *special_, -1.0, f.lib().rules().specialCoil) : -1;
         if (wait >= 0) {
             f.addMeter(3);
-            f.setState(std::make_unique<AttackState>(*special_, std::vector<const KomboString*>{}, 0, -1.0, 4, followed(), landed_, wait));
+            f.setState(std::make_unique<AttackState>(*special_, std::vector<const KomboString*>{}, 0, -1.0, 4, followed(f), landed_, wait));
             return;
         }
     }
@@ -625,14 +658,15 @@ void AttackState::update(Fighter& f) {
             for (const KomboString* s : strings_)
                 if (s->steps.size() > step_ + 1 && s->steps[step_ + 1].input == next.input && s->steps[step_ + 1].attack == next.attack)
                     still.push_back(s);
-            auto blow = std::make_unique<AttackState>(*a, std::move(still), step_ + 1, next.start, kSwingBlend, followed(), landed_, wait);
+            auto blow = std::make_unique<AttackState>(*a, std::move(still), step_ + 1, next.start, kSwingBlend, followed(f), landed_, wait);
             blow->whole_ = whole_ && landed_;
             f.setState(std::move(blow));
             return;
         }
     }
-    // a launcher that opened a juggle: any attack goes on from it (its wind-up waits for the body to come down)
-    if (launched_ && !away && body && body->juggled()) {
+    // a launcher that opened a juggle, or a blow that landed in one: any attack goes on from it, pressed any time
+    // after it landed (its wind-up waits for the body to come down)
+    if (landed_ && !away && body && body->juggled()) {
         if (!after_) after_ = f.takePress();
         if (after_ && frame_ >= recoveryStart + kLaunchCancel) {
             const AttackData* a = attackFor(f, *after_);
@@ -650,7 +684,7 @@ void AttackState::update(Fighter& f) {
 // ---------------------------------------------------------------- JumpState
 
 void JumpState::enter(Fighter& f) {
-    const AnimRef& a = jumpClip(f, dir_);
+    const JumpClip& a = jumpClip(f, dir_);
     if (air_) {   // back from a jump attack: the jump's pose for the way the body is going
         time_ = jumpPoseTime(f, dir_, fl_);
         f.play(a.clip, time_, 6);
@@ -662,14 +696,14 @@ void JumpState::enter(Fighter& f) {
 
 void JumpState::update(Fighter& f) {
     const Movement& m = f.data().move;
-    const AnimRef& a = jumpClip(f, dir_);
+    const JumpClip& a = jumpClip(f, dir_);
     if (!air_) {
         // crouching down for the jump, quicker than the clip
-        time_ = std::min(m.takeoff, time_ + 2.0 * kFrameTime);
+        time_ = std::min(a.takeoff, time_ + 2.0 * kFrameTime);
         f.pose(time_);
-        if (time_ < m.takeoff) return;
+        if (time_ < a.takeoff) return;
         air_ = true;
-        fl_.h = pelvisHeight(f, a.clip, m.takeoff, 90.0);
+        fl_.h = pelvisHeight(f, a.clip, a.takeoff, 90.0);
         fl_.vy = m.jumpSpeed;
         double airtime = airFrames(m.jumpSpeed, std::max(1.0, m.jumpGravity)) * kFrameTime;
         fl_.vx = dir_ * m.jumpDistance / airtime;
@@ -680,7 +714,7 @@ void JumpState::update(Fighter& f) {
     f.pose(time_);
     if (fl_.vy < 0.0 && fl_.h <= landingHeight(f, dir_)) {
         f.setY(0.0);
-        f.setState(std::make_unique<LandingState>(AnimRef{a.clip, m.landAt, a.to, 1.0, {}}, m.landFrames));
+        f.setState(std::make_unique<LandingState>(AnimRef{a.clip, a.landAt, a.to, 1.0, {}}, m.landFrames));
         return;
     }
     f.setY(fl_.h - pelvisHeight(f, a.clip, time_, fl_.h));
@@ -721,9 +755,9 @@ void AirAttackState::update(Fighter& f) {
     f.pose(shown);
     if (fl_.vy < 0.0 && fl_.h <= landingHeight(f, dir_)) {
         // landing: a whiffed jump attack lands a little slower
-        const AnimRef& j = jumpClip(f, dir_);
+        const JumpClip& j = jumpClip(f, dir_);
         f.setY(0.0);
-        f.setState(std::make_unique<LandingState>(AnimRef{j.clip, m.landAt, j.to, 1.0, {}},
+        f.setState(std::make_unique<LandingState>(AnimRef{j.clip, j.landAt, j.to, 1.0, {}},
                                                   m.landFrames + (connected_ ? 0 : 4)));
         return;
     }
@@ -798,6 +832,17 @@ void BlockstunState::update(Fighter& f) {
     ++frame_;
     slideBack(f, frame_, push_);
     if (frame_ >= frames_) f.setState(freeState(f));
+}
+
+// the guard held up, knocked back by the blow on it (MK1): it gives at once, stays given a moment, and comes
+// back up over the rest of the blockstun; harder the further the blow pushes
+double BlockstunState::guardKnock() const {
+    const double strength = std::clamp(push_ / kUsualPush, 0.0, 1.4);
+    const auto ease = [](double u) { u = std::clamp(u, 0.0, 1.0); return u * u * (3.0 - 2.0 * u); };
+    if (frame_ <= kKnockRise) return strength * ease(static_cast<double>(frame_) / kKnockRise);
+    const int back = frame_ - kKnockRise - kKnockHold;
+    const int left = std::max(1, frames_ - kKnockRise - kKnockHold);
+    return back <= 0 ? strength : strength * (1.0 - ease(static_cast<double>(back) / left));
 }
 
 // ---------------------------------------------------------------- HitstunState
@@ -888,6 +933,17 @@ double timeAtDrop(const Fighter& f, const AnimRef& r, double deep, double share)
     return deep;
 }
 
+// the other way round: the share of its way down the head has fallen by clip time `t`
+double dropAt(const Fighter& f, const AnimRef& r, double deep, double t) {
+    if (deep <= r.from) return 1.0;
+    const double even = std::clamp((t - r.from) / (deep - r.from), 0.0, 1.0);
+    if (!f.lib().hasClip(r.clip)) return even;
+    const ClipInfo& c = f.lib().clip(r.clip);
+    const double top = c.heightAt("head", r.from), drop = top - c.heightAt("head", deep);
+    if (top < 0.0 || drop < 10.0) return even;
+    return std::clamp((top - c.heightAt("head", t)) / drop, 0.0, 1.0);
+}
+
 // the share of the way down the body is snapped to by a blow: less from a body already bent over (or
 // crouched, or still in this very reaction), so it is seen to come up and fold again
 double snapShare(const Fighter& f, const AnimRef& r) {
@@ -911,15 +967,39 @@ int contactPose(Fighter& f, int hitstop, bool faceDown) {
 
 }  // namespace
 
+// the body is snapped back no further than the limb that struck it went on into it (and kContactGive more), so
+// the two are seen touching through the hit stop: the snap pose comes earlier in the clip (it flinches, the
+// pose taking most of the room) and less of the shove goes with it. The rest of the way goes with the jolt.
+void HitstunState::keepContact(const Fighter& f, double& snap, double& shove) const {
+    const AnimRef& r = reaction_;
+    if (drive_ < 0.0 || !f.lib().hasClip(r.clip) || !f.lib().clip(r.clip).measures("head")) return;
+    const ClipInfo& c = f.lib().clip(r.clip);
+    // where the head shows now, ahead of the fighter's position (each clip's pose is shifted back by its anchor)
+    const AnimFrame& now = f.anim();
+    const bool known = f.lib().hasClip(now.clip) && f.lib().clip(now.clip).measures("head");
+    const double head = known ? f.lib().clip(now.clip).aheadAt("head", now.time) - f.lib().clip(now.clip).anchor()
+                              : c.aheadAt("head", r.from) - c.anchor();
+    auto back = [&](double t) { return head - (c.aheadAt("head", t) - c.anchor()) - kTravelShare * f.lib().clipTravel(r, r.from, t); };
+    const double room = drive_ + kContactGive;
+    if (back(snap) + shove <= room) return;
+    while (snap > r.from && back(snap) > kContactPose * room) snap = std::max(r.from, snap - 0.1 * kFrameTime);
+    shove = std::clamp(room - back(snap), 0.0, shove);
+}
+
 void HitstunState::enter(Fighter& f) {
     const AnimRef& r = reaction_;
     deep_ = deepestPose(f, r);
     share_ = reeling_ ? kSnapBent : snapShare(f, r);
-    const double snap = timeAtDrop(f, r, deep_, share_);
+    double snap = timeAtDrop(f, r, deep_, share_);
+    double shove = std::min(push_ * kSnapShove, kMaxSnapShove);
+    const double wanted = snap;
+    keepContact(f, snap, shove);
+    const bool kept = snap < wanted;   // held back for the limb: it jolts as soon as the hit stop is over
+    if (kept) share_ = std::min(share_, dropAt(f, r, deep_, snap));
     // the hold counts the hit stop the fight freezes on the snap pose; a Kounter or a heavy blow
     // (a long hit stop) holds a frame more
     int want = kHold + (counter_ || hitstop_ >= 5 ? 1 : 0);
-    hold_ = std::clamp(want - hitstop_, 1, want);
+    hold_ = kept ? 1 : std::clamp(want - hitstop_, 1, want);
     // a short hitstun: the hold and the jolt squeeze into it, a couple of frames left to settle
     int room = std::max(2, frames_ - 2);
     jolt_ = std::min(kJolt, std::max(1, room - 1));
@@ -935,13 +1015,12 @@ void HitstunState::enter(Fighter& f) {
     time_ = snap;
     f.play(r.clip, time_, 1);
     showUpper(f);
-    f.moveForward(f.lib().clipTravel(r, r.from, snap));
-    double shove = std::min(push_ * kSnapShove, kMaxSnapShove);
+    f.moveForward(kTravelShare * f.lib().clipTravel(r, r.from, snap));
     f.moveForward(-shove);
     // what is left of it goes with the jolt, the clip's own steps down to the deepest pose included
     // (and more, when both together would leave it bent over right in front of the other)
-    const double all = std::max(least_, push_ - f.lib().clipTravel(r, r.from, deep_));
-    shoveLeft_ = all - shove + f.lib().clipTravel(r, r.from, snap);
+    const double all = std::max(least_, push_ - kTravelShare * f.lib().clipTravel(r, r.from, deep_));
+    shoveLeft_ = all - shove + kTravelShare * f.lib().clipTravel(r, r.from, snap);
 }
 
 double HitstunState::clipNext(const Fighter& f) {
@@ -980,6 +1059,11 @@ void HitstunState::keepReeling() {
     }
 }
 
+double HitstunState::travelAhead(const Fighter&) const {
+    const int n = jolt_ + kSkid, done = std::clamp(frame_ - hold_, 0, n);
+    return -shoveLeft_ * (n - done) * (n - done + 1) / static_cast<double>(n * (n + 1));
+}
+
 void HitstunState::showUpper(Fighter& f) {
     if (!reaction_.upper.empty()) f.poseUpper(reaction_.upper, time_);
 }
@@ -995,7 +1079,7 @@ void HitstunState::update(Fighter& f) {
     const double share = held_ && time_ >= settled_ ? kHeldStep : 1.0;
     held_ = false;   // (asked for again every frame)
     if (t > deep_) {
-        const double step = share * f.lib().clipTravel(reaction_, std::max(time_, deep_), t);
+        const double step = share * kTravelShare * f.lib().clipTravel(reaction_, std::max(time_, deep_), t);
         f.moveForward(rising_ ? std::max(0.0, step) : step);
     }
     time_ = t;
@@ -1123,6 +1207,7 @@ bool JuggleState::takeHit(Fighter& f, const HitInfo& hit) {
     }
     const bool more = hit.nextIn > 0;   // the same attack hits it again
     open_ = hit.reaction != "knockdown" && (more || follows_ < r.juggleHits);
+    away_ = !open_;
     faceDown_ = hit.faceDown;
     gravity_ = f.data().juggle.gravity;
     if (open_ && more) {   // it floats just long enough, and no higher blow by blow
@@ -1155,7 +1240,8 @@ double JuggleState::speedAway(const Fighter& f) const {
     const double apart = (o->x() - f.x()) * f.facing();
     // (juggled, it stays by the attacker: MK1's next blow needs no step in)
     const bool juggled = follows_ > 0 && open_;
-    const double far = std::max(juggled ? 0.0 : r.leastFlight, r.landApart - (juggled ? kJuggleNearer : 0.0) + o->travelAhead() - apart);
+    const double land = away_ ? r.knockApart : r.landApart - (juggled ? kJuggleNearer : 0.0);
+    const double far = std::max(juggled ? 0.0 : r.leastFlight, land + o->travelAhead() - apart);
     const double time = kFrameTime * (framesLeft(f) + 1.0 / (1.0 - KnockdownState::kSlideKeep));
     return std::min(j.knockAway, far / time);
 }
@@ -1238,13 +1324,14 @@ void PairedState::update(Fighter& f) {
     ++frame_;
     const AnimRef& a = attacker_ ? p_.attacker : p_.victim;
     double t = time_ + kFrameTime;
-    f.moveForward(f.lib().clipTravel(a, time_, t));
+    f.moveForward(f.lib().clipTravel(a, time_, t) * (attacker_ ? 1.0 : p_.flung(time_)));
     if (frame_ <= settle_) f.setX(f.x() + off_ / settle_);
     if (attacker_)
         for (std::size_t i = 0; i < p_.hits.size(); ++i) {
             const auto& [at, damage] = p_.hits[i];
             if (time_ < at && t >= at)
-                f.outgoingBlows().push_back({damage, i + 1 < p_.hits.size() && p_.hits[i + 1].first - at < kFlurry});
+                f.outgoingBlows().push_back({damage, i + 1 < p_.hits.size() && p_.hits[i + 1].first - at < kFlurry,
+                                             i + 1 == p_.hits.size()});
         }
     time_ = t;
     f.pose(t);

@@ -1,4 +1,5 @@
 #include "SDScriptedRun.h"
+#include "Engine/Engine.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -49,6 +50,12 @@ void FSDScriptedRun::AfterFightFrame()
 		SecondFrames = 0;
 	}
 	++SecondFrames;
+	// (-sdprofile=N: what the graphics card spent frame N on, in the log)
+	int32 ProfileAt = -1;
+	if (GEngine && FParse::Value(FCommandLine::Get(), TEXT("sdprofile="), ProfileAt) && FramesRun == ProfileAt)
+	{
+		GEngine->Exec(GWorld, TEXT("ProfileGPU"));
+	}
 	if (ShotEvery > 0 && FramesRun >= ShotFrom && FramesRun % ShotEvery == 0)
 	{
 		// (-sdshotsui: with the HUD on them)

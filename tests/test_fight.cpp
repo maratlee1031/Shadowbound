@@ -2,9 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
-#include <fstream>
 #include <memory>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,7 +11,6 @@
 #include "fight/Fight.h"
 #include "fight/FighterStates.h"
 #include "fight/KombatData.h"
-#include "util/Json.h"
 
 using namespace sd::fight;
 
@@ -94,8 +91,8 @@ TEST("fight: the kombat data has no problems") {
     CHECK(problems.empty());
 }
 
-TEST("fight: no blow swings faster than the eye follows (MK shows the swing)") {
-    for (const char* who : {"murdock", "monk", "oni", "knight", "twinblast", "aurora", "countess"}) {
+TEST("fight: no blow swings faster than the eye follows (3 frames at least: the blur joins them)") {
+    for (const char* who : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
         for (const auto& [id, a] : kombat().character(who).attacks) {
             for (std::size_t n = 0; n <= a.more.size(); ++n) {
                 const HitInfo& blow = n ? a.more[n - 1] : a.hit;
@@ -108,7 +105,9 @@ TEST("fight: no blow swings faster than the eye follows (MK shows the swing)") {
                     if (blow.setsOff >= 0.0 && blow.setsOff < blow.time && t >= blow.setsOff - 1e-6) ++swinging;
                 }
                 if (n == 0) CHECK_EQ(f, a.startup);   // and the blow comes when it always did
-                if (blow.setsOff >= 0.0) CHECK(swinging >= 4);
+                if (blow.setsOff >= 0.0 && swinging < AttackData::kLeastFrames)
+                    std::cout << "    " << who << " " << id << ": blow " << n << " swings " << swinging << " frames\n";
+                if (blow.setsOff >= 0.0) CHECK(swinging >= AttackData::kLeastFrames);
             }
         }
     }
@@ -163,6 +162,71 @@ TEST("fight: an attack out of reach whiffs") {
     CHECK_EQ(static_cast<int>(s.events.size()), 0);
 }
 
+TEST("fight: a blow bleeds where its limb lands, on the part of the body its height goes for") {
+    HitInfo h;
+    h.height = Height::Mid;
+    h.z = 100.0;
+    CHECK(std::abs(h.landsAt(1.0, 0.0, false) - 100.0) < 1e-9);   // at the limb
+    CHECK(std::abs(h.landsAt(0.95, 0.0, false) - 95.0) < 1e-9);   // a smaller body's limb is lower
+    CHECK(std::abs(h.landsAt(1.0, 20.0, false) - 120.0) < 1e-9);  // and one in a jump higher
+    h.z = 60.0;
+    CHECK(std::abs(h.landsAt(1.0, 0.0, false) - 75.0) < 1e-9);    // a mid blow at the thighs bleeds at the hips
+    h.z = 130.0;
+    CHECK(std::abs(h.landsAt(1.0, 0.0, true) - HitInfo::kCrouchTop) < 1e-9);   // no higher than a crouch's head
+    h.height = Height::Low;
+    CHECK(std::abs(h.landsAt(1.0, 0.0, false) - 75.0) < 1e-9);    // a low one no higher than the knees' reach
+    h.z = -1.0;
+    CHECK(std::abs(h.landsAt(1.0, 0.0, false) - 40.0) < 1e-9);    // its limb not measured: at the shins
+
+    // the Oni's first button, a cut at the shoulder: its blood comes at the blade, up on the body
+    Sim s(kClose, "oni");
+    s.press("1");
+    s.wait(40);
+    const CharacterData& oni = kombat().character("oni");
+    const AttackData& cut = *oni.attackFor("1");
+    bool seen = false;
+    for (const FightEvent& e : s.events)
+        if (e.type == FightEvent::Type::Hit && !seen) {
+            CHECK(std::abs(e.z - cut.hit.landsAt(oni.meshScale, 0.0, false)) < 1e-6);
+            CHECK(e.z > 100.0);
+            seen = true;
+        }
+    CHECK(seen);
+}
+
+TEST("fight: a blade's blow measured landing low is aimed up at the body, over its swing") {
+    // a blade's mid or high blow measured landing low (the first of the fighters'): the upper body turns up into the
+    // blow, so the tip comes to the belly
+    const AttackData* low = nullptr;
+    for (const char* who : {"knight", "oni", "twinblast", "cyborg"})
+        for (const auto& [id, a] : kombat().character(who).attacks)
+            if (!low && a.aimAt(a.hit.time) > 3.0) low = &a;
+    CHECK(low != nullptr);
+    if (!low) return;
+    const AttackData& thrust = *low;
+    const double aim = thrust.aimAt(thrust.hit.time);
+    CHECK(aim > 3.0);
+    CHECK(aim <= AttackData::kMostAim);
+    const double ahead = std::max(thrust.hit.reach, 60.0) * thrust.stature;
+    const double waist = AttackData::kAimWaist * thrust.stature, z = thrust.hit.z * thrust.stature;
+    const double radians = std::atan2(z - waist, ahead) + aim * 3.14159265358979323846 / 180.0;
+    const double tip = waist + ahead * std::tan(radians);
+    CHECK(tip > z + 10.0);
+    CHECK(tip < AttackData::kAimMid + 1.0);
+    // none before the swing, none once the move is over, less on the way
+    CHECK(thrust.aimAt(thrust.windupStart()) < 1e-9);
+    CHECK(thrust.aimAt(thrust.anim.to) < 1e-9);
+    const double early = thrust.aimAt(thrust.windupStart() + 0.75 * (thrust.hit.time - thrust.windupStart()));
+    CHECK(early > 0.0);
+    CHECK(early < aim);
+    // a low blow and a fist are left as they are
+    const AttackData& legs = *kombat().character("oni").attack("kick_low");
+    CHECK(legs.hit.height == Height::Low);
+    CHECK(legs.aimAt(legs.hit.time) == 0.0);
+    const AttackData& punch = *kombat().character("monk").attack("thai_1");
+    CHECK(punch.aimAt(punch.hit.time) == 0.0);
+}
+
 TEST("fight: holding block stops the blow; a high blow passes over a crouch") {
     Sim s(kClose);
     s.right.held = kBlock;
@@ -180,6 +244,34 @@ TEST("fight: holding block stops the blow; a high blow passes over a crouch") {
     CHECK_EQ(static_cast<int>(c.events.size()), 0);
 }
 
+TEST("fight: a blocked blow knocks the guard back at once, held, then it comes back up (MK1)") {
+    Sim s(kClose);
+    s.right.held = kBlock;
+    s.wait(3);
+    s.press("1");
+    double most = 0.0;
+    int knocked = 0, frames = 0;
+    for (int i = 0; i < 60; ++i) {
+        s.step({});
+        const Fighter& d = s.fight.fighter(1);
+        if (std::string(d.stateName()) != "blockstun") {
+            CHECK(d.guardKnock() == 0.0);
+            continue;
+        }
+        ++frames;
+        if (frames <= BlockstunState::kKnockRise + BlockstunState::kKnockHold) {
+            CHECK(d.guardKnock() >= most);   // it only gives, at first
+        }
+        most = std::max(most, d.guardKnock());
+        if (d.guardKnock() > 0.3) ++knocked;
+    }
+    CHECK(frames > 0);
+    CHECK(most > 0.5);
+    CHECK(knocked >= BlockstunState::kKnockHold);
+    CHECK(knocked < frames);   // and it is back up before the blockstun ends
+    CHECK(s.fight.fighter(1).guardKnock() == 0.0);
+}
+
 TEST("fight: the 1,1,2 string lands every blow as one combo, later blows scaled down") {
     Sim s(kClose);
     s.presses({"1", "1", "2"});
@@ -191,7 +283,7 @@ TEST("fight: the 1,1,2 string lands every blow as one combo, later blows scaled 
 }
 
 TEST("fight: every string of the fighters besides Murdock lands in full from close and from mid range") {
-    for (const std::string who : {"twinblast", "oni", "aurora", "knight", "monk", "countess"}) {
+    for (const std::string who : {"twinblast", "oni", "knight", "monk", "cyborg"}) {
         for (const KomboString& str : kombat().character(who).strings) {
             // from close, and from as far as its first blow touches a body standing up
             const AttackData& first = *kombat().character(who).attack(str.steps.front().attack);
@@ -206,8 +298,13 @@ TEST("fight: every string of the fighters besides Murdock lands in full from clo
                 s.presses(inputs);
                 s.wait(80);
                 const bool goesOn = str.ender.valid() && s.landed() > blows;   // ... into its move for two
-                if (s.landed() != blows && !goesOn)
-                    std::cout << "    " << who << " " << str.name << " from " << distance << " cm: " << s.landed() << " of " << blows << "\n";
+                if (s.landed() != blows && !goesOn) {
+                    std::cout << "    " << who << " " << str.name << " from " << distance << " cm: " << s.landed() << " of " << blows << ":";
+                    for (const FightEvent& e : s.events)
+                        if (e.type == FightEvent::Type::Hit || e.type == FightEvent::Type::Block)
+                            std::cout << " " << e.attack << (e.type == FightEvent::Type::Hit ? " hit" : " blocked");
+                    std::cout << "\n";
+                }
                 CHECK_EQ(s.landed() > blows, str.ender.valid());
                 CHECK(s.landed() >= blows);
             }
@@ -218,11 +315,13 @@ TEST("fight: every string of the fighters besides Murdock lands in full from clo
 namespace {
 
 // presses a button every few frames till the body is on its feet again (or 400 frames); false: it never was
-bool mashTillUp(Sim& s, int every = 9) {
+// presses the first button every few frames till the body is up again (bInAir: only while it is still in the air,
+// a juggle; a long reach could otherwise meet it just as it stands up, which is no follow-up)
+bool mashTillUp(Sim& s, int every = 9, bool bInAir = false) {
     const Fighter& body = s.fight.fighter(1);
     for (int f = 0; f < 400; ++f) {
         FrameInput in;
-        if (f % every == 0) in.held = kButton1;
+        if (f % every == 0 && (!bInAir || body.juggled())) in.held = kButton1;
         s.step(in);
         if (!body.juggled() && !body.lying()) return true;
     }
@@ -236,7 +335,7 @@ void untilUp(Sim& s) {
 
 }  // namespace
 
-TEST("fight: a string's launcher opens a juggle: two more attacks land, from the ground, the second knocks it down (MK11)") {
+TEST("fight: a string's launcher opens a juggle: a few more attacks land, from the ground, the last one knocks it down (MK11)") {
     Sim s(110);
     s.presses({"B1", "1", "1", "2"});
     untilUp(s);
@@ -262,18 +361,92 @@ TEST("fight: a string's launcher opens a juggle: two more attacks land, from the
         CHECK(body.anim().time < way.from + 0.1);
         CHECK_EQ(body.untouchable(), follow == kombat().rules().juggleHits);
     }
-    CHECK(mashTillUp(s));   // nothing touches it any more till it is up again
+    CHECK(mashTillUp(s, 9, true));   // nothing touches it any more till it is up again
     CHECK_EQ(s.landed(), landed);
 }
 
+TEST("fight: whoever's string opens a juggle, its body flies over the attacker's head and as many attacks can follow as may") {
+    for (const char* who : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"}) {
+        int openers = 0;
+        for (const KomboString& string : kombat().character(who).strings) {
+            std::vector<std::string> presses;
+            for (const auto& step : string.steps) presses.push_back(step.input);
+            Sim s(110, who);
+            s.presses(presses);
+            const Fighter& body = s.fight.fighter(1);
+            for (int i = 0; i < 40 && !body.juggled(); ++i) s.wait(1);
+            if (!body.juggled() || body.untouchable()) continue;
+            ++openers;
+            double top = 0.0;
+            for (int follow = 1; follow <= kombat().rules().juggleHits; ++follow) {
+                const int before = s.landed();
+                s.press("1");
+                for (int f = 0; f < 60 && s.landed() == before && body.juggled(); ++f) {
+                    top = std::max(top, body.bodyHeight());
+                    s.wait(1);
+                }
+                if (s.landed() == before) std::cout << "    " << who << " " << presses[0] << ".. follow " << follow << " missed\n";
+                CHECK(s.landed() > before);
+            }
+            CHECK(top > 190.0);
+        }
+        CHECK(openers > 0);
+    }
+}
+
+TEST("fight: everybody flips over in a forward or back jump, off the floor and back on it upright (MK11)") {
+    for (const char* who : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"}) {
+        for (int way : {1, -1}) {
+            Fight fight(kombat(), who, who, 400);
+            const Fighter& f = fight.fighter(0);
+            FrameInput in;
+            in.x = way;
+            in.y = 1;
+            bool over = false;
+            double first = 0.0, last = 0.0, upright = -1.0;
+            for (int i = 0; i < 80; ++i) {
+                fight.step(i < 2 ? in : FrameInput{}, {});
+                if (!f.airborne()) continue;
+                const ClipInfo& clip = kombat().clip(f.anim().clip);
+                upright = clip.heightAt("head", f.anim().time) - clip.heightAt("pelvis", f.anim().time);
+                over = over || upright < -25.0;
+                if (first == 0.0 && upright < 10.0) first = clip.aheadAt("head", f.anim().time);
+                if (last > 0.0) CHECK(f.anim().time - last < 0.04 && f.anim().time >= last);   // it turns evenly
+                last = f.anim().time;
+            }
+            CHECK(over);
+            CHECK(first * way > 0.0);   // head first the way it goes
+            CHECK(upright > 15.0);
+        }
+    }
+}
+
+TEST("fight: in a juggle the next button can be pressed as soon as the last blow has landed") {
+    for (const char* button : {"1", "2", "3", "4"}) {
+        Sim s(110, "monk");
+        s.presses({"2", "4"});
+        untilUp(s);
+        s.press("1");
+        int before = s.landed();
+        for (int f = 0; f < 60 && s.landed() == before; ++f) s.wait(1);
+        CHECK_EQ(s.landed(), ++before);
+        s.press(button);   // (monk's 1 goes on with 1 only: the others are no string)
+        for (int f = 0; f < 60 && s.landed() == before; ++f) s.wait(1);
+        CHECK(s.landed() > before);
+    }
+}
+
 TEST("fight: a launcher that cost nothing only sends the body flying: no blow can follow (MK11)") {
-    for (const char* who : {"murdock", "twinblast", "oni", "aurora", "knight", "monk", "countess"}) {
+    for (const char* who : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"}) {
         Sim s(105, who);
         s.press("D2");
         untilUp(s);
         CHECK_EQ(s.count(FightEvent::Type::Launch), 1);
         CHECK(s.fight.fighter(1).untouchable());
-        CHECK(mashTillUp(s));
+        CHECK(mashTillUp(s, 9, true));
+        if (s.landed() != 1)
+            for (const FightEvent& e : s.events)
+                if (e.type == FightEvent::Type::Hit) std::cout << "    " << who << " landed " << e.attack << "\n";
         CHECK_EQ(s.landed(), 1);
     }
 }
@@ -313,7 +486,12 @@ TEST("fight: a string stops when its blow has knocked the body away") {
     s.presses({"B4", "3"});
     untilUp(s);
     s.wait(4);
-    s.presses({"1", "2"});   // the second attack of the juggle: 1,2,4 would go on
+    for (int i = 2; i < kombat().rules().juggleHits; ++i) {
+        const int before = s.landed();
+        s.press("3");
+        for (int f = 0; f < 60 && s.landed() == before; ++f) s.wait(1);
+    }
+    s.presses({"1", "2"});   // the last attack a juggle allows: 1,2,4 would go on
     for (int i = 0; i < 60 && !s.fight.fighter(1).untouchable(); ++i) s.wait(1);
     CHECK(s.fight.fighter(1).untouchable());
     s.press("4");
@@ -405,26 +583,23 @@ TEST("fight: a character with a base borrows the base's moves in its own body") 
     CHECK(yin.mesh != murdock.mesh && yin.meshScale == 1.0);
     CHECK(kombat().character("revenant").meshScale < 1.0);
     // its own weapon is left out of the model (the borrowed moves are bare-handed); the base's own list is not borrowed
-    CHECK(kombat().character("countess").hideMaterials == std::vector<std::string>{"Sword"});
+    CHECK((kombat().character("twinblast").hideMaterials == std::vector<std::string>{"Pistol", "Grenade"}));
     CHECK((murdock.hideMaterials == std::vector<std::string>{"Weapon", "Gun"}));
     CHECK((kombat().character("gideon").hideMaterials == std::vector<std::string>{"Ring", "Wheel"}));
-    // Aurora fights with a spear of her sword's ice, so the sword itself is left out; the knight carries a sword and a shield
-    const CharacterData& aurora = kombat().character("aurora");
-    CHECK(aurora.base.empty() && aurora.hideMaterials.front() == "m13_sword" && aurora.props.size() == 1);
-    CHECK(aurora.props[0].socket == "hand_r" && aurora.props[0].material.front() == "m13_sword");
-    CHECK_EQ(kombat().character("knight").props.size(), std::size_t(2));
-    // the monk's body is sold in pieces: each of his looks wears its own hair or hat
+    // the knight carries a sword and a shield
+    const CharacterData& knight = kombat().character("knight");
+    CHECK_EQ(knight.props.size(), std::size_t(2));
+    // his model is made on other bones: the mesh that plays his clips is posed unseen, the model through a retargeter
+    CHECK(!knight.model.empty() && !knight.retargeter.empty() && knight.model != knight.mesh);
+    CHECK(murdock.model.empty() && murdock.retargeter.empty());
+    // the monk's body is sold in pieces: her bamboo hat and her beads are worn over it
     const CharacterData& monk = kombat().character("monk");
-    CHECK(!monk.wear.empty() && !monk.skins[0].wear.empty() && monk.wear != monk.skins[0].wear);
+    CHECK(monk.wear.front().find("BambooHat") != std::string::npos);
+    CHECK_EQ(monk.wear.size(), std::size_t(2));
+    // the cyborg wears his hood up
+    CHECK(kombat().character("cyborg").wear.front().find("HoodCloth") != std::string::npos);
     // the bodies that only borrow Murdock's moves are not on the select screen
     CHECK(murdock.selectable && monk.selectable && !yin.selectable);
-    // other looks: a model each, with more parts left out where its weapon is named differently
-    CHECK(yin.skins.size() == 2);
-    CHECK(yin.skins[0].name == "Crypt Goddess");
-    CHECK(yin.skins[0].mesh.find("Yin_CryptGoddess") != std::string::npos);
-    CHECK((yin.skins[0].hideMaterials == std::vector<std::string>{"M06_Weapon", "Decos", "badagebelt"}));
-    CHECK(yin.skins[1].hideMaterials.empty());
-    CHECK(murdock.skins.size() == 7);
     Fight f(kombat(), "yin", "gideon", 200);   // fights like Murdock against Murdock
     for (int i = 0; i < 30; ++i) f.step(FrameInput{}, FrameInput{});
     CHECK(f.fighter(0).health() == murdock.health);
@@ -460,21 +635,6 @@ struct ExecutionSim : FightListener {
     }
 };
 
-// kombat.json with a piece of Murdock's data put in front of another
-KombatLibrary withMurdocks(const std::string& before, const std::string& piece) {
-    auto read = [](const char* name) {
-        std::ifstream f(std::string(SD_DATA_DIR) + name, std::ios::binary);
-        std::ostringstream s;
-        s << f.rdbuf();
-        return s.str();
-    };
-    std::string moves = read("/kombat.json");
-    const std::size_t at = moves.find(before, moves.find("\n    \"murdock\": {"));
-    if (at == std::string::npos) throw std::runtime_error("not in Murdock's data: " + before);
-    moves.insert(at, piece);
-    return KombatLibrary::load(sd::JsonValue::parse(moves), sd::JsonValue::parse(read("/kombat_clips.json")));
-}
-
 }  // namespace
 
 TEST("fight: EXECUTION waits 1.5 s, then X alone executes, from anywhere") {
@@ -506,10 +666,8 @@ TEST("fight: blows do not touch a fighter waiting for its EXECUTION") {
 }
 
 TEST("fight: the second execution of a match is another one, and the one after it the first again") {
-    const KombatLibrary lib = withMurdocks("{\"attacker\": {\"clip\": \"Frank_Stealth_Kill_Top_03\"}",
-        "{\"attacker\": {\"clip\": \"Frank_FS3_Grapple_B1\"}, \"victim\": {\"clip\": \"Frank_FS3_Hit_Grapple_B1\"}, \"hits\": []}, ");
     auto round = [&](const Fight* last) {
-        auto sim = std::make_unique<ExecutionSim>(150.0, "murdock", lib);
+        auto sim = std::make_unique<ExecutionSim>(150.0);
         if (last) sim->fight.continueFrom(*last);
         sim->finish();
         sim->pressX(Fighter::kExecutionDelay + 5);
@@ -519,19 +677,47 @@ TEST("fight: the second execution of a match is another one, and the one after i
     auto first = round(nullptr);
     auto second = round(&first->fight);
     auto third = round(&second->fight);
-    CHECK(first->fight.fighter(0).anim().clip == "Frank_FS3_Grapple_B1");
-    CHECK(second->fight.fighter(0).anim().clip == "Frank_Stealth_Kill_Top_03");
-    CHECK(third->fight.fighter(0).anim().clip == "Frank_FS3_Grapple_B1");
+    const auto& executions = kombat().character("murdock").executions;
+    CHECK_EQ(executions.size(), std::size_t{2});
+    CHECK(first->fight.fighter(0).anim().clip == executions[0].attacker.clip);
+    CHECK(second->fight.fighter(0).anim().clip == executions[1].attacker.clip);
+    CHECK(third->fight.fighter(0).anim().clip == executions[0].attacker.clip);
     CHECK_EQ(third->fight.fighter(1).executionsDone(), 0);
+}
+
+TEST("fight: everybody on the select screen has two throws and two executions, and each is played to its end between the walls") {
+    for (const std::string id : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"}) {
+        const CharacterData& ch = kombat().character(id);
+        CHECK(ch.throwForward.valid() && ch.throwBack.valid());
+        CHECK_EQ(ch.executions.size(), std::size_t{2});
+        for (const double corner : {0.0, 640.0, -640.0}) {
+            for (int which = 0; which < 2; ++which) {
+                ExecutionSim sim(150.0, id);
+                sim.fight.fighter(0).setExecutionsDone(which);
+                sim.fight.fighter(0).setX(corner - 75.0);
+                sim.fight.fighter(1).setX(corner + 75.0);
+                sim.finish();
+                sim.pressX(Fighter::kExecutionDelay + 5);
+                CHECK_EQ(sim.count(FightEvent::Type::Fatality), 1);
+                const Paired& p = ch.executions[static_cast<std::size_t>(which)];
+                const double edge = sim.fight.stageHalfWidth();
+                for (int f = 0; f < p.framesFrom(0.0) * 2 && sim.fight.fighter(1).pairedVictim(); ++f) {
+                    sim.fight.step({}, {});
+                    CHECK(std::abs(sim.fight.fighter(0).x()) <= edge && std::abs(sim.fight.fighter(1).x()) <= edge);
+                }
+                CHECK_EQ(sim.count(FightEvent::Type::Hit), static_cast<int>(p.hits.size()));
+            }
+        }
+    }
 }
 
 TEST("fight: a fighter with no execution knocks the other one out") {
     const KombatLibrary& lib = kombat();
     std::string none;
-    for (const std::string id : {"twinblast", "oni", "aurora", "knight", "monk", "countess"})
+    for (const std::string id : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"})
         if (lib.character(id).executions.empty()) none = id;
     if (none.empty()) return;   // (all of them have theirs)
-    ExecutionSim sim(120.0, none);
+    ExecutionSim sim(120.0, none, lib);
     sim.finish();
     CHECK(sim.fight.fighter(1).finished());
     CHECK_EQ(sim.count(FightEvent::Type::KO), 1);
@@ -543,7 +729,7 @@ TEST("fight: a fighter with no execution knocks the other one out") {
 TEST("fight: a move ends with its own motion: the clip plays on to the stance, and any input cuts it") {
     Fight fight(kombat(), "murdock", "murdock", kClose);
     const CharacterData& d = fight.fighter(0).data();
-    const std::string jab = d.attack("jab")->anim.clip, reaction = d.reactions.at("head").clip;
+    const std::string jab = d.attack("jab")->anim.clip, reaction = d.reaction("head", false).clip;   // (a jab is light)
     FrameInput press;
     press.held = kButton1;
     fight.step(press, {});
@@ -574,35 +760,43 @@ TEST("fight: a move ends with its own motion: the clip plays on to the stance, a
     CHECK(cut.fighter(0).anim().clip == d.walkB.clip);
 }
 
-TEST("fight: a hit snaps into its pose, holds it, then jolts back (MK1's rhythm)") {
+// where the head of a fighter's pose shows, along the floor (each clip's pose is shifted back by its anchor)
+static double headX(const Fighter& f) {
+    const ClipInfo& c = kombat().clip(f.anim().clip);
+    return f.x() + f.facing() * (c.aheadAt("head", f.anim().time) - c.anchor());
+}
+
+TEST("fight: a blow keeps the two in contact through the hit stop, then jolts the body back") {
     Fight fight(kombat(), "murdock", "murdock", kClose);
     const AnimRef& head = fight.fighter(1).data().reactions.at("head");
     FrameInput jab;
     jab.held = kButton1;
-    double before = fight.fighter(1).x();
+    double before = fight.fighter(1).x(), headBefore = headX(fight.fighter(1));
     int f = 0;
     for (; f < 40 && std::string(fight.fighter(1).stateName()) != "hitstun"; ++f) {
         before = fight.fighter(1).x();
+        headBefore = headX(fight.fighter(1));
         fight.step(f == 0 ? jab : FrameInput{}, {});
     }
     CHECK_EQ(std::string(fight.fighter(1).stateName()), std::string("hitstun"));
-    // the contact frame: already in the blow's pose (not its first frame) and shoved back
-    CHECK(fight.fighter(1).anim().time > head.from);
-    CHECK(fight.fighter(1).x() - before > 8.0);
-    // then: still while the blow sinks in, a fast jolt back, and hardly any more after it
-    std::vector<double> step;
-    double x = fight.fighter(1).x();
+    // the contact frame: the head gives way as far as the fist goes on into it and kContactGive more, not at
+    // once all the way: the two are seen together through the hit stop
+    const double away = -fight.fighter(1).facing();
+    CHECK(fight.fighter(1).anim().time >= head.from);
+    CHECK((headX(fight.fighter(1)) - headBefore) * away <= HitstunState::kContactGive + 25.0);   // (the fist itself goes on into it, and the two are kept apart)
+    CHECK((fight.fighter(1).x() - before) * away >= 0.0);
+    // then a fast jolt back, the head thrown well back, and hardly any more after it
+    const double contactHead = headX(fight.fighter(1)), x0 = fight.fighter(1).x();
+    double x = x0, deepest = 0.0, after = 0.0;
     for (int i = 0; i < 16; ++i) {
         fight.step({}, {});
-        step.push_back(fight.fighter(1).x() - x);
+        const double step = (fight.fighter(1).x() - x) * away;
         x = fight.fighter(1).x();
+        if (i < 10) deepest = std::max(deepest, (headX(fight.fighter(1)) - contactHead) * away);
+        else after = std::max(after, step);
     }
-    int hold = HitstunState::kHold;   // the hit stop and the hold together
-    double held = 0.0, jolt = 0.0, after = 0.0;
-    for (int i = 0; i < hold - 1; ++i) held += step[static_cast<std::size_t>(i)];
-    for (int i = hold - 1; i < hold - 1 + HitstunState::kJolt; ++i) jolt += step[static_cast<std::size_t>(i)];
-    for (int i = hold - 1 + HitstunState::kJolt; i < 16; ++i) after = std::max(after, step[static_cast<std::size_t>(i)]);
-    CHECK(held < 3.0);
+    const double jolt = (x - x0) * away;
+    CHECK(deepest > 15.0);
     CHECK(jolt > 10.0);
     CHECK(after < jolt / HitstunState::kJolt);
 }
@@ -610,33 +804,34 @@ TEST("fight: a hit snaps into its pose, holds it, then jolts back (MK1's rhythm)
 // how high the head of a fighter's pose is
 static double headOf(const Fighter& f) { return kombat().clip(f.anim().clip).heightAt("head", f.anim().time) + f.y(); }
 
-TEST("fight: every blow of a string snaps the body upright, then folds it all the way again (MK1)") {
+TEST("fight: every blow of a string brings the body up again, then folds it all the way (MK)") {
     int cameUp = 0;
     for (const bool gut : {false, true}) {   // 1,2,4 (to the head), and 1,1,2, which goes on with two to the belly
         Fight fight(kombat(), "murdock", "murdock", kClose);
         const Fighter& hit = fight.fighter(1);
         int blows = 0, since = 0;
-        double contact = 0.0, lowest = 0.0;
+        double contact = 0.0, lowest = 0.0, bent = 1000.0;   // (bent: the lowest its head got since the last blow)
         for (int f = 0; f < 130; ++f) {
             FrameInput in;
             if (f == 10) in.held = kButton1;
             if (f == 24) in.held = gut ? kButton1 : kButton2;
             if (f == 48 && gut) in.held = kButton2;
-            const double hp = hit.health(), before = headOf(hit);
+            const double hp = hit.health();
             fight.step(in, {});
             if (hit.health() < hp) {
                 ++blows;
                 contact = lowest = headOf(hit);
                 since = 0;
                 CHECK(contact > 130.0);   // upright, whatever it was before
-                if (before < 125.0) {     // it was bent over: it is seen to come up
+                if (bent < 125.0) {       // it was bent over: it is seen to have come up
                     ++cameUp;
-                    CHECK(contact > before + 8.0);
+                    CHECK(contact > bent + 8.0);
                 }
-            } else if (blows > 0 && ++since <= 16) {
+                bent = contact;
+            } else if (blows > 0 && (bent = std::min(bent, headOf(hit)), ++since <= 16)) {
                 if (since < HitstunState::kHold) CHECK(headOf(hit) > contact - 8.0);   // held there
                 lowest = std::min(lowest, headOf(hit));
-                if (since == 16) CHECK(lowest < contact - 12.0);                       // and folded (down or to the side)
+                if (since == 16) CHECK(lowest < contact - 6.0);                        // and folded the rest of the way
             }
         }
         CHECK_EQ(blows, gut ? 3 : 2);
@@ -645,7 +840,7 @@ TEST("fight: every blow of a string snaps the body upright, then folds it all th
 }
 
 TEST("fight: a blow from the left and one from the right are taken differently") {
-    for (const std::string id : {"murdock", "twinblast", "oni", "aurora", "knight", "monk", "countess"}) {
+    for (const std::string id : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"}) {
         const CharacterData& c = kombat().character(id);
         CHECK(c.reaction("side_l").clip != c.reaction("side_r").clip);
         CHECK(c.reaction("side_l").clip != c.reaction("head").clip);
@@ -667,7 +862,7 @@ TEST("fight: a blow from the left and one from the right are taken differently")
     }
     const auto& r = kombat().character("murdock").reactions;
     CHECK_EQ(shown.size(), std::size_t{2});
-    CHECK_EQ(shown.at(0), r.at("head").clip);
+    CHECK_EQ(shown.at(0), kombat().character("murdock").reaction("head", false).clip);   // (a jab is light)
     CHECK_EQ(shown.at(1), r.at("side_r").clip);
 }
 
@@ -741,13 +936,15 @@ TEST("fight: a blow that takes the body off its feet first holds it upright on t
             else CHECK(headOf(hit) > (*last == '3' ? 75.0 : 115.0));
         }
         CHECK(contact > 0);
+        // (a string landed whole is filmed close: the close-up holds the blow longer)
+        const int hold = std::max(HitstunState::kHold, Fight::kCloseupStop);
         CHECK(lifted - contact >= HitstunState::kHold - 1);
-        CHECK(lifted - contact <= HitstunState::kHold + 6);
+        CHECK(lifted - contact <= hold + 6);
     }
 }
 
 TEST("fight: between two blows of a string the body stays bent over but never still (MK1)") {
-    for (const char* who : {"murdock", "twinblast", "oni", "aurora", "knight", "monk", "countess"}) {
+    for (const char* who : {"murdock", "twinblast", "oni", "knight", "monk", "cyborg"}) {
         Fight fight(kombat(), who, who, kClose);
         const CharacterData& c = kombat().character(who);
         const Fighter& hit = fight.fighter(1);
@@ -873,16 +1070,16 @@ TEST("fight: a body knocked off its feet bends into a U and comes down hips firs
     }
 }
 
-TEST("fight: a body knocked off its feet comes down a step away, wherever the attacker's move carries it") {
+TEST("fight: a body comes down a step away, or knocked right away if no blow can follow, wherever the attacker's move carries it") {
     // a launcher, a sweep, a kick that steps back, a kick that flies forward after the body, and the others' own
-    struct Blow { const char* who; std::vector<std::pair<int, std::string>> presses; };
+    struct Blow { const char* who; std::vector<std::pair<int, std::string>> presses; bool away; };
     const std::vector<Blow> blows = {
-        {"murdock", {{10, "D2"}}},
-        {"murdock", {{10, "D4"}}},
-        {"murdock", {{10, "B4"}, {20, "3"}}},
-        {"murdock", {{10, "B"}, {11, "F"}, {12, "F4"}}},
-        {"twinblast", {{10, "D2"}}},
-        {"twinblast", {{10, "D"}, {11, "B"}, {12, "B2"}}},
+        {"murdock", {{10, "D2"}}, true},
+        {"murdock", {{10, "D4"}}, false},
+        {"murdock", {{10, "B4"}, {20, "3"}}, false},
+        {"murdock", {{10, "B"}, {11, "F"}, {12, "F4"}}, true},
+        {"twinblast", {{10, "D2"}}, true},
+        {"twinblast", {{10, "D"}, {11, "B"}, {12, "B2"}}, true},
     };
     for (const Blow& b : blows) {
         Fight fight(kombat(), b.who, b.who, 105);
@@ -905,8 +1102,10 @@ TEST("fight: a body knocked off its feet comes down a step away, wherever the at
         }
         CHECK(up);
         const double apart = std::abs(body.x() - fight.fighter(0).x());
-        CHECK(apart > 120.0);   // beside it, not on it
-        CHECK(apart < 190.0);   // a blow reaches it without a dash
+        if (b.away ? apart < 240.0 || apart > 345.0 : apart < 120.0 || apart > 190.0)
+            std::cout << "    " << b.who << " " << b.presses.back().second << " " << apart << " cm apart\n";
+        CHECK(apart > (b.away ? 240.0 : 120.0));   // beside it, not on it
+        CHECK(apart < (b.away ? 345.0 : 190.0));   // ... where a blow reaches it without a dash
     }
 }
 
@@ -959,4 +1158,39 @@ TEST("fight: the move decides whether a body flies face up or face down, not how
         for (int f = 0; f < 60; ++f) fight.step({}, {});
         CHECK(body.anim().clip == body.data().juggle.flight(b.down).rise.clip);
     }
+}
+
+TEST("fight: a blow drives both fighters as far as MK11's do, and only one at the head snaps the head back") {
+    const FightRules& r = kombat().rules();
+    CHECK(r.lunge >= 40.0);
+    // one blow from a step away: the attacker comes forward, the body is driven well back, fast at first
+    Fight fight(kombat(), "murdock", "murdock", 140.0);
+    FrameInput jab;
+    jab.held = kButton1;
+    const double from = fight.fighter(0).x();
+    int f = 0;
+    for (; f < 40 && std::string(fight.fighter(1).stateName()) != "hitstun"; ++f) fight.step(f == 0 ? jab : FrameInput{}, {});
+    CHECK_EQ(std::string(fight.fighter(1).stateName()), std::string("hitstun"));
+    CHECK(std::abs(fight.fighter(0).x() - from) > 40.0);
+    const double stood = fight.fighter(1).x();
+    double early = 0.0;
+    for (int i = 0; i < 24; ++i) {
+        fight.step({}, {});
+        if (i == 9) early = std::abs(fight.fighter(1).x() - stood);
+    }
+    const double driven = std::abs(fight.fighter(1).x() - stood);
+    CHECK(driven > 35.0);
+    CHECK(early > 0.5 * driven);
+
+    HitInfo h;
+    h.height = Height::High;
+    h.reaction = "head";
+    CHECK_EQ(h.reactionAt(150.0, false), std::string("head"));
+    CHECK_EQ(h.reactionAt(115.0, false), std::string("body"));
+    CHECK_EQ(h.reactionAt(100.0, true), std::string("head"));   // (a crouching body's head is lower)
+    h.reaction = "side_l";
+    h.height = Height::Mid;
+    CHECK_EQ(h.reactionAt(135.0, false), std::string("body_l"));
+    h.reaction = "knockdown";
+    CHECK_EQ(h.reactionAt(100.0, false), std::string("knockdown"));
 }

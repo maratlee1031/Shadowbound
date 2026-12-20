@@ -35,6 +35,7 @@ void USDIntroShot::Play(bool bPlay, ACameraActor* Camera, const FString& LeftId,
 		for (ASDFighterActor* F : Fighters)
 		{
 			F->SetActorHiddenInGame(false);   // a shot cut short: both back
+			F->SetTurn(0.0);
 		}
 	}
 	while (bIntro && FaceLights.Num() < 2)
@@ -141,6 +142,10 @@ float USDIntroShot::Length() const
 
 float USDIntroShot::Dark() const
 {
+	if (bHoldBlack)
+	{
+		return 1.f;
+	}
 	if (!bIntro || (IntroStyle != EStyle::Silhouette && !bIntroShort))
 	{
 		return 0.f;
@@ -212,7 +217,7 @@ void USDIntroShot::Advance(float DeltaSeconds)
 		const bool bSilhouette = IntroStyle == EStyle::Silhouette && IsOnFaces();
 		if (bSilhouette && !IntroIdle[i].IsEmpty())
 		{
-			Fighters[i]->HoldExtra(IntroIdle[i], FMath::Fmod(IntroTime + 0.8f * i, Fighters[i]->ClipLength(IntroIdle[i])), 0);
+			Fighters[i]->HoldExtra(IntroIdle[i], 0.f, 0);   // (dead still: one moment of it)
 		}
 		else if (IsOnFaces() && !IntroPose[i].IsEmpty() && !bSilhouette)
 		{
@@ -222,15 +227,11 @@ void USDIntroShot::Advance(float DeltaSeconds)
 		{
 			Fighters[i]->BackToFight(Fight->fighter(i));
 		}
-		if (bSilhouette)
-		{
-			// turned on the spot about its feet (Present sets the actor's turn afresh every frame), away from the camera
-			const double Facing = Fight->fighter(i).facing();
-			const double Yaw = Facing * kSilBackYaw;
-			Fighters[i]->SetActorRotation(FQuat(FRotator(0.0, Yaw, 0.0)) * Fighters[i]->GetActorQuat());
-		}
-		// breathing: a slow, slight rise and fall (each at its own time), easing in and out with the faces
-		const float On = IsOnFaces() ? FMath::Min(1.f, IntroTime / 0.5f) * FMath::Min(1.f, (FeatureEnd() - IntroTime) / 0.3f) : 0.f;
+		// turned on the spot about its feet, away from the camera; back as the shot ends
+		Fighters[i]->SetTurn(bSilhouette ? Fight->fighter(i).facing() * kSilBackYaw : 0.0);
+		// breathing: a slow, slight rise and fall (each at its own time), easing in and out with the faces; a
+		// silhouette doesn't
+		const float On = IsOnFaces() && !bSilhouette ? FMath::Min(1.f, IntroTime / 0.5f) * FMath::Min(1.f, (FeatureEnd() - IntroTime) / 0.3f) : 0.f;
 		IntroBreath[i] = 0.8f * On * FMath::Sin(2.f * PI * (IntroTime / 3.4f + 0.37f * i));
 		Fighters[i]->AddActorWorldOffset(FVector(0.0, 0.0, IntroBreath[i]));   // (Present places it afresh every frame)
 	}
@@ -274,17 +275,23 @@ void USDIntroShot::FaceView(int32 Index, FVector& Loc, FVector& Look) const
 	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * kFaceDistance + FVector(0.0, 0.0, -22.0);
 }
 
-void USDIntroShot::BodyView(int32 Index, float Push, FVector& Loc, FVector& Look) const
+void USDIntroShot::BodyView(int32 Index, float Lens, FVector& Loc, FVector& Look) const
 {
 	const double X = Fight->fighter(Index).x();
 	const double Facing = Fight->fighter(Index).facing();
-	// the middle of the body, a little towards the way it faces
-	Look = FVector(X + Facing * 10.0, 0.0, 118.0 - IntroBreath[Index]);
-	// in front of it and well round to our side (three quarters on), low, looking a little up at it;
-	// from head to shins, coming in to head to thighs
+	// from its knees to a little over its head, however tall it is
+	double Knee = 48.0, Top = 205.0;
+	const USkeletalMeshComponent* Body = Fighters.IsValidIndex(Index) && Fighters[Index] ? Fighters[Index]->Mesh : nullptr;
+	if (Body && Body->GetBoneIndex(TEXT("head")) != INDEX_NONE && Body->GetBoneIndex(TEXT("calf_l")) != INDEX_NONE)
+	{
+		Knee = FMath::Min(Body->GetBoneLocation(TEXT("calf_l")).Z, Body->GetBoneLocation(TEXT("calf_r")).Z);
+		Top = Body->GetBoneLocation(TEXT("head")).Z + 38.0;
+	}
+	Look = FVector(X + Facing * 10.0, 0.0, 0.5 * (Knee + Top));
+	// in front of it and well round to our side (three quarters on), low, looking a little up at it
 	const double R = FMath::DegreesToRadians(35.0);
-	const double D = FMath::Lerp(440.0, 350.0, double(Push));
-	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * D + FVector(0.0, 0.0, -38.0);
+	const double D = 0.5 * (Top - Knee) / (FMath::Tan(FMath::DegreesToRadians(0.5 * Lens)) * 9.0 / 16.0);
+	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * D + FVector(0.0, 0.0, -30.0);
 }
 
 void USDIntroShot::Frame(double A, double B, FVector& Loc, FRotator& Rot, float& Fov)
@@ -360,8 +367,7 @@ void USDIntroShot::Frame(double A, double B, FVector& Loc, FRotator& Rot, float&
 		{
 			// one, then a cut to the other
 			const int32 Who = T < kSilOne ? 0 : 1;
-			const float Local = FMath::Min(T - Who * kSilOne, kSilOne);
-			BodyView(Who, Ease(Local / kSilOne), ShotLoc, ShotLook);
+			BodyView(Who, ShotFov, ShotLoc, ShotLook);
 			bRim[Who] = true;   // (black all through: only its edges are lit)
 		}
 		else
