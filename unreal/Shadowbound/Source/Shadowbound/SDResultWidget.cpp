@@ -3,8 +3,7 @@
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/TextBlock.h"
-#include "Engine/World.h"
-#include "SDResultGameMode.h"
+#include "SDResultMenu.h"
 
 namespace
 {
@@ -16,24 +15,25 @@ namespace
 	const FVector2D kTopLeft(0.0, 0.0);
 	const FVector2D kLeft(0.0, 0.5);    // text hung by its left edge
 
-	// the right of the 1920 x 1080 frame (the winner stands in the left)
+	// the right of the 1920 x 1080 frame (the picture's own side is the left)
 	constexpr double kColumn = 1080.0;          // everything's left edge
 	constexpr double kTableRight = 1790.0;
 	constexpr double kSideX[2] = {1530.0, 1700.0};   // the table's two columns (left side, right side)
-	constexpr double kChoicesTop = 820.0;
+	constexpr double kChoicesTop = 764.0;
 	constexpr double kChoiceStep = 50.0;
-	constexpr float kShowAt = 0.7f;      // seconds of the winner alone before the words come in
+	constexpr float kShowAt = 0.7f;      // seconds of the picture alone before the words come in
 	constexpr float kFadeIn = 0.8f;
 
 	const TCHAR* kChoices[] = {TEXT("Rematch"), TEXT("Character Select"), TEXT("Main Menu")};
 	constexpr int32 kChoiceCount = UE_ARRAY_COUNT(kChoices);
 }
 
-void USDResultWidget::Init(const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu)
+void USDResultWidget::Init(ASDResultMenu* InMenu, const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu)
 {
+	Menu = InMenu;
 	Result = InResult;
-	Names[0] = LeftName;
-	Names[1] = RightName;
+	Names[0] = LeftName.ToUpper();
+	Names[1] = RightName.ToUpper();
 	bCpu = bVersusCpu;
 }
 
@@ -41,11 +41,11 @@ void USDResultWidget::BuildLayout(UCanvasPanel* Root)
 {
 	const int32 W = Result.Winner == 1 ? 1 : 0;
 	const FString Side = W == 0 ? TEXT("PLAYER 1") : bCpu ? TEXT("CPU") : TEXT("PLAYER 2");
-	const TCHAR* How = Result.Finish == ESDFinishKind::Fatality ? TEXT("WINS BY FATALITY")
+	const TCHAR* How = Result.Finish == ESDFinishKind::Fatality ? TEXT("WINS BY EXECUTION")
 		: Result.Finish == ESDFinishKind::TimeOver ? TEXT("WINS ON TIME") : TEXT("WINS BY KNOCKOUT");
 
-	// the words over a shade (the stage behind them is only a little out of focus)
-	AddRightShade(Root, 800.0, 420.0, 0.6f);
+	// the words over a shade
+	AddRightShade(Root, 860.0, 420.0, 0.86f);
 
 	// who won
 	AddText(Root, Side, MenuFont(20, true, 300), kGrey, kTopLeft, FVector2D(kColumn, 250.0), kLeft);
@@ -122,19 +122,18 @@ bool USDResultWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 	{
 		return true;
 	}
-	ASDResultGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDResultGameMode>() : nullptr;
 	switch (Input)
 	{
 	case ESDMenuInput::Up: Choice = (Choice + kChoiceCount - 1) % kChoiceCount; break;
 	case ESDMenuInput::Down: Choice = (Choice + 1) % kChoiceCount; break;
 	case ESDMenuInput::Confirm:
-		if (GM)
+		if (Menu.IsValid())
 		{
 			switch (Choice)
 			{
-			case 0: GM->Rematch(); break;
-			case 1: GM->CharacterSelect(); break;
-			default: GM->MainMenu(); break;
+			case 0: Menu->Restart(); break;
+			case 1: Menu->CharacterSelect(); break;
+			default: Menu->MainMenu(); break;
 			}
 		}
 		return true;

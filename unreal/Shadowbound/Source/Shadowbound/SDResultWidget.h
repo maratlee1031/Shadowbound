@@ -8,17 +8,17 @@
 class UBorder;
 class UTextBlock;
 
-// What the result screen shows, on the right of the picture (the winner stands on the left): whose side won
+// What the match's result shows, on the right of the picture (the fight's last one stays up behind it): whose side won
 // and the winner's name, how the match ended, a small table (rounds, best combo for each side, the match's
-// length), and the three choices. It only shows; ASDResultGameMode does what is chosen.
+// length), and the three choices. It only shows; ASDResultMenu does what is chosen.
 UCLASS()
 class USDResultWidget : public USDScreenWidget
 {
 	GENERATED_BODY()
 
 public:
-	// before the screen is shown: the match and its two characters' names (left side first)
-	void Init(const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu);
+	// before it is shown: the menu that does what is chosen, the match and its two characters' names (left side first)
+	void Init(class ASDResultMenu* InMenu, const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu);
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
 
 protected:
@@ -28,6 +28,7 @@ protected:
 private:
 	void Refresh();
 
+	TWeakObjectPtr<ASDResultMenu> Menu;
 	FSDMatchResult Result;
 	FString Names[2];
 	bool bCpu = true;

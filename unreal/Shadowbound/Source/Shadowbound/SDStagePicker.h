@@ -1,31 +1,36 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "SDScreenWidget.h"
+#include "SDSelectStrip.h"
 #include "SDStagePicker.generated.h"
 
-class UTextBlock;
+class UTexture2D;
 
-// The place to fight in, picked on the select screen once both fighters are chosen: a dark band across the
-// middle of the screen with "SELECT STAGE", the place's name between arrows and which one of how many it is
-// ("<  TEMPLE  >", "1 / 2"). Part of USDSelectWidget; it only shows, ASDSelectGameMode decides.
+// One place to fight in, as the stage strip shows it: its id (its picture is data/ui/stages/<id>.jpg) and name
+struct FSDStageCard
+{
+	FString Id;
+	FString Name;
+};
+
+// The place to fight in: a picture of each with its name under it, the chosen one larger, lit and framed in red.
 UCLASS()
-class USDStagePicker : public USDScreenWidget
+class USDStagePicker : public USDSelectStrip
 {
 	GENERATED_BODY()
 
 public:
-	// before it is built: the places' names, in order
-	void Init(const TArray<FString>& InNames) { Names = InNames; }
-	void ShowChoice(int32 Index);
+	// before it is shown: the places, in order (their pictures are read now; one without stays a dark card)
+	void Init(const TArray<FSDStageCard>& InCards);
 
 protected:
-	virtual void BuildLayout(UCanvasPanel* Root) override;
+	virtual int32 Count() const override { return Cards.Num(); }
+	virtual FString Title() const override { return TEXT("SELECT STAGE"); }
+	virtual void DrawItem(const FSDHudCanvas& Canvas, int32 Index, const FVector2D& Centre, float Near, float Alpha) const override;
 
 private:
-	TArray<FString> Names;
+	TArray<FSDStageCard> Cards;
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Name;
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Count;
+	TArray<TObjectPtr<UTexture2D>> Pictures;   // null for a place without a picture
+	TArray<FSlateBrush> Brushes;
 };

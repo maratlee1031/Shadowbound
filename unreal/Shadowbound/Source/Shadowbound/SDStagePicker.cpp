@@ -1,32 +1,59 @@
 #include "SDStagePicker.h"
 
-#include "Components/TextBlock.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "SDFiles.h"
+#include "SDScreenWidget.h"
 
 namespace
 {
-	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
-	const FLinearColor kGrey(0.6f, 0.6f, 0.62f);
-	const FLinearColor kBand(0.f, 0.f, 0.f, 0.86f);
-	constexpr double kBandHeight = 270.0;
+	const FLinearColor kEmpty(0.07f, 0.07f, 0.075f);
+	constexpr float kCardWidth = 330.f;    // a card (16:9), the chosen one kChosenScale times as large
+	constexpr float kChosenScale = 1.25f;
+	constexpr float kFrame = 4.f;          // the chosen card's red frame
+	constexpr float kDim = 0.45f;          // how lit a card away from the middle is
 }
 
-void USDStagePicker::BuildLayout(UCanvasPanel* Root)
+void USDStagePicker::Init(const TArray<FSDStageCard>& InCards)
 {
-	// across the whole screen, over the tiles and the fighters' pictures
-	AddBox(Root, kBand, FVector2D(0.5, 0.5), FVector2D::ZeroVector, FVector2D(1920.0, kBandHeight));
-	AddText(Root, TEXT("SELECT STAGE"), MenuFont(20, true, 200), kGrey, FVector2D(0.5, 0.5), FVector2D(0.0, -82.0));
-	Name = AddText(Root, TEXT(""), MenuFont(56, true, 120), kWhite, FVector2D(0.5, 0.5), FVector2D(0.0, 0.0));
-	Count = AddText(Root, TEXT(""), MenuFont(17, true, 120), kGrey, FVector2D(0.5, 0.5), FVector2D(0.0, 74.0));
-	ShowChoice(0);
-}
-
-void USDStagePicker::ShowChoice(int32 Index)
-{
-	if (!Names.IsValidIndex(Index))
+	Cards = InCards;
+	Pictures.Reset();
+	Brushes.Reset();
+	for (const FSDStageCard& Card : Cards)
 	{
-		return;
+		const FString File = FSDFiles::At(TEXT("ui/stages") / (Card.Id + TEXT(".jpg")));
+		UTexture2D* Picture = FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr;
+		Pictures.Add(Picture);
+		FSlateBrush& Brush = Brushes.AddDefaulted_GetRef();
+		if (Picture)
+		{
+			Brush.SetResourceObject(Picture);
+			Brush.ImageSize = FVector2D(Picture->GetSizeX(), Picture->GetSizeY());
+			Brush.DrawAs = ESlateBrushDrawType::Image;
+		}
 	}
-	// arrows only when there is another place to go to
-	SetText(Name, Names.Num() > 1 ? FString::Printf(TEXT("<   %s   >"), *Names[Index]) : Names[Index]);
-	SetText(Count, FString::Printf(TEXT("%d / %d"), Index + 1, Names.Num()));
+}
+
+void USDStagePicker::DrawItem(const FSDHudCanvas& Canvas, int32 Index, const FVector2D& Centre, float Near, float Alpha) const
+{
+	const float CardW = kCardWidth * FMath::Lerp(1.f, kChosenScale, Near);
+	const FVector2D Card(CardW, CardW * 9.f / 16.f);
+	const FVector2D Corner = Centre - Card / 2.f;
+	if (Near > 0.01f)
+	{
+		Canvas.Box(Corner - FVector2D(kFrame), Card + FVector2D(2.f * kFrame), Red.CopyWithNewOpacity(Near * Alpha * Pulse()));
+	}
+	const float Lit = FMath::Lerp(kDim, 1.f, Near);
+	if (Pictures[Index])
+	{
+		Canvas.Image(Brushes[Index], Corner, Card, FLinearColor(Lit, Lit, Lit, Alpha), 1);
+	}
+	else
+	{
+		Canvas.Box(Corner, Card, kEmpty.CopyWithNewOpacity(Alpha), 1);
+	}
+	const FLinearColor NameColour = FMath::Lerp(Grey * kDim * 1.5f, White, Near).CopyWithNewOpacity(Alpha);
+	Canvas.Text(Cards[Index].Name, USDScreenWidget::MenuFont(FMath::RoundToInt(FMath::Lerp(20.f, 26.f, Near)), true, 120),
+		FVector2D(Centre.X, Centre.Y + Card.Y / 2.f + 10.f), NameColour, FVector2D(0.5, 0.0));
 }

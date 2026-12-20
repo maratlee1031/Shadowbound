@@ -31,21 +31,6 @@ void USDScreenWidget::BuildNow()
 	}
 }
 
-FSlateFontInfo USDScreenWidget::TitleFont(int32 Size)
-{
-	static const TSharedPtr<const FCompositeFont> Display = []() -> TSharedPtr<const FCompositeFont>
-	{
-		const FString Path = FString(UTF8_TO_TCHAR(SD_REPO_DIR)) / TEXT("raw_assets/font/Road_Rage/Road_Rage.otf");
-		if (!FPaths::FileExists(Path))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[SD] display font not found (%s): using the engine's"), *Path);
-			return nullptr;
-		}
-		return MakeShared<FStandaloneCompositeFont>(NAME_None, Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-	}();
-	return Display ? FSlateFontInfo(Display, Size) : BodyFont(Size);
-}
-
 FSlateFontInfo USDScreenWidget::BodyFont(int32 Size)
 {
 	return FCoreStyle::GetDefaultFontStyle("Bold", Size);

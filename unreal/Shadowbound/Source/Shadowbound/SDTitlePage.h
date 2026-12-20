@@ -24,18 +24,7 @@ namespace SDTitleLook
 	inline constexpr double kIndent = 56.0;   // the tabs and the list start a little right of the heading
 }
 
-// A playable character as the title screen shows it: on the card at the bottom right of the menu, and on
-// its own page
-struct FSDCharacterCard
-{
-	FString Name;
-	FString Intro;
-	FString Style;     // a few words: how it fights
-	FString Story;
-	UTexture* Portrait = nullptr;
-};
-
-// One page of the title screen: the menu, Controls, How to Play or a character's page. The title screen
+// One page of the title screen: the menu or Controls. The title screen
 // (USDTitleWidget) shows one page at a time over the stage and hands the menu buttons to it; each page
 // builds its own widgets, reacts to the buttons in its own way, and goes to another page through the
 // title screen.
@@ -49,9 +38,6 @@ public:
 	void SetTitleScreen(USDTitleWidget* InTitleScreen) { TitleScreen = InTitleScreen; }
 	// the words at the top left while this page is open
 	virtual FString Heading() const { return FString(); }
-	// true: a fighter stands on the stage behind this page (How to Play, a character's page); opening
-	// any other page takes it away
-	virtual bool UsesStage() const { return false; }
 	// it has just been opened
 	virtual void OnOpened() {}
 	// every frame, open or not (bOpen: it is the page shown)

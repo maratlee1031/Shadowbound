@@ -57,10 +57,8 @@ protected:
 	UBorder* AddBox(UCanvasPanel* Parent, const FLinearColor& Color, const FVector2D& Anchor, const FVector2D& Offset,
 		const FVector2D& Size, const FVector2D& Align = FVector2D(0.5, 0.5));
 
-	// the game's fonts. Display: big words in Road Rage, read straight from
-	// raw_assets/font/ (licence: personal use only, so it stays out of git; without it the engine's
-	// bold font is used). Body: menus and hints, and any Chinese text, in the engine's bold font.
-	static FSlateFontInfo TitleFont(int32 Size);
+public:
+	// the engine's bold font
 	static FSlateFontInfo BodyFont(int32 Size);
 	// the menus' font: a thin, narrow sans (Windows' Bahnschrift, condensed), light or semibold, with
 	// Spacing between letters (1/1000 of the size); the engine's sans if it is missing
@@ -70,6 +68,7 @@ protected:
 	// a font from %WINDIR%/Fonts (null if it is missing); SubFace picks a face or a variable font's named style
 	static TSharedPtr<const FCompositeFont> LoadWindowsFont(const TCHAR* File, int32 SubFace = 0);
 
+protected:
 	static void SetText(UTextBlock* Block, const FString& Text);
 	static void SetTextColor(UTextBlock* Block, const FLinearColor& Color);
 

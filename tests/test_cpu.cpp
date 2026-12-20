@@ -23,8 +23,9 @@ const KombatLibrary& kombat() {
 struct CpuSim : FightListener {
     Fight fight;
     std::vector<FightEvent> events;
-    explicit CpuSim(const std::string& left = "murdock", const std::string& right = "murdock", double distance = 300.0)
-        : fight(kombat(), left, right, distance) {
+    explicit CpuSim(const std::string& left = "murdock", const std::string& right = "murdock", double distance = 300.0,
+                    const KombatLibrary& lib = kombat())
+        : fight(lib, left, right, distance) {
         fight.addListener(this);
     }
     void onFightEvent(const FightEvent& e) override { events.push_back(e); }
@@ -45,7 +46,7 @@ CpuProfile only() {
     CpuProfile p = CpuProfile::normal();
     p.name = "test";
     p.blockChance = p.readLowChance = p.punishChance = p.antiAirChance = p.stringChance = 0.0;
-    p.specialChance = p.throwChance = p.wakeupChance = p.fatalBlowChance = p.fatalityChance = 0.0;
+    p.specialChance = p.throwChance = p.wakeupChance = p.fatalityChance = 0.0;
     p.perfectChance = p.escapeChance = 0.0;
     p.aggression = 0.0;
     return p;
@@ -204,21 +205,24 @@ TEST("cpu: two computers fight it out, the same way each time for the same seeds
     CHECK(a0 == b0 && a1 == b1 && af == bf);
 }
 
-TEST("cpu: hard beats easy more often than not") {
-    int hardWins = 0;
-    for (std::uint32_t seed = 1; seed <= 6; ++seed) {
-        CpuSim sim;
-        CpuController easy(CpuProfile::easy(), seed);
-        CpuController hard(CpuProfile::hard(), seed + 100);
-        for (int f = 0; f < 60 * 180 && sim.fight.winner() < 0; ++f) {
-            FrameInput l = easy.nextInput(sim.fight, 0);
-            FrameInput r = hard.nextInput(sim.fight, 1);
-            sim.fight.step(l, r);
+TEST("cpu: each level beats the one below it, whoever they play") {
+    const char* who[] = {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"};
+    for (int level = 0; level < 2; ++level) {
+        int wins = 0;
+        for (std::uint32_t i = 0; i < 6; ++i) {
+            CpuSim sim(who[i], who[i]);
+            CpuController lower(CpuProfile::forLevel(level), i + 1);
+            CpuController higher(CpuProfile::forLevel(level + 1), i + 101);
+            for (int f = 0; f < 60 * 180 && sim.fight.winner() < 0; ++f) {
+                FrameInput l = lower.nextInput(sim.fight, 0);
+                FrameInput r = higher.nextInput(sim.fight, 1);
+                sim.fight.step(l, r);
+            }
+            int w = sim.fight.winner();
+            if (w == 1 || (w < 0 && sim.fight.fighter(1).health() > sim.fight.fighter(0).health())) ++wins;
         }
-        int w = sim.fight.winner();
-        if (w == 1 || (w < 0 && sim.fight.fighter(1).health() > sim.fight.fighter(0).health())) ++hardWins;
+        CHECK(wins >= 5);
     }
-    CHECK(hardWins >= 4);
 }
 
 TEST("cpu: plays every character") {
@@ -237,7 +241,7 @@ TEST("cpu: plays every character") {
 }
 
 TEST("cpu: waits out the EXECUTION's delay, then executes") {
-    CpuSim sim("murdock", "murdock", 300.0);
+    CpuSim sim("murdock", "murdock", 300.0, kombat());
     sim.fight.fighter(1).takeDamage(sim.fight.fighter(1).health());
     CpuController cpu(CpuProfile::hard(), 4);
     int executedAt = -1;

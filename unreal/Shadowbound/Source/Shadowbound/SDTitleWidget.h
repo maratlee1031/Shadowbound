@@ -8,15 +8,13 @@ class UBorder;
 class UTextBlock;
 class UTexture;
 class USDControlsPage;
-class USDRulesPage;
-class USDStoryPage;
 class USDTitleMenuPage;
 class USDTitlePage;
 
 // The title screen. When the game starts, first only the game's name and PRESS ANY BUTTON under it, over the
 // drifting stage; any key or button brings in the menu. From then on it shows one page at a time over the
-// stage, each a class of its own: the menu (USDTitleMenuPage), Controls (USDControlsPage), How to Play
-// (USDRulesPage) or a character's page (USDStoryPage). The page shown gets the menu buttons and goes to the
+// stage, each a class of its own: the menu (USDTitleMenuPage) and Controls (USDControlsPage).
+// The page shown gets the menu buttons and goes to the
 // others through this screen. Always there: the page's heading at the top left, the date and time at the
 // top right, the buttons' hints at the bottom left. Behind every page but the menu the stage is blurred.
 UCLASS()
@@ -26,23 +24,11 @@ class USDTitleWidget : public USDScreenWidget
 
 public:
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
-	// the card's picture, in pixels (a portrait render target of this size fits it exactly)
-	static constexpr int32 CardPictureWidth = 360;
-	static constexpr int32 CardPictureHeight = 130;
-	// one more character for the card at the bottom right of the menu (the cards take turns)
-	void AddCharacterCard(const FString& Name, const FString& Intro, const FString& Style, const FString& Story, UTexture* Portrait);
-
 	// the pages
 	void ShowMenu();
 	// the Controls page: view 0 the controller, 1 the keyboard
 	void OpenControls(int32 View);
-	// How to Play, at page `Rule`
-	void OpenRules(int32 Rule);
-	// the page of card `Card`'s character (its character moves on the stage the GameMode keeps for it)
-	void ShowStory(int32 Card);
-	// the next (+1) or the previous (-1) character's page
-	void ShowOtherStory(int32 Step);
-	// testing (-sdpage=): "controls", "controlskeys", or "rules" and a page number
+	// testing (-sdpage=): "controls" or "controlskeys"
 	void OpenPageForTest(const FString& Page);
 
 	// the start: only the name and PRESS ANY BUTTON, until LeavePressScreen
@@ -99,8 +85,4 @@ private:
 	TObjectPtr<USDTitleMenuPage> MenuPage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDControlsPage> ControlsPage;
-	UPROPERTY(Transient)
-	TObjectPtr<USDRulesPage> RulesPage;
-	UPROPERTY(Transient)
-	TObjectPtr<USDStoryPage> StoryPage;
 };

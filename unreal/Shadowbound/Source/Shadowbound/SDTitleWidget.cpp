@@ -11,8 +11,6 @@
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
 #include "SDControlsPage.h"
-#include "SDRulesPage.h"
-#include "SDStoryPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleMenuPage.h"
 
@@ -61,8 +59,6 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
 	MenuPage = AddPage<USDTitleMenuPage>(Root);
 	BuildClock(Root);
 	ControlsPage = AddPage<USDControlsPage>(Root);
-	RulesPage = AddPage<USDRulesPage>(Root);
-	StoryPage = AddPage<USDStoryPage>(Root);
 	BuildHints(Root);
 	OpenPage(MenuPage);
 
@@ -86,14 +82,10 @@ void USDTitleWidget::OpenPage(USDTitlePage* Page)
 	{
 		P->SetVisibility(P == Page ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	}
-	// behind a page the stage blurs; its fighters show only on the pages that use the stage
+	// behind a page the stage blurs
 	if (ASDTitleGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDTitleGameMode>() : nullptr)
 	{
 		GM->SetPageOpen(Page != MenuPage);
-		if (!Page->UsesStage())
-		{
-			GM->ShowStory(-1);
-		}
 	}
 	Page->OnOpened();
 }
@@ -109,54 +101,11 @@ void USDTitleWidget::OpenControls(int32 View)
 	OpenPage(ControlsPage);
 }
 
-void USDTitleWidget::OpenRules(int32 Rule)
-{
-	OpenPage(RulesPage);
-	RulesPage->ShowRule(Rule);
-}
-
-void USDTitleWidget::ShowStory(int32 Card)
-{
-	const FSDCharacterCard* Shown = MenuPage ? MenuPage->GetCard(Card) : nullptr;
-	if (!Shown)
-	{
-		return;
-	}
-	MenuPage->ShowCard(Card);   // (back on the menu, the card shows the same character)
-	StoryPage->ShowCharacter(*Shown);
-	OpenPage(StoryPage);
-	if (ASDTitleGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ASDTitleGameMode>() : nullptr)
-	{
-		GM->ShowStory(Card);
-	}
-}
-
-void USDTitleWidget::ShowOtherStory(int32 Step)
-{
-	const int32 N = MenuPage ? MenuPage->NumCards() : 0;
-	if (N > 0)
-	{
-		ShowStory(((MenuPage->GetCardShown() + Step) % N + N) % N);
-	}
-}
-
 void USDTitleWidget::OpenPageForTest(const FString& Name)
 {
 	if (Name.StartsWith(TEXT("controls")))
 	{
 		OpenControls(Name.EndsWith(TEXT("keys")) ? 1 : 0);   // "controls" or "controlskeys"
-	}
-	else if (Name.StartsWith(TEXT("rules")))
-	{
-		OpenRules(FCString::Atoi(*Name.RightChop(5)));
-	}
-}
-
-void USDTitleWidget::AddCharacterCard(const FString& Name, const FString& Intro, const FString& Style, const FString& Story, UTexture* Portrait)
-{
-	if (MenuPage)
-	{
-		MenuPage->AddCard({Name, Intro, Style, Story, Portrait});
 	}
 }
 

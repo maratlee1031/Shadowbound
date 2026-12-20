@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
-#include "SDCaveStage.h"
+#include "SDPlaceStage.h"
 #include "SDScreenWidget.h"
 #include "SDMenuGameMode.generated.h"
 
@@ -17,7 +17,7 @@ class ULightComponent;
 class AStaticMeshActor;
 class UMaterialInstanceDynamic;
 
-// The base of every menu screen's GameMode (title, select, result). It reads both players' pads and
+// The base of every menu screen's GameMode (title, select). It reads both players' pads and
 // the keyboard each frame and hands the menu buttons to the screen, and has the helpers a screen
 // needs to build its 3D backdrop (blocks, lights, a camera).
 UCLASS(Abstract)
@@ -50,22 +50,19 @@ protected:
 	void SpawnLook(float ExposureBias, float Saturation);
 	// a thin haze that thickens with distance
 	void SpawnFog(const FLinearColor& Color, float Density);
-	// the menus' backdrop: the ASIAN_Cave pack (FSDCaveStage), a spot on its floor the middle of the stage.
-	// Centre: that spot, on the floor. False when the pack is not there (or -sdnocave): the screen builds a stand-in
-	bool LoadCave(FVector& Centre);
+	// the menus' backdrop: the place the fights are in (FSDPlace::Main). Centre: the middle of its stage, on the
+	// floor. False when its pack is not there (or -sdnoplace): the screen builds a stand-in
+	bool LoadBackdrop(FVector& Centre);
 	// the blur behind a menu's fighter: a real camera's (a full-frame sensor, a fast lens). Much more blur
 	// (a bigger sensor, a wider aperture) makes people look like toys: that is how a close-up of a model looks.
 	// -sdlens=SensorWidth,Fstop (testing) overrides the screen's own
 	static void Lens(float& SensorWidth, float& Fstop);
-	// a menu fighter's own lights, as the cave is dark (FSDCaveStage::SpawnFighterLights; its feet at Feet)
+	// the backdrop's exposure follows the camera's lens: what to multiply the picture by (SceneColorTint) for a lens of
+	// Fstop to leave it as bright as its place's own does (1 on a stand-in stage)
+	float LensShade(float Fstop) const;
+	// a menu fighter's own lights (FSDPlaceMap::SpawnFighterLights; its feet at Feet). In the backdrop, which has
+	// lamps of its own, they are faint and fall on lighting channel 1 only (ASDShowcaseFighter::SetLitBy)
 	TArray<ULightComponent*> SpawnFighterLights(const FVector& Feet);
-	// a live picture of a character from the shoulders up, Width x Height pixels: the character stands in
-	// a booth of its own far below the stage, filmed by its own camera every frame
-	// (Distance: how far the camera is from the head, in cm)
-	UTexture* AddPortrait(const FSDCharacterInfo& Info, int32 Width, int32 Height, float Fov, double Distance = 120.0);
-	// where a showcase model's head is (its first bone with "head" in its name), or a guess at it
-	static FVector HeadOf(const ASDShowcaseFighter* F);
-
 	ACameraActor* SpawnCamera(const FVector& At, const FRotator& Rotation, float Fov);
 	// both players look through the camera
 	void ViewFrom(ACameraActor* Cam);
@@ -74,21 +71,14 @@ protected:
 	TObjectPtr<USDScreenWidget> Screen;
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
-	// the backdrop, once LoadCave has loaded it (where its own points are now: Cave.ToWorld)
-	FSDCaveStage Cave;
+	// the backdrop, once LoadBackdrop has loaded it
+	FSDPlaceMap Backdrop;
 
 private:
 	void ReadPlayer(int32 Player);
-	void UpdatePortraits();
 	void UpdateWarmUp(float DeltaSeconds);
 
 	bool bWarm = false;
 	float WarmTime = 0.f;    // seconds since the screen opened
 	float WarmShown = 0.f;   // seconds since it warmed up (its words fading in)
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<ASDShowcaseFighter>> PortraitSitters;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<ASceneCapture2D>> PortraitCameras;
-	TArray<double> PortraitDistances;
 };

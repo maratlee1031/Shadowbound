@@ -28,7 +28,6 @@ struct CpuProfile {
     double throwChance = 0.3;      // throws a fighter that blocks up close
     double escapeChance = 0.3;     // breaks off a throw that took hold of it
     double wakeupChance = 0.2;     // gets up with a wake-up attack
-    double fatalBlowChance = 0.3;  // uses the fatal blow when it can
     double fatalityChance = 0.5;   // executes at once (asked again every few frames)
     double aggression = 0.5;       // attacks when in reach (0 never .. 1 always); keeps away the less it is
 

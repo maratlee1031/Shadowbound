@@ -26,7 +26,6 @@ CpuProfile CpuProfile::easy() {
     p.throwChance = 0.05;
     p.escapeChance = 0.1;
     p.wakeupChance = 0.05;
-    p.fatalBlowChance = 0.2;
     p.fatalityChance = 0.2;
     p.aggression = 0.35;
     return p;
@@ -47,7 +46,6 @@ CpuProfile CpuProfile::normal() {
     p.throwChance = 0.25;
     p.escapeChance = 0.35;
     p.wakeupChance = 0.2;
-    p.fatalBlowChance = 0.4;
     p.fatalityChance = 0.6;
     p.aggression = 0.5;
     return p;
@@ -68,7 +66,6 @@ CpuProfile CpuProfile::hard() {
     p.throwChance = 0.5;
     p.escapeChance = 0.65;
     p.wakeupChance = 0.4;
-    p.fatalBlowChance = 0.8;
     p.fatalityChance = 1.0;
     p.aggression = 0.65;
     return p;
@@ -111,7 +108,7 @@ double reachOf(const Fighter& self, const AttackData& a) {
     } catch (const std::exception&) {
         travel = 0.0;   // a clip that wasn't measured: no travel known
     }
-    return a.hit.reach + std::max(0.0, travel);
+    return a.hit.reach + std::max(0.0, travel) + (a.vanishTo > 0 ? 0.0 : self.lib().rules().lunge);
 }
 
 }  // namespace
@@ -395,14 +392,14 @@ void CpuController::play(const Fight& fight, int self, const CpuView& v) {
         return;
     }
 
-    // the fatal blow (both triggers at once) when it can and the other is in range
-    if (me.fatalBlowReady() && v.distance <= d.fatalBlow.range && roll(profile_.fatalBlowChance)) {
+    // a bar of meter: a boost, now and then
+    if (me.meter() >= Fighter::kBar && me.boostStacks() < Fighter::kMaxBoost && roll(0.35)) {
         FrameInput in;
-        in.held = kStance | kBlock;
+        in.held = kSuper;
         hold(in, 1);
         hold({}, 1);
         soft_ = false;
-        doing_ = "fatal blow";
+        doing_ = "boost";
         return;
     }
 

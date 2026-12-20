@@ -1,8 +1,11 @@
 #include "SDShowcaseFighter.h"
 #include "SDFighterActor.h"
+#include "SDFiles.h"
 #include "SDLookAsideAnimInstance.h"
+#include "SDRetargetLook.h"
 
 #include "Animation/AnimSequence.h"
+#include "AnimationRuntime.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -11,6 +14,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -29,21 +33,18 @@ ASDShowcaseFighter::ASDShowcaseFighter()
 	Mesh->bDisableClothSimulation = true;
 }
 
-void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinearColor& Tint, bool bFaceRight, float TurnToCamera)
+namespace
 {
-	CharacterId = Info.Id;
-	IdleClip = Info.IdleClip;
-	BodyScale = Info.Scale > 0.f ? Info.Scale : 1.f;
-	Moves.Reset();
-	LastMove.Empty();
-	SetFacing(bFaceRight, TurnToCamera);
-
-	// the clips: index the character's anim folder by clip name
-	ClipPaths.Reset();
-	FString Root = Info.AnimFolder;
-	Root.RemoveFromEnd(TEXT("/"));
-	if (!Root.IsEmpty())
+	// the clips of an anim folder: name -> object path
+	TMap<FString, FString> PathsIn(const FString& Folder)
 	{
+		TMap<FString, FString> Out;
+		FString Root = Folder;
+		Root.RemoveFromEnd(TEXT("/"));
+		if (Root.IsEmpty())
+		{
+			return Out;
+		}
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		AR.ScanPathsSynchronous({Root}, false);
 		TArray<FAssetData> Assets;
@@ -52,20 +53,54 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 		{
 			if (A.AssetClassPath == UAnimSequence::StaticClass()->GetClassPathName())
 			{
-				ClipPaths.Add(A.AssetName.ToString(), A.GetObjectPathString());
+				Out.Add(A.AssetName.ToString(), A.GetObjectPathString());
 			}
 		}
+		return Out;
 	}
+}
+
+TArray<FString> ASDShowcaseFighter::ClipsOf(const FSDCharacterInfo& Info)
+{
+	TArray<FString> Out;
+	const TMap<FString, FString> Paths = PathsIn(Info.AnimFolder);
+	for (const FString& Name : {Info.IdleClip, TextOf(Info.Id, TEXT("idle")), TextOf(Info.Id, TEXT("taunt"))})
+	{
+		if (const FString* Path = Paths.Find(Name))
+		{
+			Out.Add(*Path);
+		}
+		else if (Name.StartsWith(TEXT("/")))
+		{
+			Out.Add(Name);
+		}
+	}
+	return Out;
+}
+
+void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinearColor& Tint, bool bFaceRight, float TurnToCamera)
+{
+	CharacterId = Info.Id;
+	IdleClip = Info.IdleClip;
+	BodyScale = Info.Scale > 0.f ? Info.Scale : 1.f;
+	SetFacing(bFaceRight, TurnToCamera);
+
+	ClipPaths = PathsIn(Info.AnimFolder);
 
 	USkeletalMesh* Model = Info.MeshPath.IsEmpty() ? nullptr : LoadObject<USkeletalMesh>(nullptr, *Info.MeshPath);
 	Mesh->SetSkeletalMeshAsset(Model);
-	ASDFighterActor::HideMaterialsOf(Mesh, Info.HideMaterials);
-	Mesh->SetVisibility(Model != nullptr);
+	Mesh->SetVisibility(Model != nullptr, true);
+	ASDFighterActor::LetClothSwing(*Mesh, Info.bCloth);
+	// a model on other bones is shown in its place
+	USDRetargetAnimInstance::Undress(Mesh, Look);
+	Look = Model ? USDRetargetAnimInstance::Dress(Mesh, Info.ModelPath, Info.RetargeterPath) : nullptr;
+	ASDFighterActor::HideMaterialsOf(Shown(), Info.HideMaterials);
+	Shown()->SetTextureForceResidentFlag(true);   // (all its textures in at once: a fighter that was just picked is never see-through)
 	if (Model)
 	{
-		for (int32 i = 0; i < Mesh->GetNumMaterials(); ++i)
+		for (int32 i = 0; i < Shown()->GetNumMaterials(); ++i)
 		{
-			if (UMaterialInstanceDynamic* M = Mesh->CreateAndSetMaterialInstanceDynamic(i))
+			if (UMaterialInstanceDynamic* M = Shown()->CreateAndSetMaterialInstanceDynamic(i))
 			{
 				M->SetVectorParameterValue(TEXT("BodyColor"), Tint);
 				M->SetVectorParameterValue(TEXT("Color"), Tint);
@@ -84,14 +119,36 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 	Props.Reset();
 	for (const FSDPropInfo& P : Info.Props)
 	{
-		UMeshComponent* C = Model ? ASDFighterActor::AttachProp(Mesh, P, Info.HideMaterials) : nullptr;
+		UMeshComponent* C = Model ? ASDFighterActor::AttachProp(Shown(), P, Info.HideMaterials) : nullptr;
 		if (C)
 		{
 			Props.Add(C);
 		}
 	}
 	TauntLeft = 0.f;
+	ShowAtBest();
 	PlayIdle();
+}
+
+void ASDShowcaseFighter::ShowAtBest()
+{
+	TInlineComponentArray<UMeshComponent*> Parts(this);
+	for (UMeshComponent* Part : Parts)
+	{
+		if (USkinnedMeshComponent* Skinned = Cast<USkinnedMeshComponent>(Part))
+		{
+			Skinned->SetForcedLOD(1);   // (1: LOD 0)
+		}
+	}
+}
+
+void ASDShowcaseFighter::SetLitBy(bool bStage, bool bOwn)
+{
+	TInlineComponentArray<UPrimitiveComponent*> Parts(this);
+	for (UPrimitiveComponent* Part : Parts)
+	{
+		Part->SetLightingChannels(bStage, bOwn, false);
+	}
 }
 
 UMaterialInstanceDynamic* ASDShowcaseFighter::MakeFlatMaterial(UObject* Outer, const FLinearColor& Color)
@@ -118,9 +175,9 @@ void ASDShowcaseFighter::MakeSilhouette()
 	{
 		return;
 	}
-	for (int32 i = 0; i < Mesh->GetNumMaterials(); ++i)
+	for (int32 i = 0; i < Shown()->GetNumMaterials(); ++i)
 	{
-		Mesh->SetMaterial(i, Black);
+		Shown()->SetMaterial(i, Black);
 	}
 	for (UMeshComponent* P : Props)
 	{
@@ -139,8 +196,42 @@ void ASDShowcaseFighter::SetFacing(bool bFaceRight, float TurnToCamera)
 	SetActorScale3D(FVector(bFaceRight ? 1.0 : -1.0, 1.0, 1.0) * BodyScale);
 }
 
+FVector ASDShowcaseFighter::FaceFacing() const
+{
+	const USkeletalMesh* Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
+	const int32 Head = Asset ? Mesh->GetBoneIndex(TEXT("head")) : INDEX_NONE;
+	if (Head == INDEX_NONE || !Mesh->GetComponentSpaceTransforms().IsValidIndex(Head))
+	{
+		return FVector::ZeroVector;
+	}
+	// a model looks along its own +Y in its reference pose: the head's turn since, applied to that
+	const FQuat Ref = FAnimationRuntime::GetComponentSpaceTransformRefPose(Asset->GetRefSkeleton(), Head).GetRotation();
+	const FQuat Now = Mesh->GetComponentSpaceTransforms()[Head].GetRotation();
+	const FVector Look = (Now * Ref.Inverse()).RotateVector(FVector::YAxisVector);
+	// into the world, mirror and all
+	return Mesh->GetComponentTransform().TransformVector(Look).GetSafeNormal2D();
+}
+
+FVector ASDShowcaseFighter::HeadLocation() const
+{
+	const USkeletalMeshComponent* M = Shown();
+	for (int32 i = 0; M && i < M->GetNumBones(); ++i)
+	{
+		const FName Bone = M->GetBoneName(i);
+		if (Bone.ToString().Contains(TEXT("head")))
+		{
+			return M->GetBoneLocation(Bone);
+		}
+	}
+	return GetActorLocation() + FVector(0.0, 0.0, 160.0);
+}
+
 UAnimSequence* ASDShowcaseFighter::FindClip(const FString& Name) const
 {
+	if (Name.StartsWith(TEXT("/")))
+	{
+		return LoadObject<UAnimSequence>(nullptr, *(Name + TEXT(".") + FPaths::GetBaseFilename(Name)));   // (a clip of another's folder)
+	}
 	const FString* Path = ClipPaths.Find(Name);
 	return Path ? LoadObject<UAnimSequence>(nullptr, **Path) : nullptr;
 }
@@ -169,7 +260,12 @@ void ASDShowcaseFighter::PlayIdle()
 
 void ASDShowcaseFighter::StandLookingAside(float Degrees)
 {
-	UAnimSequence* Calm = FindClip(TextOf(CharacterId, TEXT("idle")));
+	// (a stance of its own for this, "hostIdle" in showcase.json: the weapon down at its side; else its calm idle)
+	UAnimSequence* Calm = FindClip(TextOf(CharacterId, TEXT("hostIdle")));
+	if (!Calm)
+	{
+		Calm = FindClip(TextOf(CharacterId, TEXT("idle")));
+	}
 	UAnimSequence* Clip = Calm ? Calm : FindClip(IdleClip);
 	if (!Clip)
 	{
@@ -216,46 +312,6 @@ float ASDShowcaseFighter::PlayClip(const FString& Name, float From)
 	return TauntLeft;
 }
 
-float ASDShowcaseFighter::PlayRandomMove()
-{
-	if (Moves.Num() == 0)
-	{
-		// data/kombat.json: characters.<id>.attacks.<name>.clip
-		FString Text;
-		TSharedPtr<FJsonObject> Json;
-		const FString Path = FString(UTF8_TO_TCHAR(SD_REPO_DIR)) / TEXT("data/kombat.json");
-		const TSharedPtr<FJsonObject>* Chars = nullptr;
-		const TSharedPtr<FJsonObject>* Char = nullptr;
-		const TSharedPtr<FJsonObject>* Attacks = nullptr;
-		if (FFileHelper::LoadFileToString(Text, *Path) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) && Json
-			&& Json->TryGetObjectField(TEXT("characters"), Chars) && (*Chars)->TryGetObjectField(CharacterId, Char)
-			&& (*Char)->TryGetObjectField(TEXT("attacks"), Attacks))
-		{
-			for (const auto& Pair : (*Attacks)->Values)
-			{
-				const TSharedPtr<FJsonObject>* Attack = nullptr;
-				FString Clip;
-				if (Pair.Value->TryGetObject(Attack) && (*Attack)->TryGetStringField(TEXT("clip"), Clip) && ClipPaths.Contains(Clip))
-				{
-					Moves.AddUnique(Clip);
-				}
-			}
-		}
-	}
-	if (Moves.Num() == 0)
-	{
-		return PlayTaunt();
-	}
-	// never the same one twice in a row
-	FString Pick = Moves[FMath::RandRange(0, Moves.Num() - 1)];
-	if (Pick == LastMove && Moves.Num() > 1)
-	{
-		Pick = Moves[(Moves.IndexOfByKey(Pick) + 1) % Moves.Num()];
-	}
-	LastMove = Pick;
-	return PlayClip(Pick);
-}
-
 void ASDShowcaseFighter::MoveTo(const FVector& Target, float Seconds)
 {
 	MoveFrom = GetActorLocation();
@@ -292,6 +348,12 @@ void ASDShowcaseFighter::Tick(float DeltaSeconds)
 	}
 }
 
+double ASDShowcaseFighter::NumberOf(const FString& Id, const FString& Field, double Default)
+{
+	const FString Text = TextOf(Id, Field);
+	return Text.IsNumeric() ? FCString::Atod(*Text) : Default;
+}
+
 FString ASDShowcaseFighter::TextOf(const FString& Id, const FString& Field)
 {
 	// data/showcase.json: { "murdock": { "taunt": "Frank_FS3_Provoke", "intro": "..." }, ... }, read once
@@ -301,7 +363,7 @@ FString ASDShowcaseFighter::TextOf(const FString& Id, const FString& Field)
 	{
 		bRead = true;
 		FString Text;
-		const FString Path = FString(UTF8_TO_TCHAR(SD_REPO_DIR)) / TEXT("data/showcase.json");
+		const FString Path = FSDFiles::At(TEXT("showcase.json"));
 		TSharedPtr<FJsonObject> Json;
 		if (FFileHelper::LoadFileToString(Text, *Path) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Json) && Json)
 		{

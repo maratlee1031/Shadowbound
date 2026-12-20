@@ -7,6 +7,7 @@
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
+#include "SDFiles.h"
 #include "SDTitleWidget.h"
 
 using namespace SDTitleLook;
@@ -15,17 +16,17 @@ namespace
 {
 	// the controller: the pad (data/ui/pad.png, made by tools/make_pad_diagram.py) in the middle, the
 	// shoulder buttons' uses beside it and four columns under it. A button is named as the game draws its
-	// picture (AddButton): A B X Y, LB RB LT RT, LS, View, Menu, Up Down Left Right (the d-pad); "LT+RT" is
+	// picture (AddButton): A B X Y, LB RB LT RT, LS, View, Menu, Up Down Left Right (the d-pad); "LB+RB" would be
 	// two buttons pressed together.
 	struct FPadRow { const TCHAR* Button; const TCHAR* Text; };
-	const FPadRow kPadLeft[] = {{TEXT("LT"), TEXT("Fatal Blow (with RT)")}, {TEXT("LB"), TEXT("Throw")}, {TEXT("View"), TEXT("Training: low health")}};
+	const FPadRow kPadLeft[] = {{TEXT("LB"), TEXT("Throw")}, {TEXT("View"), TEXT("Training: low health")}};
 	const FPadRow kPadRight[] = {{TEXT("RT"), TEXT("Block")}, {TEXT("RB"), TEXT("Block")}, {TEXT("Menu"), TEXT("Pause")}};
 	struct FPadColumn { const TCHAR* Title; TArray<FPadRow> Rows; };
 	const FPadColumn kPadColumns[] = {
 		{TEXT("Left stick"), {{TEXT("LS"), TEXT("Move, as the D-pad")}}},
 		{TEXT("D-pad"), {{TEXT("Up"), TEXT("Jump")}, {TEXT("Down"), TEXT("Crouch")}, {TEXT("Left"), TEXT("Walk left")}, {TEXT("Right"), TEXT("Walk right")}}},
 		{TEXT("Face buttons"), {{TEXT("Y"), TEXT("Back punch")}, {TEXT("X"), TEXT("Front punch")}, {TEXT("B"), TEXT("Back kick")}, {TEXT("A"), TEXT("Front kick")}}},
-		{TEXT("Together"), {{TEXT("LT+RT"), TEXT("Fatal Blow")}, {TEXT("LB"), TEXT("Hold back: back throw")}, {TEXT("LB"), TEXT("When grabbed: break free")}, {TEXT("RT"), TEXT("In a special: stronger")}, {TEXT("Right+Right"), TEXT("Dash")}}},
+		{TEXT("Together"), {{TEXT("LB"), TEXT("Hold back: back throw")}, {TEXT("LB"), TEXT("When grabbed: break free")}, {TEXT("R3"), TEXT("Boost: a bar, hits 10% harder")}, {TEXT("Right+Right"), TEXT("Dash")}}},
 	};
 	constexpr double kPadWidth = 620.0;    // on screen; the picture is 1570 x 1180
 	constexpr double kPadHeight = kPadWidth * 1180.0 / 1570.0;
@@ -43,7 +44,7 @@ namespace
 		{TEXT("Back kick"), TEXT("K")},
 		{TEXT("Block"), TEXT("L")},
 		{TEXT("Throw"), TEXT("O")},
-		{TEXT("Fatal Blow"), TEXT("P")},
+		{TEXT("Boost (a bar)"), TEXT("Y")},
 	};
 	// training only (the last two also View / Menu on the pad)
 	const TCHAR* kTrainingKeys[][2] = {
@@ -67,7 +68,7 @@ void USDControlsPage::BuildController(UCanvasPanel* Root)
 {
 	// the pad in the middle
 	const double PadLeft = 960.0 - kPadWidth / 2;
-	PadPicture = FImageUtils::ImportFileAsTexture2D(FString(UTF8_TO_TCHAR(SD_REPO_DIR)) / TEXT("data/ui/pad.png"));
+	PadPicture = FImageUtils::ImportFileAsTexture2D(FSDFiles::At(TEXT("ui/pad.png")));
 	if (PadPicture)
 	{
 		PadParts.Add(AddImage(Root, PadPicture, kTopLeft, FVector2D(PadLeft, kPadTop), FVector2D(kPadWidth, kPadHeight), kTopLeft));
