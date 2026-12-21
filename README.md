@@ -29,17 +29,18 @@ Final project for *Advanced Object-Oriented Programming* (AOOP), Group 3.
 
 ## Download the game
 
-1. Open the **[latest release](https://github.com/maratlee1031/Shadowbound/releases/latest)** and download all five
-   files into one folder: `Shadowbound-Windows.zip.001` to `.004` (6.4 GB together; GitHub takes no file over 2 GB) and
-   `install.bat`.
-2. Double-click **`install.bat`**. It checks that every part is complete, joins them and unpacks the game into a
-   `Shadowbound` folder beside it (a minute or two). The `.zip.00x` files can be deleted afterwards.
+1. Download **only [`install.bat`](https://github.com/maratlee1031/Shadowbound/releases/latest/download/install.bat)**
+   (from the [latest release](https://github.com/maratlee1031/Shadowbound/releases/latest)) into an empty folder. If the
+   browser asks whether to keep it, choose *Keep*.
+2. Double-click it. It downloads the game itself (`Shadowbound-Windows.zip.001` to `.004`, 6.4 GB together: GitHub takes
+   no file over 2 GB), checks every part, joins them and unpacks the game into a `Shadowbound` folder beside it. About ten
+   minutes on a fast connection; a broken download is continued by starting `install.bat` again.
 3. Open the `Shadowbound` folder and start **`Shadowbound.exe`**.
 
 If Windows shows *"Windows protected your PC"* (the files are not signed), choose *More info*, then *Run anyway*. On a
 computer without the Visual C++ runtime, the game asks to install it first. The first fight takes a few seconds longer
-to load: the graphics card prepares the game's shaders once. (With 7-Zip, opening `Shadowbound-Windows.zip.001` unpacks
-it as well.)
+to load: the graphics card prepares the game's shaders once. (Downloaded the four parts by hand? Put them beside
+`install.bat` and it uses them; with 7-Zip, opening `Shadowbound-Windows.zip.001` unpacks the game as well.)
 
 | | Needed |
 |---|---|
