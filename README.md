@@ -7,7 +7,7 @@ Final project for *Advanced Object-Oriented Programming* (AOOP), Group 3.
 
 | | |
 |---|---|
-| **Play it** | [Download the game](#download-the-game) (Windows, nothing to install) |
+| **Play it** | [Download the game](#download-the-game) (Windows, 64-bit) |
 | **Understand it** | [Architecture](#architecture) · [One button press, followed through the code](#one-button-press-followed-through-the-code) · [OOP, feature by feature](#oop-feature-by-feature) |
 | **Build it** | [Building](#building) · [Repository layout](#repository-layout) · [Team](#team-and-responsibilities) |
 
@@ -29,25 +29,20 @@ Final project for *Advanced Object-Oriented Programming* (AOOP), Group 3.
 
 ## Download the game
 
-1. Download **only [`install.bat`](https://github.com/maratlee1031/Shadowbound/releases/latest/download/install.bat)**
-   (from the [latest release](https://github.com/maratlee1031/Shadowbound/releases/latest)) into an empty folder. If the
-   browser asks whether to keep it, choose *Keep*.
-2. Double-click it. It downloads the game itself (`Shadowbound-Windows.zip.001` to `.004`, 6.4 GB together: GitHub takes
-   no file over 2 GB), checks every part, joins them and unpacks the game into a `Shadowbound` folder beside it. About ten
-   minutes on a fast connection; a broken download is continued by starting `install.bat` again.
-3. Open the `Shadowbound` folder and start **`Shadowbound.exe`**.
+1. Download [`install.bat`](https://github.com/maratlee1031/Shadowbound/releases/latest/download/install.bat) from the
+   [latest release](https://github.com/maratlee1031/Shadowbound/releases/latest) into an empty folder.
+2. Run it. It downloads the game (four parts, 6.4 GB in total), verifies them and unpacks the game into a `Shadowbound`
+   folder. An interrupted download resumes when the installer is run again.
+3. Start `Shadowbound\Shadowbound.exe`.
 
-If Windows shows *"Windows protected your PC"* (the files are not signed), choose *More info*, then *Run anyway*. On a
-computer without the Visual C++ runtime, the game asks to install it first. The first fight takes a few seconds longer
-to load: the graphics card prepares the game's shaders once. (Downloaded the four parts by hand? Put them beside
-`install.bat` and it uses them; with 7-Zip, opening `Shadowbound-Windows.zip.001` unpacks the game as well.)
+If Windows SmartScreen appears, select **More info → Run anyway** (the files are not signed).
 
-| | Needed |
+| Requirement | |
 |---|---|
-| System | Windows 10 / 11, 64-bit |
-| Graphics card | DirectX 12 with Shader Model 6; made on an RTX 3060 Laptop (6 GB) |
-| Disk | 6.3 GB for the game; about 13 GB free while `install.bat` unpacks it |
-| Controls | keyboard, or one or two Xbox-style controllers |
+| Operating system | Windows 10 / 11, 64-bit |
+| Graphics | DirectX 12 with Shader Model 6 |
+| Disk space | 6.3 GB (13 GB free during installation) |
+| Input | Keyboard, or up to two Xbox-compatible controllers |
 
 ### Controls
 
@@ -63,23 +58,23 @@ to load: the graphics card prepares the game's shaders once. (Downloaded the fou
 | Execution, when the other one stands dazed | `A` | `J` |
 | Pause | `Menu` | `Esc` |
 
-Every move of every character can be learnt inside the game: **Learn > How to Play**.
+Every move of every character is taught in the game under **Learn > How to Play**.
 
 ---
 
 ## The game
 
-Two fighters, best of three rounds. Strings, specials, throws, juggles and a perfect block on the way; an **execution**
-to end every round, filmed shot by shot like a scene of a film.
+Two fighters meet in a best-of-three match. The fighting system covers strings, special moves, throws, juggles and a
+perfect block; each round ends with an **execution**, presented shot by shot as a short film.
 
 | | |
 |---|---|
 | ![The title screen](docs/media/title.jpg) | ![Choosing a fighter](docs/media/select.jpg) |
-| **Title.** Any button starts it. The menu's camera swings slowly round the DOJO's statue. | **Select.** Six fighters, chosen by the weapon they carry. |
+| **Title.** Any button opens the main menu; the camera circles the statue of the DOJO. | **Select.** Six fighters, grouped by the weapon they carry. |
 | ![Choosing the difficulty](docs/media/difficulty.jpg) | ![Choosing the stage](docs/media/stage.jpg) |
-| **Difficulty.** Three words: easy, normal, hard. | **Stage.** The DOJO, or the TEMPLE at night. |
+| **Difficulty.** Easy, normal or hard. | **Stage.** The DOJO, or the TEMPLE at night. |
 | ![The fight and its HUD](docs/media/hud.jpg) | ![How to Play](docs/media/lesson.jpg) |
-| **Fight.** Health, meter, clock, rounds, combo counter and live portraits. | **How to Play.** A pad shows the presses; the game notices when you do the move. |
+| **Fight.** Health, meter, clock, rounds, combo counter and live portraits. | **How to Play.** An on-screen pad shows the inputs; the lesson completes when the move is performed. |
 
 ### The six fighters
 
@@ -94,29 +89,28 @@ to end every round, filmed shot by shot like a scene of a film.
 | **Gemini** | two blades | fast, a blade in each hand | `twinblast` |
 | **Stiletto** | dagger | short reach, quick feet | `cyborg` |
 
-Each one has about 40 attacks, 6 strings, 5 specials, a forward and a back throw and 2 executions: one for the first round
-it wins, another for the second. All of it is **data** in [`data/kombat.json`](data/kombat.json); no fighter has a class
-of its own.
+Each fighter has about 40 attacks, 6 strings, 5 special moves, a forward and a back throw, and 2 executions (one for each
+round won). All of it is **data** in [`data/kombat.json`](data/kombat.json); no fighter has a class of its own.
 
 ### Executions
 
 ![An execution](docs/media/execution.gif)
 
-Full video with sound off: [docs/media/executions.mp4](docs/media/executions.mp4)
+Full video (no sound): [docs/media/executions.mp4](docs/media/executions.mp4)
 
 ---
 
 ## Architecture
 
-The game is two programs in one:
+The game consists of two parts:
 
 - The **fight core** ([`src/fight/`](src/fight)) is standard C++17 and **never includes an Unreal header**. It steps the
   fight 60 times a second and decides every hit, block, juggle, throw and knockdown.
 - The **presenter** ([`unreal/Shadowbound/Source/Shadowbound/`](unreal/Shadowbound/Source/Shadowbound)) is an Unreal
   module. It only *shows* what the core decided: bodies, camera, effects, HUD, menus.
 
-That one decision makes the rules testable without starting Unreal, and lets three people work without stepping on each
-other's files.
+This separation keeps the rules testable without Unreal and allows the three members to work on separate files in
+parallel.
 
 ![Module diagram](docs/diagrams/module_diagram.png)
 
@@ -135,7 +129,7 @@ Each layer depends only on the layers below it:
 
 ## One button press, followed through the code
 
-What happens between pressing `X` and the other one's health bar going down:
+The sequence below traces a single attack from the button press to the opponent's health bar:
 
 ```mermaid
 sequenceDiagram
@@ -173,14 +167,14 @@ sequenceDiagram
 
 ## OOP, feature by feature
 
-Each part below goes the same way: the feature, the problem it raised, how objects solve it, the code, and what we got.
+Each section follows the same order: the feature, the design problem, the object-oriented solution, the code, and the benefit.
 
 ### 1. What a fighter is doing: the State pattern
 
 ![Fighter state diagram](docs/diagrams/state_diagram.png)
 
-**Problem.** A fighter stands, walks, crouches, attacks, blocks, reels, flies, lies, gets up, is thrown ... and in each the
-same button means something else. One class with a `switch` over all of it would be unreadable.
+**Problem.** A fighter can stand, walk, crouch, attack, block, reel, fly, lie down, get up or be thrown, and the same
+button means something different in each case. A single class with a `switch` over all of them would be hard to maintain.
 
 **Solution.** [`Fighter`](src/fight/Fighter.h) owns exactly one [`FighterState`](src/fight/FighterStates.h). There are 16 of
 them, and each answers the same questions in its own way.
@@ -203,7 +197,7 @@ void Fighter::update() {
 }
 ```
 
-**Benefit.** A new thing to be doing is a new class: the throw escape came in late, as `ThrowBreakState`. `std::unique_ptr` makes the ownership clear: the old state is gone when the new one enters.
+**Benefit.** New behaviour is a new class; the throw escape was added late as `ThrowBreakState`. `std::unique_ptr` makes the ownership clear: the old state is gone when the new one enters.
 
 ### 2. Who is holding the controller: Strategy
 
@@ -221,7 +215,7 @@ never learns who gave it.
 | `LessonPartner` | the partner that attacks while a lesson teaches the guard |
 | `FSDScriptInput` | a scripted run, for checks without a player |
 
-**Benefit.** The computer *cannot cheat*: it can only return a stick and buttons, like everybody else.
+**Benefit.** The computer cannot cheat: like a player, it can only return a stick direction and buttons.
 
 ### 3. A computer opponent with three levels, and one class
 
@@ -262,13 +256,13 @@ void Fight::emit(const FightEvent& e) {
 
 ### 5. The fight's picture in parts: composition
 
-**Problem.** A fight GameMode wants to do everything: camera, blood, opening shot, stage, loading, input.
+**Problem.** A fight GameMode tends to accumulate every responsibility: camera, blood, opening shot, stage, loading and input.
 
 **Solution.** [`ASDFightGameMode`](unreal/Shadowbound/Source/Shadowbound/SDFightGameMode.h) only puts the parts together and
 calls them in order. Camera, effects and opening shot derive from `USDFightPart`; they may look at the fight (`const Fight*`)
 and can't change it.
 
-Smaller objects with one job each do the fine work:
+Smaller objects, each with a single responsibility, handle the details:
 
 | Class | Its one job |
 |---|---|
@@ -288,7 +282,7 @@ Smaller objects with one job each do the fine work:
 | ![DOJO](data/ui/stages/dojo.jpg) | ![TEMPLE](data/ui/stages/temple.jpg) |
 
 `FSDFightStage::Make(world, id)` returns an `FSDPlaceFightStage` (a place in a bought map) or an `FSDArenaStage` (the plain
-one, when the map is not there). The GameMode only calls `HalfWidth`, `GetShot` and `Follow`. **A new place is one line in a
+one, when the map is not there). The GameMode only calls `HalfWidth`, `GetShot` and `Follow`. **A new stage is one line in a
 table.**
 
 ### 7. Screens that share their skeleton: Template Method
@@ -376,8 +370,8 @@ fighter needs no recompiling. (The example is shortened.)
 
 ### 12. Packing the game
 
-Most assets are loaded by name, so Unreal's packager would leave them out; packing all of `Content/` would take every pack
-on the disk. `FSDCookList` asks the same `KombatLibrary` what the six fighters need and packs exactly that. `FSDFiles` hides
+Most assets are loaded by name, so Unreal's packager would not find them, while packing all of `Content/` would include
+every pack on disk. `FSDCookList` asks the same `KombatLibrary` what the six fighters need and packs exactly that. `FSDFiles` hides
 where the data files are: the repository in the editor, beside the program in the packed game.
 
 ---
@@ -426,9 +420,9 @@ build_tests.bat
 | [`docs/`](docs) | [team notes](docs/TEAM.md), diagrams and pictures |
 | [`prototype/`](prototype) | what came before: a browser prototype and the [first fight core](prototype/old_core/README.md) |
 
-**Not here:** the bought animation, effect, character and map packs. They may be used inside the game but not passed on as
-files, so they are only in the packed game. Without them the project compiles and the tests run, but the fighters have no
-bodies.
+**Not included:** the licensed animation, effect, character and map packs. Their licences allow use inside the game but not
+redistribution of the source files, so they ship only in packed form. Without them the project compiles and the tests
+run, but the fighters have no models.
 
 ## Building
 
