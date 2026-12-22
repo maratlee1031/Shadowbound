@@ -35,4 +35,5 @@ private:
 	TArray<TObjectPtr<AActor>> Lights;
 	TArray<int32> Sides;
 	float SinceCapture = 1.f;
+	int32 Next = 0;   // whose picture is painted next
 };

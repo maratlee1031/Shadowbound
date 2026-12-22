@@ -9,8 +9,8 @@ class UImage;
 class UTextBlock;
 class UWidget;
 
-// The title screen's main menu. Top left: a row of tabs (Versus, Practice, Learn; LB / RB or left / right
-// switch them) and the chosen tab's items. Bottom left: a row of icons (Controls, Quit). What is chosen is red.
+// The title screen's main menu. Top left: a row of tabs (Versus, Learn; LB / RB or left / right
+// switch them) and the chosen tab's items. Bottom left: a row of icons (Controls, Settings, Quit). What is chosen is red.
 UCLASS()
 class USDTitleMenuPage : public USDTitlePage
 {
@@ -25,7 +25,7 @@ protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
 
 private:
-	enum class EAction : uint8 { Versus, VersusCpu, Training, HowToPlay, Quit, Controls };
+	enum class EAction : uint8 { Versus, VersusCpu, HowToPlay, ComboTrainer, Quit, Controls, Settings };
 
 	void BuildIcons(UCanvasPanel* Root);
 	void ShowTab(int32 Tab);

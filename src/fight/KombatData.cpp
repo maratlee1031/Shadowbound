@@ -422,6 +422,8 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         lib.rules_.knockBase = r->number("knockBase", lib.rules_.knockBase);
         lib.rules_.knockShare = r->number("knockShare", lib.rules_.knockShare);
         lib.rules_.lunge = r->number("lunge", lib.rules_.lunge);
+        lib.rules_.hitAdvantage = static_cast<int>(r->number("hitAdvantage", lib.rules_.hitAdvantage));
+        lib.rules_.lungeAgain = static_cast<int>(r->number("lungeAgain", lib.rules_.lungeAgain));
     }
 
     const JsonValue& chars = kombat.at("characters");

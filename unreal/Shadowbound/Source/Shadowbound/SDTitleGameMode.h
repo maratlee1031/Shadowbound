@@ -23,7 +23,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	// the menu's choices: the select screen (against the computer, a second player, or a training dummy), or quit
-	void StartSelect(bool bVersusCpu, bool bPractice = false, bool bLessons = false);
+	void StartSelect(bool bVersusCpu, bool bLessons = false);
+	// the beginners' course, straight away: nobody has to choose a fighter first
+	void StartTutorial();
 	void QuitGame();
 	// a page over the menu: the stage behind it blurs (and clears again when it closes)
 	void SetPageOpen(bool bOpen) { bPageOpen = bOpen; }

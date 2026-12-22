@@ -34,7 +34,7 @@ namespace
 		// stone floor's, its meshes have no collision. Its room is 14 m wide between pillars that would hide a fighter
 		// standing beside them: the stage ends before them)
 		{TEXT("dojo"), TEXT("DOJO"), TEXT("/Game/Mishima_DOJO/Levels/Showcase"), FVector(159.0, -10.0, 0.6), 0.0, FVector(-1050.0, -10.0, 170.0), 0.0, 32.32f, 2.8f,
-			{-1.1f, 1.12f, 1.05f, 6900.f, 0.45f, 900.0, true}, 640.0, nullptr, false, nullptr, true},
+			{-1.1f, 1.12f, 1.05f, 6900.f, 0.45f, 900.0, 7, true}, 640.0, nullptr, false, nullptr, true},
 		// the ASIAN_Cave pack's temple at night (SD_Stage_1, a 35 mm lens 7.2 m up, looking at the temple's whole front):
 		// the fighters on the stone terrace 29 m off, flat to a few cm, their feet 7% up the
 		// picture. (Further than 5.6 m from the middle is deep in the bushes.) Without the cave's mist, and without a bush that stood in front of the left end
@@ -387,6 +387,7 @@ void FSDPlaceMap::Tune(UWorld* World, const FSDPlaceTuning& InTuning)
 	}
 	int32 FogsChanged = 0;
 	int32 ShadowsOff = 0;
+	TArray<ULocalLightComponent*> Casting;
 	for (AActor* A : Actors())
 	{
 		if (T.Fog != 1.f)
@@ -401,6 +402,17 @@ void FSDPlaceMap::Tune(UWorld* World, const FSDPlaceTuning& InTuning)
 				++FogsChanged;
 			}
 		}
+		if (T.ShadowLamps > 0)
+		{
+			TInlineComponentArray<ULocalLightComponent*> Lamps(A);
+			for (ULocalLightComponent* L : Lamps)
+			{
+				if (L->CastShadows)
+				{
+					Casting.Add(L);
+				}
+			}
+		}
 		if (T.LampShadowsWithin > 0.0)
 		{
 			TInlineComponentArray<UPointLightComponent*> Lamps(A);
@@ -413,6 +425,20 @@ void FSDPlaceMap::Tune(UWorld* World, const FSDPlaceTuning& InTuning)
 				}
 			}
 		}
+	}
+	constexpr float kLittle = 400.f;   // (cm it reaches)
+	Casting.RemoveAll([](const ULocalLightComponent* L) { return !L->CastShadows; });
+	Casting.Sort([](const ULocalLightComponent& X, const ULocalLightComponent& Y)
+	{
+		const bool bX = X.AttenuationRadius < kLittle, bY = Y.AttenuationRadius < kLittle;
+		return bX != bY ? bY : FVector2D(X.GetComponentLocation()).Size() < FVector2D(Y.GetComponentLocation()).Size();
+	});
+	int32 Lamps = T.ShadowLamps;
+	FParse::Value(FCommandLine::Get(), TEXT("sdshadowlamps="), Lamps);
+	for (int32 i = Lamps; i < Casting.Num(); ++i)
+	{
+		Casting[i]->SetCastShadows(false);
+		++ShadowsOff;
 	}
 	UE_LOG(LogTemp, Log, TEXT("[SD] place tuned: exposure %+.2f (the map's %.2f), contrast %.2f, saturation %.2f, white %.0f, fog x%.2f (%d), %d lamps without shadows"),
 		T.Exposure, MapBias, T.Contrast, T.Saturation, T.WhiteTemp, T.Fog, FogsChanged, ShadowsOff);

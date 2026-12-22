@@ -1,8 +1,10 @@
 // The frame-by-frame fight (src/fight): frame data, strings, blocking, juggles, spacing, hit stop.
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -11,8 +13,10 @@
 #include "fight/Fight.h"
 #include "fight/FighterStates.h"
 #include "fight/KombatData.h"
+#include "util/Json.h"
 
 using namespace sd::fight;
+using sd::JsonValue;
 
 namespace {
 
@@ -151,7 +155,7 @@ TEST("fight: a jab lands on its first live frame and the defender reels") {
     const AttackData& jab = *kombat().character("murdock").attack("jab");
     CHECK_EQ(s.firstHitFrame, jab.startup + 1);   // pressed on frame 1
     CHECK_EQ(s.landed(), 1);
-    CHECK_EQ(s.fight.fighter(1).health(), 1000 - jab.hit.damage);
+    CHECK_EQ(s.fight.fighter(1).health(), s.fight.fighter(1).data().health - jab.hit.damage);
     CHECK_EQ(std::string(s.fight.fighter(1).stateName()), std::string("hitstun"));
 }
 
@@ -234,7 +238,7 @@ TEST("fight: holding block stops the blow; a high blow passes over a crouch") {
     s.press("1");
     s.wait(12);
     CHECK_EQ(s.count(FightEvent::Type::Block), 1);
-    CHECK_EQ(s.fight.fighter(1).health(), 1000);
+    CHECK_EQ(s.fight.fighter(1).health(), s.fight.fighter(1).data().health);
 
     Sim c(kClose);
     c.right.y = -1;   // crouching
@@ -574,18 +578,35 @@ TEST("fight: a blow that lands freezes both fighters for its hit stop") {
     CHECK(s.fight.fighter(0).anim().time > t);                    // moving again
 }
 
+namespace {
+
+std::string readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream out;
+    out << in.rdbuf();
+    return out.str();
+}
+
+} // namespace
+
 TEST("fight: a character with a base borrows the base's moves in its own body") {
     const CharacterData& murdock = kombat().character("murdock");
-    const CharacterData& yin = kombat().character("yin");
-    CHECK(yin.base == "murdock" && murdock.base.empty());
-    CHECK(yin.attacks.size() == murdock.attacks.size() && yin.buttons == murdock.buttons);
-    CHECK(yin.animFolder == murdock.animFolder && yin.idle.clip == murdock.idle.clip);
-    CHECK(yin.mesh != murdock.mesh && yin.meshScale == 1.0);
-    CHECK(kombat().character("revenant").meshScale < 1.0);
+    // (none of the six does: one is written into a copy of the data)
+    const std::string text = readFile("data/kombat.json"), top = "\"characters\": {";
+    const std::size_t at = text.find(top) + top.size();
+    const JsonValue data = JsonValue::parse(text.substr(0, at)
+        + R"("double": {"base": "murdock", "selectable": false, "name": "Double", "mesh": "/Game/D.D", "meshScale": 0.9, "hideMaterials": ["Ring"]},)"
+        + text.substr(at));
+    const KombatLibrary lib = KombatLibrary::load(data, JsonValue::parse(readFile("data/kombat_clips.json")));
+    const CharacterData& twin = lib.character("double");
+    CHECK(twin.base == "murdock" && murdock.base.empty());
+    CHECK(twin.attacks.size() == murdock.attacks.size() && twin.buttons == murdock.buttons);
+    CHECK(twin.animFolder == murdock.animFolder && twin.idle.clip == murdock.idle.clip);
+    CHECK(twin.mesh != murdock.mesh && twin.meshScale == 0.9);
     // its own weapon is left out of the model (the borrowed moves are bare-handed); the base's own list is not borrowed
     CHECK((kombat().character("twinblast").hideMaterials == std::vector<std::string>{"Pistol", "Grenade"}));
     CHECK((murdock.hideMaterials == std::vector<std::string>{"Weapon", "Gun"}));
-    CHECK((kombat().character("gideon").hideMaterials == std::vector<std::string>{"Ring", "Wheel"}));
+    CHECK((twin.hideMaterials == std::vector<std::string>{"Ring"}));
     // the knight carries a sword and a shield
     const CharacterData& knight = kombat().character("knight");
     CHECK_EQ(knight.props.size(), std::size_t(2));
@@ -598,9 +619,8 @@ TEST("fight: a character with a base borrows the base's moves in its own body") 
     CHECK_EQ(monk.wear.size(), std::size_t(2));
     // the cyborg wears his hood up
     CHECK(kombat().character("cyborg").wear.front().find("HoodCloth") != std::string::npos);
-    // the bodies that only borrow Murdock's moves are not on the select screen
-    CHECK(murdock.selectable && monk.selectable && !yin.selectable);
-    Fight f(kombat(), "yin", "gideon", 200);   // fights like Murdock against Murdock
+    CHECK(murdock.selectable && monk.selectable && !twin.selectable);
+    Fight f(lib, "double", "double", 200);   // fights like Murdock against Murdock
     for (int i = 0; i < 30; ++i) f.step(FrameInput{}, FrameInput{});
     CHECK(f.fighter(0).health() == murdock.health);
 }
@@ -846,7 +866,8 @@ TEST("fight: a blow from the left and one from the right are taken differently")
         CHECK(c.reaction("side_l").clip != c.reaction("head").clip);
     }
     // a body without its own way to take a blow takes it the plain way, never at random
-    const CharacterData& blade = kombat().character("twinblast");
+    CharacterData blade = kombat().character("twinblast");
+    for (const char* own : {"low_l", "stagger_head"}) blade.reactions.erase(own);
     CHECK_EQ(blade.reaction("low_l").clip, blade.reactions.at("low").clip);
     CHECK_EQ(blade.reaction("stagger_head").clip, blade.reactions.at("head").clip);
     // 1,2: the straight jab throws the head back, the hook across throws it to its side
@@ -868,9 +889,8 @@ TEST("fight: a blow from the left and one from the right are taken differently")
 
 TEST("fight: a low kick takes the leg away, the body drops (MK1)") {
     const CharacterData& murdock = kombat().character("murdock");
-    const CharacterData& blade = kombat().character("twinblast");
-    CHECK(murdock.reaction("low_l").clip != murdock.reaction("low_r").clip);
-    CHECK_EQ(blade.reaction("low_r").clip, blade.reactions.at("low").clip);   // one low reaction for both legs
+    for (const std::string id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"})   // each leg its own way
+        CHECK(kombat().character(id).reaction("low_l").clip != kombat().character(id).reaction("low_r").clip);
     Fight fight(kombat(), "murdock", "murdock", kClose);
     const Fighter& hit = fight.fighter(1);
     const double stood = headOf(hit);

@@ -26,6 +26,9 @@ void USDIntroShot::Begin(const TArray<TObjectPtr<ASDFighterActor>>& InFighters)
 void USDIntroShot::Play(bool bPlay, ACameraActor* Camera, const FString& LeftId, const FString& RightId)
 {
 	bIntro = bPlay && Fight && Fighters.Num() == 2 && Camera;
+#if !UE_BUILD_SHIPPING
+	bIntro &= !FParse::Param(FCommandLine::Get(), TEXT("sdnointro"));   // (straight to the round)
+#endif
 	IntroTime = 0.f;
 	// the whole shot in the match's first round only; later rounds only come up out of black
 	bIntroShort = bIntro && IntroShots > 0;

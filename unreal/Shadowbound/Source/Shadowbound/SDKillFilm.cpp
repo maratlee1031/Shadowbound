@@ -30,7 +30,7 @@ namespace
 	constexpr float kShake = 2.8f;
 	constexpr float kShakePace = 17.f;
 	constexpr float kCalm = 6.5f;
-	constexpr float kJump = 0.13f;
+	constexpr float kJump = 0.18f;
 	constexpr double kDark = 0.07;       // seconds it opens black: the bodies take up their ready poses
 	constexpr float kSmear = 0.3f;       // the shutter's blur: short, or every shake smears the whole picture
 	// the last picture creeps in by this share, most of it in this many seconds
@@ -84,13 +84,17 @@ bool FSDKillFilm::Start(const FString& Clip)
 		};
 		O->TryGetNumberField(TEXT("from"), S.Starts);
 		O->TryGetNumberField(TEXT("hold"), S.Hold);
+		O->TryGetStringField(TEXT("pose"), S.Pose);
+		O->TryGetNumberField(TEXT("pose_from"), S.PoseFrom);
 		O->TryGetStringField(TEXT("who"), S.Who);
 		O->TryGetStringField(TEXT("bone"), S.Bone);
 		O->TryGetStringField(TEXT("focus"), S.Focus);
+		O->TryGetBoolField(TEXT("snap"), S.bSnap);
 		O->TryGetNumberField(TEXT("roll"), S.Roll);
 		O->TryGetNumberField(TEXT("blur"), S.Blur);
 		O->TryGetNumberField(TEXT("light"), S.Light);
 		Read(TEXT("speed"), S.Speed);
+		Read(TEXT("pose_rate"), S.PoseRate);
 		Read(TEXT("up"), S.Up);
 		Read(TEXT("yaw"), S.Yaw);
 		Read(TEXT("pitch"), S.Pitch);
@@ -120,6 +124,18 @@ double FSDKillFilm::Progress() const
 	}
 	const double End = Shots.IsValidIndex(Current + 1) ? Shots[Current + 1].Starts : FMath::Max(Ends, Now().Starts + kFrame);
 	return FMath::Clamp((Clock - Now().Starts) / FMath::Max(1e-3, End - Now().Starts), 0.0, 1.0);
+}
+
+double FSDKillFilm::Moved() const
+{
+	const double U = Progress();
+	return Now().bSnap ? 1.0 - FMath::Pow(1.0 - U, 4.0) : U;
+}
+
+double FSDKillFilm::PoseTime() const
+{
+	const double U = Progress();
+	return Now().PoseFrom + Now().Hold * (Now().PoseRate.From * U + 0.5 * (Now().PoseRate.To - Now().PoseRate.From) * U * U);
 }
 
 double FSDKillFilm::Speed() const
@@ -161,7 +177,7 @@ void FSDKillFilm::Advance(float DeltaSeconds, double ClipTime)
 void FSDKillFilm::View(const ASDFighterActor& Killer, const ASDFighterActor& Victim, double Side, float DeltaSeconds, FVector& Loc, FRotator& Rot)
 {
 	const FShot& S = Now();
-	const double U = Progress();
+	const double U = Moved();
 	const FName Bone = S.Bone.IsEmpty() ? FName(TEXT("pelvis")) : FName(*S.Bone);
 	const FVector K = Killer.Mesh->GetBoneLocation(Bone);
 	const FVector V = Victim.Mesh->GetBoneLocation(Bone);
@@ -222,7 +238,7 @@ void FSDKillFilm::View(const ASDFighterActor& Killer, const ASDFighterActor& Vic
 
 void FSDKillFilm::Dress(UCameraComponent& Camera) const
 {
-	Camera.SetFieldOfView(float(Now().Fov.At(Progress())) * (1.f - kJump * Shake));
+	Camera.SetFieldOfView(float(Now().Fov.At(Moved())) * (1.f - kJump * Shake));
 	Camera.bConstrainAspectRatio = true;
 	Camera.AspectRatio = kWide;
 	FPostProcessSettings& Lens = Camera.PostProcessSettings;

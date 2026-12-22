@@ -8,17 +8,16 @@
 // asks it for that side's controls every fight frame, without knowing which kind it is (the Strategy
 // pattern). The computer (sd::fight::CpuController) is one; these are the others.
 
-// A player: player 0 is the keyboard and the first pad, player 1 the second pad
+// A player, whatever it holds (FSDControls says whose pad and keys are whose)
 class FSDPadInput : public sd::fight::InputSource
 {
 public:
-	FSDPadInput(const UObject* InWorldContext, int32 InPlayer) : WorldContext(InWorldContext), Player(InPlayer) {}
+	explicit FSDPadInput(int32 InPlayer) : Player(InPlayer) {}
 	virtual sd::fight::FrameInput nextInput(const sd::fight::Fight& InFight, int Self) override;
 	// a pad's button or stick has been used (the HUD's check that a pad works)
 	bool HasSeenPad() const { return bPadSeen; }
 
 private:
-	TWeakObjectPtr<const UObject> WorldContext;
 	int32 Player = 0;
 	bool bPadSeen = false;
 };

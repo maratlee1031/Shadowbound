@@ -1,9 +1,7 @@
 #include "SDInputSources.h"
 
-#include "GameFramework/PlayerController.h"
-#include "InputCoreTypes.h"
-#include "Kismet/GameplayStatics.h"
 #include "Misc/Parse.h"
+#include "SDControls.h"
 
 using namespace sd::fight;
 
@@ -11,36 +9,8 @@ using namespace sd::fight;
 
 FrameInput FSDPadInput::nextInput(const Fight&, int)
 {
-	FrameInput In;
-	APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext.Get(), Player);
-	if (!PC)
-	{
-		return In;
-	}
-	auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); };
-	const float StickX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
-	const float StickY = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY);
-	const bool Right = Down(EKeys::D) || Down(EKeys::Right) || Down(EKeys::Gamepad_DPad_Right) || StickX > 0.5f;
-	const bool Left = Down(EKeys::A) || Down(EKeys::Left) || Down(EKeys::Gamepad_DPad_Left) || StickX < -0.5f;
-	const bool Up = Down(EKeys::W) || Down(EKeys::Up) || Down(EKeys::Gamepad_DPad_Up) || StickY > 0.5f;
-	const bool Dn = Down(EKeys::S) || Down(EKeys::Down) || Down(EKeys::Gamepad_DPad_Down) || StickY < -0.5f;
-	In.x = (Right ? 1 : 0) - (Left ? 1 : 0);
-	In.y = (Up ? 1 : 0) - (Dn ? 1 : 0);
-	uint8 Held = 0;
-	if (Down(EKeys::U) || Down(EKeys::Gamepad_FaceButton_Left)) Held |= kButton1;     // □
-	if (Down(EKeys::I) || Down(EKeys::Gamepad_FaceButton_Top)) Held |= kButton2;      // △
-	if (Down(EKeys::J) || Down(EKeys::Gamepad_FaceButton_Bottom)) Held |= kButton3;   // ✕
-	if (Down(EKeys::K) || Down(EKeys::Gamepad_FaceButton_Right)) Held |= kButton4;    // ○
-	if (Down(EKeys::L) || Down(EKeys::Gamepad_RightTrigger) || Down(EKeys::Gamepad_RightShoulder)) Held |= kBlock;   // RT 擋
-	if (Down(EKeys::O) || Down(EKeys::Gamepad_LeftShoulder)) Held |= kThrow;                                           // LB 摔
-	if (Down(EKeys::Y) || Down(EKeys::Gamepad_RightThumbstick)) Held |= kSuper;                                          // R3: a bar of meter, a boost
-	In.held = Held;
-	for (const FKey& K : {EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top, EKeys::Gamepad_FaceButton_Bottom,
-						  EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right})
-	{
-		bPadSeen |= Down(K);
-	}
-	bPadSeen |= FMath::Abs(StickX) > 0.5f || FMath::Abs(StickY) > 0.5f;
+	const FrameInput In = FSDControls::Get().Fight(Player);
+	bPadSeen |= FSDControls::Get().HasPad(Player);
 	return In;
 }
 
@@ -185,10 +155,13 @@ FrameInput FSDScriptInput::nextInput(const Fight& InFight, int Self)
 		return S;
 	};
 	auto Queue = [&](const FrameInput& F) { Pending.Add(F); };
-	if (Tok == TEXT("HF") || Tok == TEXT("HB"))   // walk forward / back for half a second
+	if (Tok == TEXT("HF") || Tok == TEXT("HB") || Tok == TEXT("HD") || Tok == TEXT("HK") || Tok == TEXT("HDK"))
 	{
+		// half a second of walking forward or back, crouching, blocking, blocking low
 		FrameInput S;
-		S.x = Tok == TEXT("HF") ? 1 : -1;
+		S.x = Tok == TEXT("HF") ? 1 : Tok == TEXT("HB") ? -1 : 0;
+		S.y = Tok.StartsWith(TEXT("HD")) ? -1 : 0;
+		S.held = Tok.EndsWith(TEXT("K")) ? uint8(kBlock) : uint8(0);
 		for (int32 k = 0; k < 30; ++k)
 		{
 			Queue(S);

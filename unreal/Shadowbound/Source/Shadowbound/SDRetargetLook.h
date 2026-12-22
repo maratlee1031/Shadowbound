@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
+#include "SDClosedFist.h"
 #include "SDRetargetLook.generated.h"
 
 class UIKRetargeter;
@@ -19,6 +20,10 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UIKRetargeter> Retargeter;
 
+	// the hands that hold something: their fingers close round it
+	void CloseFist(const FString& Side) { Fists.Emplace(Side); }
+	const TArray<FSDClosedFist>& ClosedFists() const { return Fists; }
+
 	// Shows the model at `ModelPath` in place of `Body`, posed through the retargeter at `RetargeterPath`: a
 	// component of its own on `Body`, which is no longer drawn. Returns it (nullptr: no model, `Body` shows itself).
 	static USkeletalMeshComponent* Dress(USkeletalMeshComponent* Body, const FString& ModelPath, const FString& RetargeterPath);
@@ -28,4 +33,7 @@ public:
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 	virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
+
+private:
+	TArray<FSDClosedFist> Fists;
 };

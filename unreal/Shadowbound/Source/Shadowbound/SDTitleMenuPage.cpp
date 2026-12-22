@@ -19,12 +19,12 @@ namespace
 	constexpr double kIconStep = 130.0;
 	constexpr double kIconBox = 70.0;    // the rounded square behind the chosen icon
 
-	const TCHAR* kTabNames[] = {TEXT("Versus"), TEXT("Practice"), TEXT("Learn")};
+	const TCHAR* kTabNames[] = {TEXT("Versus"), TEXT("Learn")};
 	constexpr int32 kTabCount = UE_ARRAY_COUNT(kTabNames);
 
 	// the icons: a pictogram of Segoe Fluent Icons, its caption
-	const TCHAR* kIconGlyphs[] = {TEXT("\xE7FC"), TEXT("\xE7E8")};
-	const TCHAR* kIconNames[] = {TEXT("Controls"), TEXT("Quit")};
+	const TCHAR* kIconGlyphs[] = {TEXT("\xE7FC"), TEXT("\xE713"), TEXT("\xE7E8")};
+	const TCHAR* kIconNames[] = {TEXT("Controls"), TEXT("Settings"), TEXT("Quit")};
 	constexpr int32 kIconCount = UE_ARRAY_COUNT(kIconNames);
 }
 
@@ -33,8 +33,7 @@ static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 {
 	return {
 		{{TEXT("Player vs Player"), 0}, {TEXT("Player vs CPU"), 1}},
-		{{TEXT("Training"), 2}},
-		{{TEXT("How to Play"), 3}, {TEXT("Controls"), 5}},
+		{{TEXT("How to Play"), 2}, {TEXT("Combo Trainer"), 3}, {TEXT("Controls"), 5}},
 	};
 }
 
@@ -96,6 +95,7 @@ void USDTitleMenuPage::Refresh()
 
 bool USDTitleMenuPage::OnMenuInput(int32 Player, ESDMenuInput Input)
 {
+	static constexpr EAction kIconActions[] = {EAction::Controls, EAction::Settings, EAction::Quit};
 	const int32 Count = TabEntries()[Tab].Num();
 	switch (Input)
 	{
@@ -119,7 +119,7 @@ bool USDTitleMenuPage::OnMenuInput(int32 Player, ESDMenuInput Input)
 		else if (!bOnIcons) ++Item;
 		break;
 	case ESDMenuInput::Confirm:
-		Run(bOnIcons ? (Icon == 0 ? EAction::Controls : EAction::Quit) : EAction(TabEntries()[Tab][Item].Get<1>()));
+		Run(bOnIcons ? kIconActions[Icon] : EAction(TabEntries()[Tab][Item].Get<1>()));
 		return true;
 	default: return false;
 	}
@@ -132,12 +132,13 @@ void USDTitleMenuPage::Run(EAction Action)
 	ASDTitleGameMode* GM = Mode();
 	switch (Action)
 	{
-	case EAction::Versus: if (GM) GM->StartSelect(false); break;
+	case EAction::Versus: if (TitleScreen) TitleScreen->OpenSides(); break;
 	case EAction::VersusCpu: if (GM) GM->StartSelect(true); break;
-	case EAction::Training: if (GM) GM->StartSelect(true, true); break;
-	case EAction::HowToPlay: if (GM) GM->StartSelect(true, true, true); break;   // the move lessons, with the fighter one picks
+	case EAction::HowToPlay: if (GM) GM->StartTutorial(); break;
+	case EAction::ComboTrainer: if (GM) GM->StartSelect(true, true); break;   // the move lessons, with the fighter one picks
 	case EAction::Controls: if (TitleScreen) TitleScreen->OpenControls(0); break;
-	case EAction::Quit: if (GM) GM->QuitGame(); break;
+	case EAction::Settings: if (TitleScreen) TitleScreen->OpenSettings(); break;
+	case EAction::Quit: if (TitleScreen) TitleScreen->AskToQuit(); break;
 	default: break;
 	}
 }

@@ -60,7 +60,7 @@ def make(name, code, inputs):
 
 make('M_WeaponGlow', '''
 float facing = saturate(abs(dot(normalize(N), normalize(V))));
-float rim = 0.18 + 0.82 * pow(1.0 - facing, 2.0);
+float rim = 0.015 + 0.985 * pow(1.0 - facing, 3.0);   // (the flat of the blade keeps its own look)
 float ball = pow(facing, 9.0);
 return lerp(rim, ball, saturate(Ball));
 ''', {'N': (unreal.MaterialExpressionPixelNormalWS, {}), 'V': (unreal.MaterialExpressionCameraVectorWS, {}),

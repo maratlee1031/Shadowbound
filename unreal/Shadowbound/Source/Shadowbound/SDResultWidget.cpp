@@ -90,8 +90,8 @@ void USDResultWidget::BuildLayout(UCanvasPanel* Root)
 		Choices.Add(AddText(Root, kChoices[i], MenuFont(24, true), kWhite, kTopLeft, FVector2D(kColumn + 24.0, Y), kLeft));
 	}
 
-	AddText(Root, TEXT("UP DOWN   CHOOSE          A / ENTER   CONFIRM"), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
-		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
+	AddHint(AddText(Root, TEXT(""), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
+		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5)), TEXT("UP DOWN   CHOOSE          {A}   CONFIRM"));
 	Refresh();
 	Root->SetRenderOpacity(0.f);
 }

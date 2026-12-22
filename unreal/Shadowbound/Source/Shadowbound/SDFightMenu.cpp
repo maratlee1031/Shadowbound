@@ -2,6 +2,7 @@
 
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "SDControls.h"
 #include "SDScreenWidget.h"
 
 ASDFightMenu::ASDFightMenu()
@@ -28,29 +29,15 @@ void ASDFightMenu::CloseWidget()
 
 void ASDFightMenu::ReadPlayer(int32 Player)
 {
-	const APlayerController* PC = UGameplayStatics::GetPlayerController(this, Player);
-	if (!PC)
-	{
-		return;
-	}
-	// the same buttons as the other menus (the keyboard only ever reaches player 0); Start goes back too
-	struct FButton
-	{
-		ESDMenuInput Input;
-		TArray<FKey> Keys;
-	};
-	const FButton Buttons[] = {
-		{ESDMenuInput::Up, {EKeys::Up, EKeys::W, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up}},
-		{ESDMenuInput::Down, {EKeys::Down, EKeys::S, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down}},
-		{ESDMenuInput::Confirm, {EKeys::Enter, EKeys::SpaceBar, EKeys::J, EKeys::Gamepad_FaceButton_Bottom}},
-		{ESDMenuInput::Back, {EKeys::Escape, EKeys::BackSpace, EKeys::K, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_Special_Right}},
-	};
-	for (const FButton& Button : Buttons)
+	const FSDControls& Controls = FSDControls::Get();
+	// the same buttons as the other menus; Start goes back too
+	for (const ESDMenuInput Input : {ESDMenuInput::Up, ESDMenuInput::Down, ESDMenuInput::Left, ESDMenuInput::Right, ESDMenuInput::Confirm, ESDMenuInput::Back})
 	{
 		// (a choice may have closed the menu or left the fight already)
-		if (Widget && !bLeaving && Button.Keys.ContainsByPredicate([PC](const FKey& K) { return PC->WasInputKeyJustPressed(K); }))
+		if (Widget && !bLeaving && (Controls.Menu(Player, Input) || (Input == ESDMenuInput::Back && Controls.Start(Player))))
 		{
-			Widget->OnMenuInput(Player, Button.Input);
+			Widget->OnMenuInput(Player, Input);
+			if (Input == ESDMenuInput::Back) return;
 		}
 	}
 }

@@ -75,6 +75,8 @@ public:
     const KomboString* fullString() const;   // the string its attack is the last of, every blow before it landed
     const AttackData* liveAttack() const;   // an attack whose blow is live this frame and hasn't connected
     const HitInfo* liveHit() const;         // that blow (a multi-hit move's current one)
+    int framesToFree() const;               // of the attack it is in, till it can act again (0: not attacking)
+    int sinceStruck() const { return sinceStruck_; }   // frames since a blow last landed on it or on its guard
     int attackPhase() const;                // 1 winding up, 2 striking, 3 recovering (or a whiff), 0 not attacking
     const Paired* paired() const;   // the move for two it is in (a throw, an ender, an execution), or nullptr
     const AttackData* currentAttack() const;   // the attack it is doing (wind-up to recovery), or nullptr
@@ -93,8 +95,8 @@ public:
     const Paired* pairedMove(PairedKind k) const;
     // one side of the move from clip time t on. The recording has it `off` cm (along the stage) from where it
     // stands: it gets there over the first `settle` frames, while its pose comes over from the one before
-    void startPairedAttacker(const Paired& p, PairedKind kind, double t, double off, int settle);
-    void startPairedVictim(const Paired& p, PairedKind kind, double t, double off, int settle, int attackerFacing);
+    void startPairedAttacker(const Paired& p, PairedKind kind, double t, double off, int settle, double drift);
+    void startPairedVictim(const Paired& p, PairedKind kind, double t, double off, int settle, int attackerFacing, double drift);
     void pairedWhiff(const Paired& p);
     bool grabbing() const;        // reaching for a throw
     bool canEscape() const;       // grabbed, and it can still break the throw off (FightRules::throwEscape)
@@ -180,6 +182,7 @@ private:
     double y_ = 0.0;
     int facing_;
     int health_;
+    int sinceStruck_ = 1000;
     int meter_ = 0;
     int boost_ = 0;
     int boostLeft_ = 0;

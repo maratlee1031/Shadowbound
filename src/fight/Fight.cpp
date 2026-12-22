@@ -74,7 +74,27 @@ void Fight::keepApart() {
     Fighter& a = at(0);
     Fighter& b = at(1);
     double lo = -stageHalf_, hi = stageHalf_;
-    for (Fighter* f : {&a, &b}) f->setX(std::clamp(f->x(), lo + f->data().width, hi - f->data().width));
+    if (a.pairedVictim() || b.pairedVictim()) {
+        // in a move for two the wall that stops one stops both: they stay where the recording has them to one another
+        double back = 0.0;
+        for (const Fighter* f : {&a, &b}) {
+            const double off = std::clamp(f->x(), lo + f->data().width, hi - f->data().width) - f->x();
+            if (std::abs(off) > std::abs(back)) back = off;
+        }
+        a.setX(a.x() + back);
+        b.setX(b.x() + back);
+    }
+    for (int i = 0; i < 2; ++i) {
+        Fighter& f = at(i);
+        Fighter& other = at(1 - i);
+        const double x = std::clamp(f.x(), lo + f.data().width, hi - f.data().width);
+        const double past = f.x() - x;   // driven into the wall
+        f.setX(x);
+        // MK: what the wall doesn't let a struck body give way, the one who struck it is driven back instead
+        if (past != 0.0 && f.sinceStruck() < kWallPush && !f.airborne() && !other.airborne() && !f.pairedVictim()
+            && !other.invulnerable() && past * (f.x() - other.x()) > 0.0)
+            other.setX(std::clamp(other.x() - past, lo + other.data().width, hi - other.data().width));
+    }
     if (a.invulnerable() || b.invulnerable() || a.pairedVictim() || b.pairedVictim()) return;
     const double wasApart = std::abs(lastX_[1] - lastX_[0]);
     if (a.lying() || b.lying()) {
@@ -202,13 +222,11 @@ void Fight::resolvePaired() {
     }
 }
 
-// How far both are moved along the stage for the move to have room between the walls. A throw: so that the two stand
-// as the recording has them as it begins. An execution, which cuts to its own camera: all the way through it
-double Fight::roomFor(const Paired& p, PairedKind kind, double t, double origin, int facing, double width) const {
+// How far both are moved along the stage for the move to have room between the walls, from clip time t till `last`
+double Fight::roomFor(const Paired& p, double t, double last, double origin, int facing, double width) const {
     const double edge = stageHalf_ - width;
     double lo = 1e9, hi = -1e9;
     auto within = [&](double x) { lo = std::min(lo, x); hi = std::max(hi, x); };
-    const double last = kind == PairedKind::Fatality ? std::max(p.attacker.to, p.victim.to) : t;
     double victim = p.distance + (p.fromBehind ? 1 : -1) * lib_.clipTravel(p.victim, 0.0, t);
     constexpr double kLook = 0.1;   // s between two looks
     for (double at = t;; at += kLook) {
@@ -234,12 +252,16 @@ void Fight::takeHold(int attacker, const Paired& p, PairedKind kind, double t, c
     // are moved out of it, the victim pushed off the wall so that there is room behind its back)
     const double origin = behind ? d.x() - a.facing() * ahead : a.x() - a.facing() * come;
     const double place = origin + a.facing() * ahead;
-    const double back = roomFor(p, kind, t, origin, a.facing(), d.data().width);
+    // an execution, which cuts to its own camera, has the room it needs at once. A throw is seen to begin where they
+    // stood: only what its first picture needs, and the rest little by little until its last blow
+    const double end = std::max(p.attacker.to, p.victim.to);
+    const double whole = roomFor(p, t, end, origin, a.facing(), d.data().width);
+    const double back = kind == PairedKind::Fatality ? whole : roomFor(p, t, t, origin, a.facing(), d.data().width);
     const int settle = kind == PairedKind::Fatality ? 0 : kind == PairedKind::Ender ? kEnderSettle : kThrowSettle;
     const double off = place + back - d.x();
     if (behind) a.setX(origin + a.facing() * come + back);   // (unseen: there at once)
-    a.startPairedAttacker(p, kind, t, behind ? 0.0 : back, settle);
-    d.startPairedVictim(p, kind, t, off, settle, a.facing());
+    a.startPairedAttacker(p, kind, t, behind ? 0.0 : back, settle, whole - back);
+    d.startPairedVictim(p, kind, t, off, settle, a.facing(), whole - back);
     FightEvent e;
     e.type = kind == PairedKind::Fatality ? FightEvent::Type::Fatality : FightEvent::Type::Throw;
     e.attacker = attacker;
@@ -420,6 +442,10 @@ void Fight::checkHits() {
             dealt.hitstop = stop;   // the body reeling from it knows how long the fight stands still on it
             dealt.damage = damage;
             dealt.nextIn = a.framesToNextBlow();
+            // (a launched body falls as long as it falls, and one still to be hit by the same attack has to wait for it)
+            const int free = a.framesToFree();
+            if (!ender && !d.airborne() && dealt.launch <= 0.0 && dealt.nextIn == 0 && free > 0)
+                dealt.hitstun = std::min(dealt.hitstun, free + a.lib().rules().hitAdvantage);
             if (e.counter) dealt.hitstun += 8;   // a Kounter leaves it reeling longer
             d.takeHit(dealt);
             a.addMeter(6);

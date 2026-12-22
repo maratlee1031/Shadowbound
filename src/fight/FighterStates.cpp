@@ -387,7 +387,8 @@ void AttackState::enter(Fighter& f) {
     // the wind-up, so a new string picks the kombo up where the last one left it
     const Fighter* o = f.opponent();
     if (o) foeX_ = o->x();
-    if (o && o->inCombo()) {
+    goesOn_ = step_ > 0 || linked_ || chase_ > 0.0 || (o && o->juggled());
+    if (o && o->inCombo() && goesOn_) {
         double gap = (o->x() - f.x()) * f.facing();
         double want = attack_->hit.reach + o->data().hurt - 15.0;
         if (gap > want) chase_ = std::max(chase_, std::min(gap - want, kMaxChase));
@@ -413,6 +414,10 @@ const HitInfo* AttackState::liveHit() const {
     return nullptr;
 }
 
+int AttackState::framesToFree() const {
+    return std::max(0, attack_->startupFrom(start_) + attack_->active + attack_->recovery - frame_);
+}
+
 int AttackState::attackPhase() const {
     int s = attack_->startupFrom(start_);
     return frame_ < s ? 1 : frame_ < s + attack_->active ? 2 : 3;
@@ -420,7 +425,7 @@ int AttackState::attackPhase() const {
 
 double AttackState::gapToClose(const Fighter& f) const {
     const Fighter* o = f.opponent();
-    return o && o->inCombo() ? spotAhead(f) : 0.0;
+    return o && goesOn_ && o->inCombo() ? spotAhead(f) : 0.0;
 }
 
 double AttackState::spotAhead(const Fighter& f) const {
@@ -434,6 +439,7 @@ double AttackState::spotAhead(const Fighter& f) const {
 // shoots off like a dash and is on its feet when the blow lands
 double AttackState::lungeStep(const Fighter& f, int windup) const {
     if (attack_->vanishTo > 0 || attack_->air) return 0.0;
+    if (!goesOn_ && f.opponent() && f.opponent()->sinceStruck() < f.lib().rules().lungeAgain) return 0.0;
     const double share = 2.0 * (windup + 1 - frame_) / (static_cast<double>(windup) * (windup + 1));
     // (no further than the spot it hits from, what the clip itself still covers till the blow counted in)
     const double own = std::max(0.0, f.lib().hasClip(attack_->anim.clip)
@@ -580,7 +586,7 @@ void AttackState::update(Fighter& f) {
     int windup = std::max(1, attack_->startupFrom(start_));
     // stepping in after a body that is still walking back from the last blow, through the wind-up
     const Fighter* o = f.opponent();
-    if (frame_ <= windup && o && o->inCombo() && chased_ < kMaxChase) {
+    if (frame_ <= windup && o && goesOn_ && o->inCombo() && chased_ < kMaxChase) {
         const double far = gapToClose(f);
         // the gap is closed evenly over the rest of the wind-up (a lunge with the strike), not in a
         // few frames at full speed and then a stop
@@ -698,6 +704,11 @@ void JumpState::update(Fighter& f) {
     const Movement& m = f.data().move;
     const JumpClip& a = jumpClip(f, dir_);
     if (!air_) {
+        // (up a moment before forward is a jump forward as well: the stick seldom comes to the corner at once)
+        if (dir_ == 0 && f.stickForward() != 0 && !jumpClip(f, f.stickForward()).clip.empty()) {
+            f.setState(std::make_unique<JumpState>(f.stickForward()));
+            return;
+        }
         // crouching down for the jump, quicker than the clip
         time_ = std::min(a.takeoff, time_ + 2.0 * kFrameTime);
         f.pose(time_);
@@ -1326,6 +1337,13 @@ void PairedState::update(Fighter& f) {
     double t = time_ + kFrameTime;
     f.moveForward(f.lib().clipTravel(a, time_, t) * (attacker_ ? 1.0 : p_.flung(time_)));
     if (frame_ <= settle_) f.setX(f.x() + off_ / settle_);
+    if (drift_ != 0.0 && !p_.hits.empty() && p_.hits.back().first > driftFrom_) {
+        auto gone = [this](double at) {
+            const double u = std::clamp((at - driftFrom_) / (p_.hits.back().first - driftFrom_), 0.0, 1.0);
+            return u * u * (3.0 - 2.0 * u);
+        };
+        f.setX(f.x() + drift_ * (gone(t) - gone(time_)));
+    }
     if (attacker_)
         for (std::size_t i = 0; i < p_.hits.size(); ++i) {
             const auto& [at, damage] = p_.hits[i];

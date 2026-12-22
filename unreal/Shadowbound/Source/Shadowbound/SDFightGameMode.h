@@ -66,6 +66,7 @@ public:
 	bool bTraining = false;
 	// training with the move lessons (USDMoveCoach; chosen on the title screen, or -sdlessons)
 	bool bLessons = false;
+	bool bTutorial = false;   // ... the beginners' course (or -sdtutorial)
 	const sd::fight::KombatLibrary* GetLibrary() const { return Library.Get(); }
 	// the move being taught (nullptr: none): the fight is kept ready for it (its lesson must outlive this, or be taken back)
 	void SetLesson(const sd::fight::MoveLesson* Lesson) { Drill.choose(Lesson); }
@@ -88,6 +89,8 @@ private:
 	void StepFight();
 	void ShowFight();
 	void OnFightEvent(const sd::fight::FightEvent& E);
+	// the pads shake with a blow
+	void ShakePads(const sd::fight::FightEvent& E);
 	FString CharacterId(int32 i) const { return UTF8_TO_TCHAR(CharacterIds[i].c_str()); }
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;

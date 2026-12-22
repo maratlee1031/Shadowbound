@@ -93,12 +93,23 @@ void USDAnimInstance::SetPose(UAnimSequence* Clip, float Time, uint32 Serial, in
 		}
 	}
 	StepPrevTime = (Serial == LastSerial && Clip == Current) ? CurrentTime : Time;
+	if (Clip != Current)
+	{
+		CurrentPlay = Clip ? FSDWeaponPlay::Of(Clip->GetName()) : nullptr;
+	}
 	Current = Clip;
 	CurrentTime = Time;
 	CurrentAnchor = InAnchor;
 	LastHeight = Height;
 	Upper = InUpper;
 	UpperTime = InUpperTime;
+}
+
+double USDAnimInstance::DrawnTime() const
+{
+	// part way between the last two fight frames (not across a loop's wrap or a jump in the clip)
+	const float Step = CurrentTime - StepPrevTime;
+	return Step >= 0.f && Step < 0.25f ? FMath::Lerp(StepPrevTime, CurrentTime, RenderAlpha) : CurrentTime;
 }
 
 void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
@@ -110,9 +121,8 @@ void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	UpperTime = I->UpperTime;
 	Most = I->BlendMost;
 	const float A = I->RenderAlpha;
-	// part way between the last two fight frames (not across a loop's wrap or a jump in the clip)
 	const float Step = I->CurrentTime - I->StepPrevTime;
-	CurrentTime = (Step >= 0.f && Step < 0.25f) ? FMath::Lerp(I->StepPrevTime, I->CurrentTime, A) : I->CurrentTime;
+	CurrentTime = float(I->DrawnTime());
 	Serial = I->LastSerial;
 	Length = BlendLength(I->BlendFrames > 0 ? FMath::Max(I->BlendFrames, FramesNeeded(Serial)) : 0);
 	Elapsed = float(I->BlendDone) + A;
@@ -128,6 +138,10 @@ void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	Pace = Step >= 0.f && Step < 0.25f ? Step * 60.f : 1.f;
 	Stance = I->Stance;
 	Grip = I->Grip;
+	HeldAs = I->HeldAs;
+	HeldIn = I->HeldIn;
+	Scabbard = I->Scabbard;
+	Play = I->CurrentPlay;
 }
 
 namespace
@@ -144,6 +158,29 @@ void SamplePose(UAnimSequence* Seq, float Time, FPoseContext& Ctx)
 		FVector Place = Root.GetTranslation();
 		Place.Z = Seq->ExtractRootTrackTransform(At, nullptr).GetTranslation().Z;
 		Root.SetTranslation(Place);
+	}
+}
+
+// a hand's fingers as another clip has them (Share: how far, 0..1)
+void CloseHand(FPoseContext& Pose, const FCompactPose& Held, TCHAR Side, double Share)
+{
+	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
+	const FString End = FString(TEXT("_")) + Side;
+	for (FCompactPoseBoneIndex I : Pose.Pose.ForEachBoneIndex())
+	{
+		const FString Name = Bones.GetReferenceSkeleton().GetBoneName(Bones.MakeMeshPoseIndex(I).GetInt()).ToString();
+		if (!Name.EndsWith(End))
+		{
+			continue;
+		}
+		for (const TCHAR* Finger : {TEXT("thumb_"), TEXT("index_"), TEXT("middle_"), TEXT("ring_"), TEXT("pinky_")})
+		{
+			if (Name.StartsWith(Finger))
+			{
+				Pose.Pose[I].SetRotation(FQuat::Slerp(Pose.Pose[I].GetRotation(), Held[I].GetRotation(), Share));
+				break;
+			}
+		}
 	}
 }
 
@@ -496,7 +533,21 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 		{
 			Feet.Apply(Output, Stance, Now, FeetSpeed);
 		}
-		Grip.Apply(Output);
+		const double OnGrip = Grip.Apply(Output, Play ? 1.0 - FMath::Max(Play->Turned(CurrentTime), Play->Meeting(CurrentTime)) : 1.0);
+		if (HeldAs && !(Play && Play->IsSheathed(CurrentTime)))
+		{
+			FPoseContext Held(Output);
+			SamplePose(HeldAs, 0.f, Held);
+			for (const TCHAR Side : HeldIn)
+			{
+				CloseHand(Output, Held.Pose, Side, 1.0);
+			}
+			if (OnGrip > 0.0)
+			{
+				CloseHand(Output, Held.Pose, TEXT('l'), OnGrip);
+			}
+		}
+		Scabbard.Apply(Output, Play, CurrentTime);
 		if (!bNoSnap)
 		{
 			SnapIkBones(Output);

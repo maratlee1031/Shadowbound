@@ -17,6 +17,8 @@ struct FSDPadPress;
 // (sd::fight::MoveGuide), plays the chosen one onto the pad (sd::fight::LessonPlayback), moves the list
 // with the right stick, Page Up / Down or the mouse wheel, has the fight kept ready for the move (meter for a
 // boost, a dazed dummy for an execution: sd::fight::LessonDrill) and cheers each time the player does it.
+// How to Play is the same with no list to choose from: the beginners' course (MoveGuide::course), a step after another
+// as each is done, and at its end the way to a first match.
 UCLASS(Transient)
 class USDMoveCoach : public UObject
 {
@@ -29,6 +31,8 @@ public:
 
 private:
 	void Choose(int32 Index);
+	void CountCourse(float DeltaSeconds, bool bJustDone);
+	void NextStep();
 	// the chosen move on the pad, its notation the way round the player's fighter faces now
 	void ShowMove();
 	// the list's controls: a step up or down (held: again and again), the right stick's click opens it
@@ -47,6 +51,9 @@ private:
 	TObjectPtr<USDPadLesson> Pad;
 
 	TUniquePtr<sd::fight::MoveGuide> Guide;
+	std::vector<sd::fight::CourseStep> Course;   // (empty: the list)
+	float Leave = 0.f;         // seconds a step that is done still stays
+	bool bCourseOver = false;
 	sd::fight::LessonPlayback Playback;
 	int32 Lesson = -1;
 	int32 Facing = 1;          // the player's fighter's, when the lesson's notation was last drawn

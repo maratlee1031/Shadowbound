@@ -1,5 +1,7 @@
 #include "SDFightGameMode.h"
 
+#include "SDControls.h"
+
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -69,10 +71,6 @@ void ASDFightGameMode::BeginPlay()
 		}
 		// 1P vs 2P: the second pad plays the right side
 		bSecondPlayer = !GI->GetMatchSetup().bVersusCpu;
-		if (bSecondPlayer && !UGameplayStatics::GetPlayerController(this, 1))
-		{
-			UGameplayStatics::CreatePlayer(this, 1, true);
-		}
 		// 1P vs CPU (practice keeps the dummy)
 		if (GI->GetMatchSetup().bVersusCpu && !GI->GetMatchSetup().bPractice)
 		{
@@ -117,6 +115,7 @@ void ASDFightGameMode::BeginPlay()
 			Hidden.Add(UTF8_TO_TCHAR(Word.c_str()));
 		}
 		A->HideMaterials(Hidden);
+		A->HoldAs(UTF8_TO_TCHAR(Ch.idle.clip.c_str()));
 		for (const FSDPropInfo& P : FSDPropInfo::Of(Ch))
 		{
 			A->AddProp(P, Hidden);
@@ -175,12 +174,17 @@ void ASDFightGameMode::BeginPlay()
 	bScripted = FParse::Value(FCommandLine::Get(), TEXT("sdscript="), Script, false);
 	Run.Read(FCommandLine::Get());
 	FParse::Value(FCommandLine::Get(), TEXT("sddummy="), DummyMode);
-	// training: chosen on the title screen (PRACTICE), or -sdtraining
+	// training: the lessons chosen on the title screen, or -sdtraining
 	const USDGameInstance* SetupGI = USDGameInstance::Get(this);
 	bTraining = FParse::Param(FCommandLine::Get(), TEXT("sdtraining"))
 		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice);
+	FSDControls::Get().SetTwoPlayers(bSecondPlayer);
+	FSDControls::Get().TakeLost();   // (whatever happened in the menus does not stop this fight)
 	bLessons = FParse::Param(FCommandLine::Get(), TEXT("sdlessons"))
-		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice && SetupGI->GetMatchSetup().bLessons);
+		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice);
+	bTutorial = FParse::Param(FCommandLine::Get(), TEXT("sdtutorial"))
+		|| (SetupGI && SetupGI->HasMatchSetup() && SetupGI->GetMatchSetup().bPractice && SetupGI->GetMatchSetup().bTutorial);
+	bLessons |= bTutorial;
 	bTraining |= bLessons;
 
 	// each side's controls: the left is the player (or the script), the right the second player, the
@@ -193,7 +197,7 @@ void ASDFightGameMode::BeginPlay()
 	}
 	else
 	{
-		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(this, 0);
+		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(0);
 		Pads[0] = P.Get();
 		Inputs[0] = MoveTemp(P);
 	}
@@ -204,7 +208,7 @@ void ASDFightGameMode::BeginPlay()
 	}
 	else if (bSecondPlayer)
 	{
-		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(this, 1);
+		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(1);
 		Pads[1] = P.Get();
 		Inputs[1] = MoveTemp(P);
 	}
@@ -474,10 +478,13 @@ void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 void ASDFightGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	FSDControls::Get().Update(this, false);   // (first of all: the fight and the result menu read what it found)
 	if (!Fight)
 	{
 		return;
 	}
+#if !UE_BUILD_SHIPPING
+	// the developers' keys: never in the game people play
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (PC && !bScripted)
 	{
@@ -487,7 +494,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		if (PC->WasInputKeyJustPressed(EKeys::R) && !ResultMenu) StartFight();
 		if (PC->WasInputKeyJustPressed(EKeys::T)) bTraining = !bTraining;
 		// training: own health down to a quarter, meter full
-		if (PC->WasInputKeyJustPressed(EKeys::H) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left))
+		if (PC->WasInputKeyJustPressed(EKeys::H))
 		{
 			Fight->fighter(0).takeDamage(Fight->fighter(0).health() - Fight->fighter(0).data().health / 4);
 		}
@@ -497,14 +504,20 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 			Fight->fighter(0).addMeter(Fighter::kMeterMax);
 		}
 	}
+#endif
 	if (Run.IsPreview())
 	{
 		FVector Focus;
-		if (Run.StepPreview(Fighters[0], Focus, PreviewLabel))
+		FRotator Look;
+		if (Run.IsGrip())
+		{
+			if (Run.StepGrip(Fighters[0], Focus, Look)) FightCamera->StandAt(Focus, Look, 32.f);
+		}
+		else if (Run.StepPreview(Fighters[0], Focus, PreviewLabel))
 		{
 			FightCamera->SetFocus(Focus);
 		}
-		Run.AfterPreviewFrame();
+		if (!Run.IsGrip()) Run.AfterPreviewFrame();
 	}
 	else if (bScripted || Run.TakesShots())
 	{
@@ -617,6 +630,34 @@ void ASDFightGameMode::ShowFight()
 	}
 }
 
+void ASDFightGameMode::ShakePads(const FightEvent& E)
+{
+	const int32 Giver = E.attacker, Taker = 1 - E.attacker;
+	FSDControls& Pads = FSDControls::Get();
+	switch (E.type)
+	{
+	case FightEvent::Type::Hit:
+	case FightEvent::Type::Launch:
+	case FightEvent::Type::Knockdown:
+	{
+		// the one hit feels it most, and more of a heavy blow
+		const float Blow = E.last && E.paired ? 1.f : E.heavy || E.closeup || E.type != FightEvent::Type::Hit ? 0.8f : 0.45f;
+		Pads.Rumble(Taker, Blow, 0.1f + 0.2f * Blow);
+		Pads.Rumble(Giver, 0.4f * Blow, 0.05f + 0.1f * Blow);
+		break;
+	}
+	case FightEvent::Type::Block:
+		Pads.Rumble(Taker, E.perfect ? 0.6f : 0.25f, 0.1f);
+		break;
+	case FightEvent::Type::KO:
+		Pads.Rumble(Taker, 1.f, 0.6f);
+		Pads.Rumble(Giver, 0.6f, 0.4f);
+		break;
+	default:
+		break;
+	}
+}
+
 void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 {
 	// tell the observers (HUD, rounds, announcer); the camera and the effects hear of it from the fight
@@ -626,6 +667,7 @@ void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 	{
 		return;
 	}
+	ShakePads(E);
 	FSDFightEvent Out;
 	Out.Type = static_cast<ESDFightEventType>(E.type);
 	Out.Attacker = E.attacker;

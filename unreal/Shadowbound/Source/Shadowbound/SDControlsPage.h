@@ -1,17 +1,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SDBindings.h"
 #include "SDTitlePage.h"
 #include "SDControlsPage.generated.h"
 
 class UBorder;
+class UImage;
 class UTextBlock;
 class UTexture2D;
-class UWidget;
 
-// The title screen's Controls page, in two views shown as tabs under the heading: Controller (the pad's
-// picture, what each button does round it) and Keyboard (the keys). Left / right (or LB / RB) switch the
-// views; back or confirm goes back to the menu.
+// The title screen's Controls page: what every button does, and changing it. A tab for each kind of pad (the same
+// buttons, called and drawn as they are on it) and one for each player's keys. Up / down choose an action, confirm
+// waits for the new button or key, left / right (or the shoulder buttons) change the tab.
 UCLASS()
 class USDControlsPage : public USDTitlePage
 {
@@ -20,28 +21,49 @@ class USDControlsPage : public USDTitlePage
 public:
 	virtual FString Heading() const override { return TEXT("Controls"); }
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
-	// 0 the controller, 1 the keyboard (other numbers wrap round)
+	virtual void OnOpened() override;
+	virtual void Update(float DeltaTime, bool bOpen) override;
+	// the tab (other numbers wrap round): Xbox, PlayStation, Switch, the first player's keys, the second one's
 	void ShowView(int32 View);
+	static constexpr int32 kFirstKeys = 3;
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
 
 private:
-	void BuildController(UCanvasPanel* Root);
-	void BuildKeyboard(UCanvasPanel* Root);
-	// a pad button's picture ("A", "LB", "Up", "View", "LS", "LT+RT"...), its left edge at At; returns its width
-	double AddButton(UCanvasPanel* Root, TArray<TObjectPtr<UWidget>>& Into, const FString& Button, const FVector2D& At);
+	bool IsPad() const { return View < kFirstKeys; }
+	ESDPadKind Kind() const { return ESDPadKind(View); }
+	int32 ActionCount() const { return IsPad() ? kSDPadActions : int32(ESDAction::Count); }
+	int32 FaceSize() const;
+	void Refresh();
+	void StopListening();
 
 	int32 View = 0;
+	int32 Row = 0;              // an action, or after the last one "Reset to default"
+	bool bListening = false;    // the next button or key is the chosen action's
+	uint64 ListenFrom = 0;
+	float ListenLeft = 0.f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> ViewLabels;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UBorder>> ViewLines;
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UWidget>> PadParts;     // the controller view
+	TArray<TObjectPtr<UTextBlock>> Names;
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UWidget>> KeyParts;     // the keyboard view
+	TArray<TObjectPtr<UBorder>> Caps;
 	UPROPERTY(Transient)
-	TObjectPtr<UTexture2D> PadPicture;
+	TArray<TObjectPtr<UTextBlock>> CapTexts;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Hint;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Fixed;                 // what can't be changed: walking and pausing on a pad
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> PadImages;         // one for each kind of pad
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTexture2D>> PadTextures;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> MarkBacks;        // the names on the pad's picture, a mark for each button
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> MarkTexts;
 };

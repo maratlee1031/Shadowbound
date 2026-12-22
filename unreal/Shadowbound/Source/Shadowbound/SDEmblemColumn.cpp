@@ -9,9 +9,8 @@ namespace
 {
 	const FLinearColor kSideColor[2] = {FLinearColor(0.9f, 0.1f, 0.08f), FLinearColor(0.2f, 0.45f, 1.f)};
 	const FLinearColor kBoth(0.7f, 0.3f, 0.9f);
-	const FLinearColor kSlot(0.012f, 0.012f, 0.014f, 0.92f);   // (linear: near black on screen)
 	constexpr float kFrame = 4.f;          // the cursor's outline
-	constexpr float kIconShare = 0.74f;    // the icon's size, of the tile's
+	constexpr float kSwell = 0.07f;        // how much a tile under a cursor grows
 	constexpr float kSweepEvery = 3.4f;    // seconds between bands of light
 	constexpr float kSweepTime = 0.6f;     // how long one takes to cross a tile
 	constexpr float kSweepWave = 0.09f;    // its delay from one tile to the next (down and across)
@@ -42,9 +41,10 @@ void USDEmblemColumn::Init(const TArray<FString>& IconNames, int32 InColumns, fl
 	for (const FString& Name : IconNames)
 	{
 		const FString Shown = Name.IsEmpty() ? FString(TEXT("random")) : Name;
-		Icons.Add({LoadBrush(Shown), LoadBrush(Shown + TEXT("_glow"))});
+		Icons.Add(LoadBrush(Shown));
 		bEmpty.Add(Name.IsEmpty());
 	}
+	Blank = LoadBrush(TEXT("blank"));
 	Glow = LoadBrush(TEXT("glow"));
 	Sweep = LoadBrush(TEXT("sweep"));
 	Sparkle = LoadBrush(TEXT("sparkle"));
@@ -119,7 +119,6 @@ void USDEmblemColumn::Draw(const FSDHudCanvas& Canvas) const
 void USDEmblemColumn::DrawTile(const FSDHudCanvas& Canvas, int32 Index) const
 {
 	const FVector2D C = CentreOf(Index);
-	const FVector2D Half(Tile / 2, Tile / 2);
 	const bool bOn0 = Cursor[0] == Index;
 	const bool bOn1 = Cursor[1] == Index;
 	const bool bOn = bOn0 || bOn1;
@@ -133,28 +132,17 @@ void USDEmblemColumn::DrawTile(const FSDHudCanvas& Canvas, int32 Index) const
 		const float G = Tile * (bChosen ? 2.3f : 1.9f + 0.15f * Pulse);
 		Canvas.Image(Glow, C - FVector2D(G / 2), FVector2D(G), WithAlpha(Colour, bChosen ? 0.75f : 0.4f + 0.25f * Pulse));
 	}
-	if (bOn)
+	// under a cursor a tile stands out: bigger, at its full light, with an edge in the cursor's colour, brightening and dimming
+	const float S = Tile * (bOn ? 1.f + kSwell + (bChosen ? 0.03f : 0.01f * Pulse) : 1.f);
+	if (bOn && Has(Blank))
 	{
-		// its outline, brightening and dimming
-		const FLinearColor Edge = FMath::Lerp(Colour, FLinearColor::White, bChosen ? 0.35f : 0.25f * Pulse);
-		Canvas.Box(C - Half - FVector2D(kFrame), FVector2D(Tile + 2 * kFrame), Edge, 1);
+		const float E = S + 2 * kFrame;
+		Canvas.Image(Blank, C - FVector2D(E / 2), FVector2D(E), FMath::Lerp(Colour, FLinearColor::White, bChosen ? 0.45f : 0.25f * Pulse), 1);
 	}
-	// the dark slot, a little lighter at the top, with a fine bright edge along it
-	Canvas.Box(C - Half, FVector2D(Tile), kSlot, 2);
-	Canvas.Box(C - Half, FVector2D(Tile, Tile / 2), FLinearColor(1.f, 1.f, 1.f, 0.025f), 2);
-	Canvas.Box(C - Half, FVector2D(Tile, 2.0), FLinearColor(1.f, 1.f, 1.f, 0.12f), 2);
-
-	const FIcon& Icon = Icons[Index];
-	if (Has(Icon.Shape))
+	if (Has(Icons[Index]))
 	{
-		// under a cursor: bigger, swelling with the pulse, its light in the cursor's colour behind it
-		const float S = Tile * kIconShare * (bOn ? 1.f + 0.04f * Pulse + (bChosen ? 0.05f : 0.f) : 1.f);
-		if (bOn && Has(Icon.Light))
-		{
-			Canvas.Image(Icon.Light, C - FVector2D(S / 2), FVector2D(S), WithAlpha(Colour, bChosen ? 1.f : 0.7f + 0.3f * Pulse), 3);
-		}
-		const float V = bEmpty[Index] ? 0.22f : bOn ? 1.f : 0.5f;
-		Canvas.Image(Icon.Shape, C - FVector2D(S / 2), FVector2D(S), FLinearColor(V, V, V, 1.f), 4);
+		const float V = bEmpty[Index] ? 0.2f : bOn ? 1.f : 0.6f;
+		Canvas.Image(Icons[Index], C - FVector2D(S / 2), FVector2D(S), FLinearColor(V, V, V, 1.f), bOn ? 4 : 3);
 	}
 	DrawSweep(Canvas, Index, bEmpty[Index] ? 0.12f : bOn ? 0.55f : 0.3f);
 }
@@ -167,14 +155,15 @@ void USDEmblemColumn::DrawSweep(const FSDHudCanvas& Canvas, int32 Index, float S
 	{
 		return;
 	}
-	const FVector2D TopLeft = CentreOf(Index) - FVector2D(Tile / 2) + Canvas.Shift;
+	const FVector2D TopLeft = CentreOf(Index) - FVector2D(Tile / 2) + Canvas.Shift;   // (inside the gold edge)
+	const float In = 0.06f * Tile;
 	auto OnScreen = [&Canvas](const FVector2D& Local)
 	{
 		const FVector2D At = Canvas.Geometry.LocalToAbsolute(Local);
 		return FVector2f(float(At.X), float(At.Y));
 	};
-	Canvas.Out.PushClip(FSlateClippingZone(OnScreen(TopLeft), OnScreen(TopLeft + FVector2D(Tile, 0.0)),
-		OnScreen(TopLeft + FVector2D(0.0, Tile)), OnScreen(TopLeft + FVector2D(Tile))));
+	Canvas.Out.PushClip(FSlateClippingZone(OnScreen(TopLeft + FVector2D(In)), OnScreen(TopLeft + FVector2D(Tile - In, In)),
+		OnScreen(TopLeft + FVector2D(In, Tile - In)), OnScreen(TopLeft + FVector2D(Tile - In))));
 	// the band's picture slides across, from left of the tile to right of it
 	Canvas.Image(Sweep, TopLeft - Canvas.Shift + FVector2D(FMath::Lerp(-Tile, Tile, U), 0.0), FVector2D(Tile), WithAlpha(FLinearColor::White, Strength), 5);
 	Canvas.Out.PopClip();
@@ -190,9 +179,9 @@ void USDEmblemColumn::DrawBurst(const FSDHudCanvas& Canvas, int32 Side) const
 	const FVector2D C = CentreOf(BurstTile[Side]);
 	const FLinearColor Colour = kSideColor[Side];
 	// a white flash over the tile
-	if (Age < 0.35f)
+	if (Age < 0.35f && Has(Blank))
 	{
-		Canvas.Box(C - FVector2D(Tile / 2), FVector2D(Tile), WithAlpha(FLinearColor::White, 0.85f * FMath::Square(1.f - Age / 0.35f)), 6);
+		Canvas.Image(Blank, C - FVector2D(Tile / 2), FVector2D(Tile), WithAlpha(FLinearColor::White, 0.85f * FMath::Square(1.f - Age / 0.35f)), 6);
 	}
 	// a ring of light spreading out, white turning to the side's colour
 	if (Age < 0.6f && Has(Glow))

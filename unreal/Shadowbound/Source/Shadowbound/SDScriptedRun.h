@@ -23,6 +23,10 @@ public:
 	void AfterFightFrame();
 	// one frame of the clip preview on Body: where the camera should look, and the clip's name and time
 	// to show; false once every clip has played (the game is told to quit)
+	// -sdgrip: each clip of -sdpreview= stopped at its middle, and each hand that holds something seen from three sides
+	bool StepGrip(ASDFighterActor* Body, FVector& OutLoc, FRotator& OutRot);
+	bool IsGrip() const { return bGrip; }
+	bool bGrip = false;
 	bool StepPreview(ASDFighterActor* Body, FVector& OutFocus, FString& OutLabel);
 	void AfterPreviewFrame();
 	// a demo reel's next segment starts now: where each one began goes to Saved/Shots/segments.txt

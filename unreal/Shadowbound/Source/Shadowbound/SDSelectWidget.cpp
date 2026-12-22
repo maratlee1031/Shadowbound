@@ -6,6 +6,7 @@
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Blueprint/WidgetTree.h"
+#include "SDControls.h"
 #include "SDEmblemColumn.h"
 
 namespace
@@ -17,8 +18,8 @@ namespace
 	// the tiles: down the middle of the 1920 x 1080 frame, between the two fighters; one column, or
 	// two once the roster is longer than one column holds
 	constexpr int32 kMinRows = 5;
-	constexpr double kTile = 116.0;
-	constexpr double kGap = 12.0;
+	constexpr double kTile = 132.0;
+	constexpr double kGap = 14.0;
 	constexpr double kTitleY = 140.0;   // "SELECT YOUR FIGHTER"
 	constexpr double kGridTop = 210.0;
 	constexpr double kNamesY = -80.0;   // from the bottom
@@ -68,8 +69,14 @@ void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 	Names[1] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(60.0, kNamesY), FVector2D(0.0, 0.5));
 	Versus = AddText(Root, TEXT("VS"), MenuFont(26, true, 40), kWhite, FVector2D(0.5, 1.0), FVector2D(0.0, kNamesY));
 
-	Hints = AddText(Root, TEXT("A / ENTER   CONFIRM          B / ESC   BACK"), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
-		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
+	for (int32 s = 0; s < 2 && !bCpu; ++s)
+	{
+		Holding[s] = AddText(Root, TEXT(""), MenuFont(15, true, 120), kSideColor[s], FVector2D(0.5, 1.0), FVector2D(s == 0 ? -60.0 : 60.0, kNamesY - 48.0),
+			FVector2D(s == 0 ? 1.0 : 0.0, 0.5));
+	}
+
+	Hints = AddHint(AddText(Root, TEXT(""), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0),
+		FVector2D(80.0, -36.0), FVector2D(0.0, 0.5)), TEXT("{A}   CONFIRM          {B}   BACK"));
 
 	// last (so over everything): the choices that come once both have chosen
 	LevelPicker = WidgetTree->ConstructWidget<USDLevelPicker>(USDLevelPicker::StaticClass());
@@ -98,7 +105,7 @@ void USDSelectWidget::ShowStrip(USDSelectStrip* Strip, int32 Index)
 	const bool bStrip = Index >= 0;
 	Strip->SetVisibility(bStrip ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	// the strip takes the bottom of the screen: the names and buttons under it go meanwhile
-	for (UWidget* Under : TArray<UWidget*>{Names[0], Names[1], Versus, Hints})
+	for (UWidget* Under : TArray<UWidget*>{Names[0], Names[1], Versus, Hints, Holding[0], Holding[1]})
 	{
 		if (Under)
 		{
@@ -162,6 +169,13 @@ void USDSelectWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 {
 	Super::NativeTick(Geometry, DeltaTime);
 	Time += DeltaTime;
+	for (int32 s = 0; s < 2; ++s)
+	{
+		if (Holding[s])
+		{
+			SetText(Holding[s], FString::Printf(TEXT("PLAYER %d    %s"), s + 1, *FSDControls::Get().Holds(s)));   // (a pad may come or go)
+		}
+	}
 	if (Emblems)
 	{
 		Emblems->Advance(DeltaTime);   // its light sweeping, the chosen tiles glowing, a choice's sparkles

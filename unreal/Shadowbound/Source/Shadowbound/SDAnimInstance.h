@@ -5,6 +5,7 @@
 #include "Animation/AnimInstanceProxy.h"
 #include "SDFootPlant.h"
 #include "SDHandGrip.h"
+#include "SDWeaponPlay.h"
 #include "SDAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -68,9 +69,13 @@ private:
 	// the last two poses drawn, and when: where the bones are and how fast they go
 	TArray<FTransform> Last, Before;
 	float LastAt = 0.f, BeforeAt = 0.f;
+	UAnimSequence* HeldAs = nullptr;
+	FString HeldIn;
 	FSDStance Stance;
 	FSDFootPlant Feet;
 	FSDHandGrip Grip;
+	FSDScabbard Scabbard;
+	const FSDWeaponPlay* Play = nullptr;
 	// the clip's own feet, before any blend: where they were, along its own steps and over the fight's floor
 	FVector2D FeetOwn[2], FeetOver[2];
 	uint32 FeetSerial = MAX_uint32;
@@ -104,8 +109,17 @@ public:
 	void SetRenderAlpha(float A) { RenderAlpha = FMath::Clamp(A, 0.f, 1.f); }
 	// where the body is this rendered frame, so that a foot on the floor stays where it stands
 	void SetStance(const FSDStance& S) { Stance = S; }
+	// the hands (their names' last letters: "r", "lr") that hold a weapon: in every clip their fingers stay closed
+	// round it as they are in this one (being hit, falling and jumping were recorded with empty hands)
+	void SetHolding(UAnimSequence* Clip, const FString& Sides) { HeldAs = Clip; HeldIn = Sides; }
+	const FString& Holding() const { return HeldIn; }
 	// the weapon it holds in both hands
 	void SetGrip(const FSDHandGrip& G) { Grip = G; }
+	// ... and its scabbard, where the model has one
+	void SetScabbard(const FSDScabbard& S) { Scabbard = S; }
+	// what the clip shown does with the weapon (nullptr: it only holds it), and the moment of the clip that is drawn
+	const FSDWeaponPlay* Play() const { return CurrentPlay; }
+	double DrawnTime() const;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FSDAnimProxy(this); }
@@ -119,7 +133,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimSequence> Upper;
 	FSDStance Stance;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequence> HeldAs;
+	FString HeldIn;
 	FSDHandGrip Grip;
+	FSDScabbard Scabbard;
+	const FSDWeaponPlay* CurrentPlay = nullptr;
 	float UpperTime = 0.f;
 	float CurrentTime = 0.f;
 	float StepPrevTime = 0.f;   // the clip time at the fight frame before (same action), to draw between

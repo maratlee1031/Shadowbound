@@ -26,11 +26,11 @@ FVector FSDHandGrip::PlaceFor(const FVector& Left, const FVector& Right, const F
 	return Low + Up * FMath::Clamp((Left - Low) | Up, kFromPommel, FMath::Max(kFromPommel, Most));
 }
 
-void FSDHandGrip::Apply(FPoseContext& Pose) const
+double FSDHandGrip::Apply(FPoseContext& Pose, double Most) const
 {
 	if (!bHeld)
 	{
-		return;
+		return 0.0;
 	}
 	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
 	FCSPose<FCompactPose> CS;
@@ -48,7 +48,7 @@ void FSDHandGrip::Apply(FPoseContext& Pose) const
 	const FCompactPoseBoneIndex Other = Bone(TEXT("hand_r")), OtherMiddle = Bone(TEXT("middle_01_r"));
 	if (!bAll)
 	{
-		return;
+		return 0.0;
 	}
 	const FTransform Right = CS.GetComponentSpaceTransform(Other);
 	const FVector Low = Right.TransformPosition(Pommel), High = Right.TransformPosition(Guard);
@@ -62,10 +62,10 @@ void FSDHandGrip::Apply(FPoseContext& Pose) const
 	Fist.At = Hand.GetLocation() + 0.8 * ToKnuckles - kIntoPalm * Back;
 
 	const FVector Place = PlaceFor(Fist.At, CS.GetComponentSpaceTransform(OtherMiddle).GetLocation(), Low, High);
-	const double Part = Share(FVector::Dist(Fist.At, Place), Fist.Along | Up);
+	const double Part = Most * Share(FVector::Dist(Fist.At, Place), Fist.Along | Up);
 	if (Part <= 0.0)
 	{
-		return;
+		return 0.0;
 	}
 	// the hand turned to hold along the grip, then brought to it
 	const FQuat Turn = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(Fist.Along, Up), Part);
@@ -83,4 +83,5 @@ void FSDHandGrip::Apply(FPoseContext& Pose) const
 	Set.Sort(FCompareBoneTransformIndex());
 	CS.SafeSetCSBoneTransforms(Set);
 	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Pose.Pose);
+	return Part;
 }

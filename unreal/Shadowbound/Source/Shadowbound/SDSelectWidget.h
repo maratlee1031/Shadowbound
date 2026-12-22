@@ -66,6 +66,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Versus;
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Holding[2];   // what each player plays with (two players only)
+	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Hints;   // the buttons, along the bottom
 	TArray<FSDStageCard> StageCards;
 	UPROPERTY(Transient)

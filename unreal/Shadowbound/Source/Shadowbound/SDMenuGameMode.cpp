@@ -1,5 +1,11 @@
 #include "SDMenuGameMode.h"
 
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "SDControls.h"
+#include "UnrealClient.h"
+
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -101,11 +107,15 @@ void ASDMenuGameMode::UpdateWarmUp(float DeltaSeconds)
 void ASDMenuGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	FSDControls::Get().Update(this, true);
 	UpdateWarmUp(DeltaSeconds);
 	if (bWarm)
 	{
 		ReadPlayer(0);
 		ReadPlayer(1);
+#if !UE_BUILD_SHIPPING
+		PressForTest();
+#endif
 	}
 	if (Camera)
 	{
@@ -113,39 +123,45 @@ void ASDMenuGameMode::Tick(float DeltaSeconds)
 	}
 }
 
-void ASDMenuGameMode::ReadPlayer(int32 Player)
+void ASDMenuGameMode::PressForTest()
 {
-	APlayerController* PC = UGameplayStatics::GetPlayerController(this, Player);
-	if (!PC)
+	static const TCHAR* const Names[] = {TEXT("up"), TEXT("down"), TEXT("left"), TEXT("right"), TEXT("ok"), TEXT("back"), TEXT("lb"), TEXT("rb")};
+	constexpr int32 kEvery = 45;   // frames
+	FString Text;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("sdpress="), Text, false))
 	{
 		return;
 	}
-	auto Pressed = [PC](std::initializer_list<FKey> Keys)
+	TArray<FString> Presses;
+	Text.ParseIntoArray(Presses, TEXT(","));
+	const int32 At = ++TestFrames / kEvery - 1;
+	const int32 Into = TestFrames % kEvery;
+	if (At > Presses.Num())
 	{
-		for (const FKey& K : Keys)
+		FPlatformMisc::RequestExit(false, TEXT("SD presses done"));
+	}
+	else if (Into == 0 && Presses.IsValidIndex(At))
+	{
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); ++i)
+			if (Presses[At] == Names[i]) OnMenuInput(0, ESDMenuInput(i));
+	}
+	else if (Into == kEvery - 3)
+	{
+		FString Folder = FPaths::ProjectSavedDir() / TEXT("Shots");
+		FParse::Value(FCommandLine::Get(), TEXT("sdshotdir="), Folder);
+		FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("m%02d.png"), At + 1), true, false);
+	}
+}
+
+void ASDMenuGameMode::ReadPlayer(int32 Player)
+{
+	for (int32 i = 0; i < int32(ESDMenuInput::Count); ++i)
+	{
+		if (FSDControls::Get().Menu(Player, ESDMenuInput(i)))
 		{
-			if (PC->WasInputKeyJustPressed(K))
-			{
-				return true;
-			}
+			OnMenuInput(Player, ESDMenuInput(i));
 		}
-		return false;
-	};
-	// (the keyboard only ever reaches player 0)
-	if (Pressed({EKeys::Up, EKeys::W, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up})) OnMenuInput(Player, ESDMenuInput::Up);
-	if (Pressed({EKeys::Down, EKeys::S, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down})) OnMenuInput(Player, ESDMenuInput::Down);
-	if (Pressed({EKeys::Left, EKeys::A, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_LeftStick_Left})) OnMenuInput(Player, ESDMenuInput::Left);
-	if (Pressed({EKeys::Right, EKeys::D, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_LeftStick_Right})) OnMenuInput(Player, ESDMenuInput::Right);
-	if (Pressed({EKeys::Enter, EKeys::SpaceBar, EKeys::J, EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_Special_Right}))
-	{
-		OnMenuInput(Player, ESDMenuInput::Confirm);
 	}
-	if (Pressed({EKeys::Escape, EKeys::BackSpace, EKeys::K, EKeys::Gamepad_FaceButton_Right}))
-	{
-		OnMenuInput(Player, ESDMenuInput::Back);
-	}
-	if (Pressed({EKeys::Q, EKeys::Gamepad_LeftShoulder})) OnMenuInput(Player, ESDMenuInput::PrevTab);
-	if (Pressed({EKeys::E, EKeys::Gamepad_RightShoulder})) OnMenuInput(Player, ESDMenuInput::NextTab);
 }
 
 void ASDMenuGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
@@ -156,43 +172,9 @@ void ASDMenuGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 	}
 }
 
-void ASDMenuGameMode::EnsureSecondPlayer()
-{
-	if (!UGameplayStatics::GetPlayerController(this, 1))
-	{
-		UGameplayStatics::CreatePlayer(this, 1, true);
-	}
-}
-
 bool ASDMenuGameMode::AnyKeyJustPressed() const
 {
-	static TArray<FKey> Keys;
-	if (Keys.Num() == 0)
-	{
-		EKeys::GetAllKeys(Keys);
-		// buttons only: not the catch-all AnyKey, not the mouse's wheel, not a stick leaning (a worn stick drifts)
-		Keys.RemoveAll([](const FKey& K)
-		{
-			return K.IsAxis1D() || K.IsAxis2D() || K.IsAxis3D() || K.IsTouch() || K.IsGesture() || K == EKeys::AnyKey
-				|| K == EKeys::MouseScrollUp || K == EKeys::MouseScrollDown || K == EKeys::MouseWheelAxis
-				|| K.GetFName().ToString().Contains(TEXT("Stick_"));
-		});
-	}
-	for (int32 Player = 0; Player < 2; ++Player)
-	{
-		if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, Player))
-		{
-			for (const FKey& K : Keys)
-			{
-				if (PC->WasInputKeyJustPressed(K))
-				{
-					UE_LOG(LogTemp, Log, TEXT("[SD] any key: %s (player %d)"), *K.ToString(), Player);
-					return true;
-				}
-			}
-		}
-	}
-	return false;
+	return FSDControls::Get().AnyPressed();
 }
 
 bool ASDMenuGameMode::LoadBackdrop(FVector& Centre)

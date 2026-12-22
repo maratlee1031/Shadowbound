@@ -69,6 +69,7 @@ void USDFateStage::Begin(UWorld* InWorld, bool bFightersToo, bool bInLamps)
 	Holder->SetRootComponent(Root);
 	Root->RegisterComponent();
 
+	LightWeapons(false);
 	// the stage goes black: everything that is not the fighters (or kept) is hidden, lights and sky too
 	for (TActorIterator<AActor> It(InWorld); It; ++It)
 	{
@@ -136,7 +137,7 @@ void USDFateStage::Place()
 	const float Flicker = 0.8f + 0.12f * FMath::Sin(Time * 23.f) * FMath::Sin(Time * 7.3f) + (FMath::Fmod(Time, 2.7f) < 0.07f ? -0.5f : 0.f);
 	if (Lamp)
 	{
-		Lamp->SetIntensity(260.f * Flicker);
+		Lamp->SetIntensity(95.f * Flicker);
 		Aim(Lamp, Middle + FVector(0.0, 0.0, 420.0), Middle);
 	}
 	const FVector Side = FVector::CrossProduct(Up, Forward).GetSafeNormal();
@@ -144,12 +145,12 @@ void USDFateStage::Place()
 	{
 		const FVector Body = Bodies.IsValidIndex(s) ? Bodies[s] : Middle;
 		const double Out = FVector::DotProduct(Body - Middle, Side) >= 0.0 ? 1.0 : -1.0;
-		Edges[s]->SetIntensity(420.f * (0.55f + 1.6f * USDAnnouncer::Heartbeat(Time - 0.6f)));   // (with the word's heart)
+		Edges[s]->SetIntensity(170.f * (0.55f + 1.6f * USDAnnouncer::Heartbeat(Time - 0.6f)));   // (with the word's heart)
 		Aim(Edges[s], Body + Forward * 300.0 + Side * (Out * 140.0) + FVector(0.0, 0.0, 170.0), Body + FVector(0.0, 0.0, 30.0));
 	}
 	if (Fill)
 	{
-		Fill->SetIntensity(45.f);
+		Fill->SetIntensity(20.f);
 		Aim(Fill, Eye + FVector(0.0, 0.0, -60.0), Middle);
 	}
 }
@@ -164,8 +165,20 @@ void USDFateStage::Tick(float DeltaSeconds)
 	Place();
 }
 
+void USDFateStage::LightWeapons(bool bOn) const
+{
+	for (TActorIterator<ASDFighterActor> It(World.Get()); It; ++It)
+	{
+		It->LightWeapons(bOn);
+	}
+}
+
 void USDFateStage::End()
 {
+	if (bOn && World.IsValid())
+	{
+		LightWeapons(true);
+	}
 	for (const TWeakObjectPtr<USceneComponent>& Part : Darkened)
 	{
 		if (Part.IsValid())

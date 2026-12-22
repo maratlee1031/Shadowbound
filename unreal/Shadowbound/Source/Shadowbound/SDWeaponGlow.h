@@ -22,6 +22,8 @@ public:
 	void Light(USkeletalMeshComponent* Body, const TArray<TObjectPtr<UMeshComponent>>& Blades, const FLinearColor& Colour);
 	// whether the fighter is swinging (its attack winds up or strikes)
 	void SetSwinging(bool bNow);
+	// on the black stage a weapon has no light of its own: there it would hide the metal and its shading
+	void SetLit(bool bOn);
 
 private:
 	static constexpr float kFaint = 0.22f;        // the light a weapon always has
@@ -37,4 +39,8 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USDSwingTrail>> Trails;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMeshComponent>> Glowing;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<class UMaterialInstanceDynamic>> Glows;
 };

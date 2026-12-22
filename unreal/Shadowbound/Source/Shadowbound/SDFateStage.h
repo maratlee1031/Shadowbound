@@ -50,6 +50,7 @@ private:
 	TArray<TWeakObjectPtr<AActor>> HiddenFighters;      // the fighters (and their swords) hidden, to show again
 	bool bFightersHidden = false;
 	bool bLamps = true;
+	void LightWeapons(bool bOn) const;   // the fighters' weapons, by their own light
 	TWeakObjectPtr<UWorld> World;
 	bool bOn = false;
 	float Time = 0.f;

@@ -33,6 +33,7 @@ public:
     virtual double bodyHeight(const Fighter& f) const { return 90.0 + f.y(); }
     virtual const AttackData* liveAttack() const { return nullptr; }
     virtual const HitInfo* liveHit() const { const AttackData* a = liveAttack(); return a ? &a->hit : nullptr; }
+    virtual int framesToFree() const { return 0; }   // till an attack is over
     virtual int attackPhase() const { return 0; }   // 1 wind-up, 2 blow, 3 recovery (a counter / a punish)
     virtual const Paired* paired() const { return nullptr; }   // the move for two it is in, on either side of it
     virtual const AttackData* currentAttack() const { return nullptr; }   // the attack being done, from wind-up to recovery
@@ -140,6 +141,7 @@ public:
     const AttackData* liveAttack() const override;
     const HitInfo* liveHit() const override;
     int framesToBlow() const override;
+    int framesToFree() const override;
     int attackPhase() const override;
     bool linking() const override { return linked_ && !connected_ && attackPhase() < 3; }
     const AttackData* currentAttack() const override { return attack_; }
@@ -177,6 +179,7 @@ private:
     int blend_;
     double chase_;
     double chased_ = 0.0;
+    bool goesOn_ = false;     // from a blow before it (a string, a special out of one, a juggle): it steps in after the body
     int shownConnects_ = 0;   // blows that connected and got their impact
     int impact_ = 0;          // frames of the impact slowdown left
     double debt_ = 0.0;       // clip seconds the shown pose is behind the attack's own time
@@ -510,8 +513,8 @@ private:
 // Both fighters in a throw, an ender or an execution, each playing its side of the recording in step
 class PairedState : public FighterState {
 public:
-    PairedState(const Paired& p, PairedKind kind, bool attacker, double from, double off, int settle)
-        : p_(p), kind_(kind), attacker_(attacker), time_(from), off_(off), settle_(settle) {}
+    PairedState(const Paired& p, PairedKind kind, bool attacker, double from, double off, int settle, double drift)
+        : p_(p), kind_(kind), attacker_(attacker), time_(from), off_(off), settle_(settle), drift_(drift), driftFrom_(from) {}
     const char* name() const override { return attacker_ ? "paired" : "paired_victim"; }
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
@@ -532,6 +535,8 @@ private:
     double time_;
     double off_;     // cm along the stage to where the recording has it ...
     int settle_;     // ... and the frames it takes to get there
+    double drift_;   // cm both go along the stage until the last blow, away from a wall there is no room at
+    double driftFrom_;
     int frame_ = 0;
 };
 

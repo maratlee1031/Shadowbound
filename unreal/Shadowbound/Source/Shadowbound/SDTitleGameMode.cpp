@@ -17,6 +17,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "SDControls.h"
 #include "SDGameInstance.h"
 #include "SDShowcaseFighter.h"
 #include "SDTitleWidget.h"
@@ -83,6 +84,7 @@ USDScreenWidget* ASDTitleGameMode::CreateScreen()
 
 void ASDTitleGameMode::BeginPlay()
 {
+	FSDControls::Get().SetTwoPlayers(false);   // (whoever presses here moves the one cursor)
 	BuildScene();
 	Super::BeginPlay();   // (creates the screen)
 	if (!TitleScreen)
@@ -351,7 +353,7 @@ void ASDTitleGameMode::QuitGame()
 	UKismetSystemLibrary::QuitGame(this, GetWorld()->GetFirstPlayerController(), EQuitPreference::Quit, false);
 }
 
-void ASDTitleGameMode::StartSelect(bool bVersusCpu, bool bPractice, bool bLessons)
+void ASDTitleGameMode::StartSelect(bool bVersusCpu, bool bLessons)
 {
 	USDGameInstance* GI = USDGameInstance::Get(this);
 	if (!GI)
@@ -360,8 +362,21 @@ void ASDTitleGameMode::StartSelect(bool bVersusCpu, bool bPractice, bool bLesson
 	}
 	FSDMatchSetup Setup = GI->GetMatchSetup();
 	Setup.bVersusCpu = bVersusCpu;
-	Setup.bPractice = bPractice;
-	Setup.bLessons = bPractice && bLessons;
+	Setup.bPractice = bLessons;
+	Setup.bTutorial = false;
 	GI->SetMatchSetup(Setup);
 	GI->OpenScreen(ESDScreen::Select);
+}
+
+void ASDTitleGameMode::StartTutorial()
+{
+	if (USDGameInstance* GI = USDGameInstance::Get(this))
+	{
+		FSDMatchSetup Setup = GI->GetMatchSetup();
+		Setup.Characters[0] = TEXT("oni");
+		Setup.Characters[1] = TEXT("murdock");
+		Setup.bVersusCpu = Setup.bPractice = Setup.bTutorial = true;
+		GI->SetMatchSetup(Setup);
+		GI->OpenScreen(ESDScreen::Fight);
+	}
 }

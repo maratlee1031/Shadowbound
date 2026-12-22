@@ -1,11 +1,14 @@
 #include "SDMoveCoach.h"
 
+#include "SDControls.h"
+
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SDFightGameMode.h"
+#include "SDGameInstance.h"
 #include "SDMovePicker.h"
 #include "SDPadLesson.h"
 
@@ -15,6 +18,7 @@ namespace
 {
 	constexpr float kRepeatAfter = 0.4f;   // a step held down moves again after this ...
 	constexpr float kRepeatEvery = 0.09f;  // ... and then this often
+	constexpr float kStepStays = 1.1f;     // a step of the course that is done, before the next one comes
 }
 
 void USDMoveCoach::Begin(ASDFightGameMode* InMode, APlayerController* InPlayer)
@@ -27,8 +31,19 @@ void USDMoveCoach::Begin(ASDFightGameMode* InMode, APlayerController* InPlayer)
 		return;
 	}
 	Guide = MakeUnique<MoveGuide>(*InMode->GetLibrary(), F->fighter(0).data().id);
-	Picker = CreateWidget<USDMovePicker>(InPlayer, USDMovePicker::StaticClass());
 	Pad = CreateWidget<USDPadLesson>(InPlayer, USDPadLesson::StaticClass());
+	Facing = F->fighter(0).facing();
+	if (InMode->bTutorial)
+	{
+		Course = Guide->course();
+		Pad->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Pad->AddToViewport(2);
+		int32 From = 0;   // -sdlesson=N: from step N on (to film one)
+		FParse::Value(FCommandLine::Get(), TEXT("sdlesson="), From);
+		Choose(FMath::Clamp(From, 0, int32(Course.size()) - 1));
+		return;
+	}
+	Picker = CreateWidget<USDMovePicker>(InPlayer, USDMovePicker::StaticClass());
 	TArray<FSDPickerItem> Items;
 	for (const MoveLesson& L : Guide->lessons())
 	{
@@ -40,7 +55,6 @@ void USDMoveCoach::Begin(ASDFightGameMode* InMode, APlayerController* InPlayer)
 		Part->AddToViewport(2);
 	}
 	Picker->SetItems(Items);
-	Facing = F->fighter(0).facing();
 	// -sdlesson=N: start on lesson N, the list open on it (to film one)
 	int32 First = 0;
 	const bool bFirst = FParse::Value(FCommandLine::Get(), TEXT("sdlesson="), First);
@@ -76,6 +90,10 @@ void USDMoveCoach::End()
 
 const MoveLesson* USDMoveCoach::Current() const
 {
+	if (!Course.empty())
+	{
+		return Lesson >= 0 && Lesson < int32(Course.size()) ? &Course[size_t(Lesson)].lesson : nullptr;
+	}
 	return Guide && Lesson >= 0 && Lesson < int32(Guide->lessons().size()) ? &Guide->lessons()[size_t(Lesson)] : nullptr;
 }
 
@@ -104,18 +122,23 @@ void USDMoveCoach::ShowMove()
 	{
 		Notation.Add(OnScreen(P.dir, P.buttons, Facing));
 	}
-	Pad->SetMove(UTF8_TO_TCHAR(L->title.c_str()), Notation, NoteFor(*L));
+	Pad->SetMove(UTF8_TO_TCHAR(L->title.c_str()), Notation, Course.empty() ? NoteFor(*L) : FString());
+	if (!Course.empty())
+	{
+		const CourseStep& Step = Course[size_t(Lesson)];
+		Pad->SetCourse(Lesson + 1, int32(Course.size()), UTF8_TO_TCHAR(Step.why.c_str()), FMath::Min(Done, Step.times), Step.times);
+	}
 }
 
 void USDMoveCoach::Tick(float DeltaSeconds)
 {
 	ASDFightGameMode* M = Mode.Get();
 	const MoveLesson* L = Current();
-	if (!M || !M->GetFight() || !L || !Picker || !Pad)
+	if (!M || !M->GetFight() || !L || !Pad || (Course.empty() && !Picker))
 	{
 		return;
 	}
-	if (!M->IsFightPaused())
+	if (Course.empty() && !M->IsFightPaused())
 	{
 		ReadControls(DeltaSeconds);
 		L = Current();
@@ -134,60 +157,112 @@ void USDMoveCoach::Tick(float DeltaSeconds)
 	Pad->SetPace(Playback.slowPass());
 	// the player did it: a cheer, once each time
 	const bool bDoing = L->doneBy(F);
-	if (bDoing && !bWasDoing)
+	const bool bJustDone = bDoing && !bWasDoing && !bCourseOver;
+	if (bJustDone)
 	{
 		Pad->Cheer(++Done);
 	}
 	bWasDoing = bDoing;
-	Picker->Advance(DeltaSeconds);
+	if (!Course.empty())
+	{
+		CountCourse(DeltaSeconds, bJustDone);
+	}
+	if (Picker)
+	{
+		Picker->Advance(DeltaSeconds);
+	}
 	Pad->Advance(DeltaSeconds);
 	// nothing over an execution's film
 	const float Seen = M->GetFightStatus().bExecuting ? 0.f : 1.f;
-	Picker->SetRenderOpacity(Seen);
+	if (Picker)
+	{
+		Picker->SetRenderOpacity(Seen);
+	}
 	Pad->SetRenderOpacity(Seen);
+}
+
+void USDMoveCoach::CountCourse(float DeltaSeconds, bool bJustDone)
+{
+	const FSDControls& Controls = FSDControls::Get();
+	const APlayerController* PC = Player.Get();
+	USDGameInstance* GI = USDGameInstance::Get(Mode.Get());
+	if (bCourseOver)
+	{
+		if (GI && Controls.Menu(0, ESDMenuInput::Confirm))
+		{
+			// a first match, against the computer at its easiest
+			FSDMatchSetup Setup = GI->GetMatchSetup();
+			Setup.bVersusCpu = true;
+			Setup.bPractice = Setup.bTutorial = false;
+			Setup.CpuLevel = 0;
+			GI->SetMatchSetup(Setup);
+			GI->OpenScreen(ESDScreen::Select);
+		}
+		else if (GI && Controls.Menu(0, ESDMenuInput::Back))
+		{
+			GI->OpenScreen(ESDScreen::Title);
+		}
+		return;
+	}
+	const int32 Times = Course[size_t(Lesson)].times;
+	if (bJustDone && Done <= Times)
+	{
+		ShowMove();   // (its count)
+		if (Done == Times)
+		{
+			Leave = kStepStays;
+		}
+	}
+	if (Leave > 0.f && (Leave -= DeltaSeconds) <= 0.f)
+	{
+		NextStep();
+	}
+	else if (Controls.PadPressed(0, ESDPadButton::View) || (PC && PC->WasInputKeyJustPressed(EKeys::Tab)))
+	{
+		NextStep();   // (skipped)
+	}
+}
+
+void USDMoveCoach::NextStep()
+{
+	Leave = 0.f;
+	if (Lesson + 1 < int32(Course.size()))
+	{
+		Choose(Lesson + 1);
+		return;
+	}
+	bCourseOver = true;
+	if (ASDFightGameMode* M = Mode.Get())
+	{
+		M->SetLesson(nullptr);
+	}
+	Pad->EndCourse();
 }
 
 void USDMoveCoach::ReadControls(float DeltaSeconds)
 {
-	APlayerController* PC = Player.Get();
-	if (!PC)
-	{
-		return;
-	}
-	auto Pressed = [PC](std::initializer_list<FKey> Keys)
-	{
-		for (const FKey& K : Keys)
-		{
-			if (PC->WasInputKeyJustPressed(K)) return true;
-		}
-		return false;
-	};
-	auto Down = [PC](std::initializer_list<FKey> Keys)
-	{
-		for (const FKey& K : Keys)
-		{
-			if (PC->IsInputKeyDown(K)) return true;
-		}
-		return false;
-	};
-	const std::initializer_list<FKey> Up = {EKeys::Gamepad_RightStick_Up, EKeys::PageUp};
-	const std::initializer_list<FKey> Dn = {EKeys::Gamepad_RightStick_Down, EKeys::PageDown};
-	// (the boost is that same click: while it is being taught the list stays as it is)
-	if (Pressed({EKeys::Gamepad_RightThumbstick}) && !(Current() && Current()->kind == MoveLesson::Kind::Boost))
+	const FSDControls& Controls = FSDControls::Get();
+	const APlayerController* PC = Player.Get();
+	auto Key = [PC](const FKey& K) { return PC && PC->WasInputKeyJustPressed(K); };
+	auto KeyDown = [PC](const FKey& K) { return PC && PC->IsInputKeyDown(K); };
+	// (the boost may be that same click: while it is being taught the list stays as it is)
+	const bool bBoost = Current() && Current()->kind == MoveLesson::Kind::Boost;
+	if ((Controls.PadPressed(0, ESDPadButton::View) || Key(EKeys::Tab)) && !bBoost)
 	{
 		Picker->Toggle();
 	}
 	int32 Step = 0;
-	if (Pressed(Up) || Pressed({EKeys::MouseScrollUp}))
+	if (Controls.PadPressed(0, ESDPadButton::RightUp) || Key(EKeys::PageUp) || Key(EKeys::MouseScrollUp))
 	{
 		Step = -1;
 	}
-	else if (Pressed(Dn) || Pressed({EKeys::MouseScrollDown}))
+	else if (Controls.PadPressed(0, ESDPadButton::RightDown) || Key(EKeys::PageDown) || Key(EKeys::MouseScrollDown))
 	{
 		Step = 1;
 	}
 	// held: again after a moment, then often
-	const int32 Held = Down(Up) ? -1 : Down(Dn) ? 1 : 0;
+	const int32 Held = Controls.PadDown(0, ESDPadButton::RightUp) || KeyDown(EKeys::PageUp) ? -1
+		: Controls.PadDown(0, ESDPadButton::RightDown) || KeyDown(EKeys::PageDown) ? 1 : 0;
 	if (Held != 0 && Held == HeldStep && Step == 0)
 	{
 		const float Before = HeldFor;

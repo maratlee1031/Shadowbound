@@ -10,7 +10,11 @@
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
+#include "SDAskPage.h"
 #include "SDControlsPage.h"
+#include "SDSettings.h"
+#include "SDSettingsPage.h"
+#include "SDSidesPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleMenuPage.h"
 
@@ -59,6 +63,9 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
 	MenuPage = AddPage<USDTitleMenuPage>(Root);
 	BuildClock(Root);
 	ControlsPage = AddPage<USDControlsPage>(Root);
+	SettingsPage = AddPage<USDSettingsPage>(Root);
+	SidesPage = AddPage<USDSidesPage>(Root);
+	AskPage = AddPage<USDAskPage>(Root);
 	BuildHints(Root);
 	OpenPage(MenuPage);
 
@@ -101,11 +108,62 @@ void USDTitleWidget::OpenControls(int32 View)
 	OpenPage(ControlsPage);
 }
 
+void USDTitleWidget::OpenSettings()
+{
+	OpenPage(SettingsPage);
+}
+
+void USDTitleWidget::OpenSides()
+{
+	OpenPage(SidesPage);
+}
+
+void USDTitleWidget::AskToQuit()
+{
+	AskPage->Ask(TEXT("Leave the game?"), TEXT(""), TEXT("Stay"), [this] { ShowMenu(); }, TEXT("Quit"), [this]
+	{
+		if (ASDTitleGameMode* GM = GetWorld()->GetAuthGameMode<ASDTitleGameMode>()) GM->QuitGame();
+	});
+	OpenPage(AskPage);
+}
+
+void USDTitleWidget::OfferTutorial()
+{
+	auto Begin = [this]
+	{
+		FSDSettings::Get().SetTutorialOffered();
+		if (ASDTitleGameMode* GM = GetWorld()->GetAuthGameMode<ASDTitleGameMode>()) GM->StartTutorial();
+	};
+	auto Skip = [this]
+	{
+		FSDSettings::Get().SetTutorialOffered();
+		ShowMenu();
+	};
+	AskPage->Ask(TEXT("New to fighting games?"), TEXT("Learn to move, attack and block in two minutes. It is always there under Learn."), TEXT("Teach me"), Begin, TEXT("Skip"), Skip);
+	OpenPage(AskPage);
+}
+
 void USDTitleWidget::OpenPageForTest(const FString& Name)
 {
 	if (Name.StartsWith(TEXT("controls")))
 	{
-		OpenControls(Name.EndsWith(TEXT("keys")) ? 1 : 0);   // "controls" or "controlskeys"
+		OpenControls(Name.EndsWith(TEXT("keys")) ? USDControlsPage::kFirstKeys : FCString::Atoi(*Name.RightChop(8)));   // "controls", "controls1" .. or "controlskeys"
+	}
+	else if (Name == TEXT("settings"))
+	{
+		OpenSettings();
+	}
+	else if (Name == TEXT("sides"))
+	{
+		OpenSides();
+	}
+	else if (Name == TEXT("quit"))
+	{
+		AskToQuit();
+	}
+	else if (Name == TEXT("tutorial"))
+	{
+		OfferTutorial();
 	}
 }
 
@@ -139,6 +197,10 @@ void USDTitleWidget::LeavePressScreen(float MenuDelay)
 {
 	bPress = false;
 	MenuWait = MenuDelay;
+	if (!FSDSettings::Get().HasOfferedTutorial())
+	{
+		OfferTutorial();   // (the very first start)
+	}
 }
 
 void USDTitleWidget::SetBlackout(float Alpha)
@@ -209,12 +271,13 @@ void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 		T->SetFont(MenuFont(bRound ? 13 : 11, true));
 		T->SetColorAndOpacity(FSlateColor(bRound ? FLinearColor(0.85f, 0.85f, 0.87f) : FLinearColor(0.05f, 0.05f, 0.06f)));
 		Cap->SetContent(T);
+		AddHint(T, Name);
 		UWidget* Shown = Cap;
 		if (bRound)
 		{
 			// a circle: the cap kept square
 			USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-			Square->SetWidthOverride(26.f);
+			Square->SetMinDesiredWidth(26.f);   // (a key's name is wider)
 			Square->SetHeightOverride(26.f);
 			Square->SetContent(Cap);
 			Shown = Square;
@@ -233,12 +296,12 @@ void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 		S->SetVerticalAlignment(VAlign_Center);
 		S->SetPadding(FMargin(8.f, 0.f, 30.f, 0.f));
 	};
-	Button(TEXT("A"), true);
+	Button(TEXT("{A}"), true);
 	Label(TEXT("Confirm"));
-	Button(TEXT("B"), true);
+	Button(TEXT("{B}"), true);
 	Label(TEXT("Back"));
-	Button(TEXT("LB"), false);
-	Button(TEXT("RB"), false);
+	Button(TEXT("{LB}"), false);
+	Button(TEXT("{RB}"), false);
 	Label(TEXT("Tabs"));
 }
 

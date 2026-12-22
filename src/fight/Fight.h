@@ -78,6 +78,7 @@ public:
     static constexpr double kStepOff = 3.0;         // one over a body on the floor steps off it this much a frame (cm)
     static constexpr int kEnderAfter = 5;           // frames a string's last blow shows before its ender goes on from it
     static constexpr int kEnderSettle = 8;          // frames the two take into the ender's first pose ...
+    static constexpr int kWallPush = 30;           // frames after a blow that a wall sends its knockback the other way
     static constexpr int kThrowSettle = 4;          // ... and into a throw's
     static constexpr double kMaxApart = 480.0;      // the picture's edges are walls too: they never part further than it shows (cm)
 
@@ -87,7 +88,7 @@ private:
     void keepInPicture();
     void resolvePaired();
     void resolveEnders();
-    double roomFor(const Paired& p, PairedKind kind, double t, double origin, int facing, double width) const;
+    double roomFor(const Paired& p, double t, double last, double origin, int facing, double width) const;
     void takeHold(int attacker, const Paired& p, PairedKind kind, double t, const std::string& name);
     void resolveEscapes();
     void breakThrow(int attacker);

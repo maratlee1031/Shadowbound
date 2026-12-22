@@ -7,13 +7,16 @@
 class UBorder;
 class UTextBlock;
 class UTexture;
+class USDAskPage;
 class USDControlsPage;
+class USDSettingsPage;
+class USDSidesPage;
 class USDTitleMenuPage;
 class USDTitlePage;
 
 // The title screen. When the game starts, first only the game's name and PRESS ANY BUTTON under it, over the
 // drifting stage; any key or button brings in the menu. From then on it shows one page at a time over the
-// stage, each a class of its own: the menu (USDTitleMenuPage) and Controls (USDControlsPage).
+// stage, each a class of its own: the menu (USDTitleMenuPage), Controls, Settings and the questions (USDAskPage).
 // The page shown gets the menu buttons and goes to the
 // others through this screen. Always there: the page's heading at the top left, the date and time at the
 // top right, the buttons' hints at the bottom left. Behind every page but the menu the stage is blurred.
@@ -26,9 +29,16 @@ public:
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
 	// the pages
 	void ShowMenu();
-	// the Controls page: view 0 the controller, 1 the keyboard
+	// the Controls page, on that tab of it
 	void OpenControls(int32 View);
-	// testing (-sdpage=): "controls" or "controlskeys"
+	void OpenSettings();
+	// two play: who holds what, then on to the fighters
+	void OpenSides();
+	// before the game is left
+	void AskToQuit();
+	// the first start: the basics first, or straight to the menu?
+	void OfferTutorial();
+	// testing (-sdpage=): "controls", "controls1" .., "controlskeys", "settings", "sides", "quit", "tutorial"
 	void OpenPageForTest(const FString& Page);
 
 	// the start: only the name and PRESS ANY BUTTON, until LeavePressScreen
@@ -85,4 +95,10 @@ private:
 	TObjectPtr<USDTitleMenuPage> MenuPage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDControlsPage> ControlsPage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDSettingsPage> SettingsPage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDSidesPage> SidesPage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDAskPage> AskPage;
 };

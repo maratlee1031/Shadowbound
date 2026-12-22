@@ -1,5 +1,8 @@
 #include "SDSelectGameMode.h"
 
+#include "SDControls.h"
+#include "SDSettings.h"
+
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -78,14 +81,11 @@ void ASDSelectGameMode::BeginPlay()
 		// the playable characters first, the ones still to come after them
 		for (const FSDCharacterInfo& C : GI->GetRoster()) if (C.IsPlayable()) Roster.Add(C);
 		for (const FSDCharacterInfo& C : GI->GetRoster()) if (!C.IsPlayable()) Roster.Add(C);
-		bVersusCpu = !GI->HasMatchSetup() || GI->GetMatchSetup().bVersusCpu;
+		bVersusCpu = (!GI->HasMatchSetup() || GI->GetMatchSetup().bVersusCpu) && !FParse::Param(FCommandLine::Get(), TEXT("sdversus"));
 		bCpuFights = bVersusCpu && !GI->GetMatchSetup().bPractice;
 		LevelCursor = FMath::Clamp(GI->GetMatchSetup().CpuLevel, 0, USDLevelPicker::kLevels - 1);   // (the last match's again)
 	}
-	if (!bVersusCpu)
-	{
-		EnsureSecondPlayer();
-	}
+	FSDControls::Get().SetTwoPlayers(!bVersusCpu);
 	// start on the first playable character, the right side one further if there is one
 	for (int32 i = 0; i < Roster.Num(); ++i)
 	{
@@ -538,6 +538,10 @@ void ASDSelectGameMode::StartFight()
 	Setup.Characters[0] = Roster[Cursor[0]].Id;
 	Setup.Characters[1] = Roster[Cursor[1]].Id;
 	Setup.CpuLevel = LevelCursor;
+	if (bCpuFights)
+	{
+		FSDSettings::Get().SetCpuLevel(LevelCursor);
+	}
 	Setup.Stage = Places.IsValidIndex(StageCursor) ? FString(Places[StageCursor]->Id) : FString(FSDPlace::Main);
 	GI->SetMatchSetup(Setup);
 	GI->OpenScreen(ESDScreen::Fight);

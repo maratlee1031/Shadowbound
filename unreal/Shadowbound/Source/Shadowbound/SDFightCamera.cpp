@@ -76,6 +76,7 @@ void USDFightCamera::CountFrame()
 void USDFightCamera::StopFilm()
 {
 	Film.Stop();
+	Focused(0.f, 0.f);
 	FSDKillFilm::Undress(*Camera->GetCameraComponent());
 }
 
@@ -110,6 +111,7 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 	if (E.type == FightEvent::Type::Fatality)
 	{
 		FilmKiller = E.attacker;
+		Focused(0.f, 0.f);
 		Film.Start(UTF8_TO_TCHAR(Fight->fighter(E.attacker).anim().clip.c_str()));
 		ZoomFrames = 0;
 		return;
@@ -125,7 +127,8 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 		const Fighter& A = Fight->fighter(E.attacker);
 		const double Left = Fighters[E.attacker]->ClipLength(UTF8_TO_TCHAR(A.anim().clip.c_str())) - A.anim().time;
 		ZoomAttacker = E.attacker;
-		StartZoom(FVector(E.x, 0.0, 115.0), FMath::Max(40, int32(Left * 60.0)), false, -10.f * float(A.facing()), 0.08f, 3.f, 0.78f, true);
+		StartZoom(FVector(E.x, 0.0, 115.0), FMath::Max(40, int32(Left * 60.0)), false, -7.f * float(A.facing()), 0.22f, 0.f, 0.94f, true);
+		ZoomIn = FMath::Min(kZoomIn, kThrowIn / ZoomTotal);
 		Shake = FMath::Max(Shake, 2.f);
 		return;
 	}
@@ -150,9 +153,11 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 	const FVector At(E.x, 0.0, E.z);
 	if (E.closeup)
 	{
-		// a combo that worked, or a flashy blow: in at once, a little above and tilted, then slow motion, both fighters in it
+		// a combo that worked, or a flashy blow: from where it is the camera pushes in on the two of them, and goes on
+		// pushing slowly while they are held in slow motion. The camera itself goes in, the lens hardly narrows: what is
+		// behind them slides by. (And the view hardly turns: turned, it looked like another camera)
 		ZoomAttacker = E.attacker;
-		StartZoom(At, 48, true, -20.f * float(A.facing()), 0.16f, 4.f, 0.66f, true);
+		StartZoom(At, 54, true, -6.f * float(A.facing()), 0.36f, 0.f, 0.88f, true);
 		ZoomIn = kBlowZoomIn;
 		Shake = FMath::Max(Shake, kBlowShake * 6.f);
 	}
@@ -208,10 +213,32 @@ double USDFightCamera::PictureTop(double CameraZ, double Away, double PitchDegre
 	return CameraZ + FMath::Abs(Away) * FMath::Tan(FMath::DegreesToRadians(PitchDegrees) + FMath::Atan(TanHalf * 9.0 / 16.0));
 }
 
+void USDFightCamera::Focused(float In, float Away)
+{
+	FPostProcessSettings& Lens = Camera->GetCameraComponent()->PostProcessSettings;
+	const bool bOn = In > 0.01f;
+	if (!bOn && !bFocused)
+	{
+		return;   // (the opening's and the film's lens is their own)
+	}
+	bFocused = bOn;
+	Lens.bOverride_DepthOfFieldFocalDistance = Lens.bOverride_DepthOfFieldSensorWidth = Lens.bOverride_VignetteIntensity = bOn;
+	Lens.DepthOfFieldFocalDistance = Away;
+	// (the lens stays as open as the place has it: the picture's brightness goes with it. A wider film blurs as well)
+	Lens.DepthOfFieldSensorWidth = FMath::Max(1.f, kSensor * In);
+	Lens.VignetteIntensity = FMath::Lerp(kEdges, kEdgesClose, In);
+}
+
 void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 {
 	if (!Camera || !Fight)
 	{
+		return;
+	}
+	if (StandFov > 0.f)
+	{
+		Camera->GetCameraComponent()->SetFieldOfView(StandFov);
+		MoveTo(StandLoc, StandRot);
 		return;
 	}
 	const double A = Fight->fighter(0).x(), B = Fight->fighter(1).x();
@@ -265,13 +292,19 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		const Fighter& Killer = Fight->fighter(FilmKiller);
 		FVector Loc;
 		FRotator Rot;
-		if (Film.IsWaiting())   // the move has not begun: both stand ready, breathing
+		if (Film.IsWaiting())   // the move has not begun: the killer's opening, the victim dazed
 		{
 			for (int32 i = 0; i < 2; ++i)
 			{
 				const CharacterData& Who = Fight->fighter(i).data();
+				if (i == FilmKiller && !Film.Pose().IsEmpty())   // (its opening: a sword drawn, a bow)
+				{
+					Fighters[i]->HoldExtra(Film.Pose(), float(FMath::Min(Film.PoseTime(), double(Fighters[i]->ClipLength(Film.Pose())))), 0, kReadyPart);
+					Fighters[i]->CutToFight();
+					continue;
+				}
 				const FString Ready = UTF8_TO_TCHAR((i == FilmKiller ? Who.idle : Who.dazeLoop).clip.c_str());
-				Fighters[i]->HoldExtra(Ready, float(FMath::Fmod(Film.WaitedFor(), double(FMath::Max(0.1f, Fighters[i]->ClipLength(Ready))))), 0, kReadyPart);
+				Fighters[i]->HoldExtra(Ready, float(FMath::Fmod(Film.Elapsed(), double(FMath::Max(0.1f, Fighters[i]->ClipLength(Ready))))), 0, kReadyPart);
 				Fighters[i]->CutToFight();
 			}
 		}
@@ -293,6 +326,7 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		BaseFov = FMath::Min(kWidest, FMath::RadiansToDegrees(2.f * FMath::Atan(float(ShotTan))));
 	}
 	float Fov = BaseFov;
+	float Closing = 0.f;   // how far in the close-up is
 	if (ZoomFrames > 0)
 	{
 		if (bZoomTrack)   // between the two, wherever the blow or the throw takes them
@@ -327,7 +361,8 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		// in quickly, held, out a little slower
 		const float T = 1.f - ZoomFrames / float(ZoomTotal);
 		const float K = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(FMath::Min(T / ZoomIn, (1.f - T) / kZoomOut), 0.f, 1.f), 2.f);
-		const FVector Off = (Loc - ZoomFocus).RotateAngleAxis(ZoomYaw * K, FVector::UpVector) * (1.0 - ZoomDolly * K);
+		Closing = K;
+		const FVector Off = (Loc - ZoomFocus).RotateAngleAxis(ZoomYaw * K, FVector::UpVector) * (1.0 - (ZoomDolly + kCreep * T) * K);
 		Loc = ZoomFocus + Off;
 		if (bZoomSlow)
 		{
@@ -339,6 +374,7 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		const float Needed = FMath::RadiansToDegrees(2.f * FMath::Atan(ZoomHalf / FMath::Max(1.f, float(Off.Size()))));
 		Fov = FMath::Lerp(BaseFov, FMath::Clamp(Needed, BaseFov * ZoomFov, kWidest), K);
 	}
+	Focused(Closing, float(FVector::Dist(Loc, ZoomFocus)));
 	// the round's opening shot frames the picture while it plays
 	if (Intro)
 	{

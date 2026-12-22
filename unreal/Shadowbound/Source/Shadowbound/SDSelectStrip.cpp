@@ -70,7 +70,7 @@ void USDSelectStrip::Draw(const FSDHudCanvas& Canvas) const
 	}
 	Canvas.Text(Title(), USDScreenWidget::MenuFont(20, true, 200), FVector2D(Middle, H - Tall + kTitleDown), Grey, FVector2D(0.5, 0.5));
 	DrawChoices(Canvas);
-	Canvas.Text(FString::Printf(TEXT("< >   CHOOSE          A / ENTER   %s          B / ESC   BACK"), *Confirms()), USDScreenWidget::MenuFont(16, false, 40),
+	Canvas.Text(USDScreenWidget::WithButtons(FString::Printf(TEXT("< >   CHOOSE          {A}   %s          {B}   BACK"), *Confirms())), USDScreenWidget::MenuFont(16, false, 40),
 		FVector2D(Middle, H - kHintUp), Grey, FVector2D(0.5, 0.5));
 }
 

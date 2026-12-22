@@ -92,6 +92,8 @@ private:
 	int32 NamedFace = -1;       // Intro: whose face its name was last said behind
 	bool bStarting = false;     // inside our own StartRound call
 	bool bFinishing = false;    // EXECUTION was called: waiting for it
+	int32 TimeWinner = -1;         // time over: who won the round (-1: a draw)
+	bool bSayTimeWinner = false;   // ... and it is still to be said, after TIME
 	int32 ExecutionBy = -1;     // who is executing the other, until it has played
 	bool bKilled = false;       // this round ended in an execution: its last picture stays up till the next
 	ESDFinishKind LastFinish = ESDFinishKind::KO;

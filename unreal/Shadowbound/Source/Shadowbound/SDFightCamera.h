@@ -41,6 +41,8 @@ public:
 	// no close-up, no cinematic, no shake (the closing shot)
 	void Calm();
 	// where it looks (the clip preview follows the body's hips)
+	// testing: the camera stands here from now on
+	void StandAt(const FVector& Loc, const FRotator& Rot, float InFov) { StandLoc = Loc; StandRot = Rot; StandFov = InFov; }
 	void SetFocus(const FVector& At) { Focus = At; }
 	// how fast the fight plays now: the fatality in slow motion, a close-up at half speed
 	double TimeScale() const;
@@ -111,19 +113,31 @@ private:
 	static constexpr float kKickFade = 14.f;   // ... and it settles this fast (1/s)
 	// a flashy blow's close-up: in at once, low, looking up at the blow; the fight held still on the blow,
 	// then slow motion easing back to the fight's own speed
-	static constexpr float kBlowZoomIn = 0.08f;
+	static constexpr float kBlowZoomIn = 0.2f;
 	static constexpr double kSlowest = 0.3;
 	static constexpr float kSlowUntil = 0.75f;
 	static constexpr double kCloseHigh = 60.0;
 	// an execution is filmed shot by shot, each with its own slow motion; its last picture stays up till the next fight
 	FSDKillFilm Film;
 	int32 FilmKiller = 0;
+	FVector StandLoc = FVector::ZeroVector;
+	FRotator StandRot = FRotator::ZeroRotator;
+	float StandFov = 0.f;   // (0: it does not)
 	static constexpr int32 kReadyPart = 9;   // (its pose is none of the opening shot's: ASDFighterActor::HoldExtra)
 	void StopFilm();
 	// a short close-up (MK1's look on a throw or a flashy blow): the lens narrows, the camera moves in,
 	// turns a little round the blow and tilts, then goes back; counted in fight frames
 	int32 ZoomFrames = 0;
 	int32 ZoomTotal = 1;
+	// what makes it a close-up of the two and not another view: what is behind and before them goes out of focus, the
+	// picture's edges go dark, and the camera never quite stands still. In: 0 .. 1; Away: cm to what stays sharp
+	void Focused(float In, float Away);
+	bool bFocused = false;
+	static constexpr float kSensor = 220.f;      // mm: how strongly the background blurs
+	static constexpr float kEdges = 0.4f;        // the vignette in the fight ...
+	static constexpr float kEdgesClose = 0.95f;  // ... and in a close-up
+	static constexpr float kCreep = 0.10f;       // it comes this share nearer yet while it is held
+	static constexpr float kThrowIn = 16.f;      // frames a throw's close-up takes to go in
 	static constexpr float kZoomIn = 0.15f;    // the part of a close shot it takes to go in ...
 	static constexpr float kZoomOut = 0.25f;   // ... and to come back out
 	FVector ZoomFocus = FVector::ZeroVector;

@@ -37,6 +37,14 @@ void USDWeaponGlow::SetSwinging(bool bNow)
 	}
 }
 
+void USDWeaponGlow::SetLit(bool bOn)
+{
+	for (int32 i = 0; i < Glowing.Num(); ++i)
+	{
+		Glowing[i]->SetOverlayMaterial(bOn ? Glows[i].Get() : nullptr);
+	}
+}
+
 UMaterialInstanceDynamic* USDWeaponGlow::Glow(const FLinearColor& Colour)
 {
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, kGlowMaterial);
@@ -51,7 +59,9 @@ UMaterialInstanceDynamic* USDWeaponGlow::Glow(const FLinearColor& Colour)
 
 void USDWeaponGlow::LightBlade(UMeshComponent* Blade, const FLinearColor& Colour)
 {
-	Blade->SetOverlayMaterial(Glow(Colour));
+	Glowing.Add(Blade);
+	Glows.Add(Glow(Colour));
+	Blade->SetOverlayMaterial(Glows.Last());
 	FVector Hilt, Tip;
 	FSDBlade::Ends(Blade, Hilt, Tip);
 	const FVector Grip = FMath::ClosestPointOnSegment(FSDBlade::Hand(Blade), Hilt, Tip);

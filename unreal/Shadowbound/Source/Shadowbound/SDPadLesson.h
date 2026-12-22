@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "SDHudPart.h"
+#include "SDPadDevices.h"
 #include "SDPadLesson.generated.h"
 
 class UTexture2D;
@@ -34,6 +35,10 @@ public:
 	void ShowPress(const FSDPadPress& Press, int32 Part);
 	// the pass being played: slowed down to read, or at the fight's pace
 	void SetPace(bool bInSlow) { bSlow = bInSlow; }
+	// How to Play: which step this is, what it is for, and how often it has been done of how often it has to be
+	void SetCourse(int32 Step, int32 Steps, const FString& Why, int32 InTimesDone, int32 InTimes);
+	// ... all of them done: well done, and what next
+	void EndCourse();
 	// the player has just done the move, Count times since it was chosen
 	void Cheer(int32 Count);
 	virtual void Advance(float DeltaSeconds) override;
@@ -45,12 +50,19 @@ protected:
 private:
 	// the pad and what is lit on it; Left / Top: its top left, Scale: screen pixels a pixel of the picture
 	void DrawPad(const FSDHudCanvas& Canvas, float Left, float Top, float Scale) const;
+	// ... or, for a player without one, the keys
+	void DrawKeys(const FSDHudCanvas& Canvas, float CentreX, float Foot) const;
 	// the name, the notation and the pace in a row centred on CentreX
 	void DrawRow(const FSDHudCanvas& Canvas, float CentreX, float Y) const;
+	void DrawCourse(const FSDHudCanvas& Canvas) const;
 	// one part of the notation from At (its left, centred up and down); returns how wide it is. With
 	// bDraw false it only measures.
 	float DrawPress(const FSDHudCanvas& Canvas, const FSDPadPress& Press, const FVector2D& At, float Alpha, bool bDraw) const;
 
+	void ShowPadOf(ESDPadKind Kind);
+
+	ESDPadKind Kind = ESDPadKind::Xbox;
+	bool bKeys = false;   // the player is on the keyboard: the presses are written as keys
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> PadPicture;
 	FSlateBrush PadBrush;
@@ -62,6 +74,12 @@ private:
 	int32 Part = -1;
 	bool bSlow = true;
 	int32 Done = 0;
+	int32 CourseStep = 0;   // (0: no course)
+	int32 CourseSteps = 0;
+	FString CourseWhy;
+	int32 TimesDone = 0;
+	int32 Times = 1;
+	bool bCourseOver = false;
 	float CheerLeft = 0.f;            // seconds the cheer still shows
 	FVector2D Knob = FVector2D::ZeroVector;   // the stick's knob as drawn, easing to where the stick is
 };

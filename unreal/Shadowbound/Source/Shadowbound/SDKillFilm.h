@@ -22,10 +22,12 @@ public:
 	// a blow: the picture is thrown about and jumps in (1: the last one)
 	void Knock(float Strength);
 	bool IsOn() const { return Shots.Num() > 0; }
-	// an opening on a face: the fight stands still, nobody has begun (the fighters breathe in their ready poses: Waited,
-	// in seconds, is how long they have)
+	// its opening shots: the fight stands still, the execution has not begun
 	bool IsWaiting() const { return IsOn() && Waited < Now().Hold; }
-	double WaitedFor() const { return Waited; }
+	double Elapsed() const { return Time; }
+	// what the killer does in this one (a clip of its own, and the moment of it); empty: it stands ready
+	const FString& Pose() const { return Now().Pose; }
+	double PoseTime() const;
 	// how fast the fight plays now
 	double Speed() const;
 	// one rendered frame: ClipTime is the killer's, in the fight
@@ -46,7 +48,11 @@ private:
 	struct FShot
 	{
 		double Starts = 0.0;         // the clip's time it begins at
-		double Hold = 0.0;           // seconds it stands at that moment first (a shot of a face before the move begins)
+		double Hold = 0.0;           // seconds it stands at that moment (an opening shot, before the move begins)
+		// while it stands: the killer's clip ("pose"), from this moment ("pose_from"), this fast ("pose_rate")
+		FString Pose;
+		double PoseFrom = 0.0;
+		FRange PoseRate{1.0, 1.0};
 		FRange Speed{1.0, 1.0};
 		// what it looks at: a bone of the killer's, of the victim's, or the middle of the two, so far (cm) above it. On
 		// the two, the camera stands back as far as it takes to have both in the picture (their heads and hips)
@@ -58,13 +64,15 @@ private:
 		FRange Along;                // cm the picture's middle is moved the killer's way ...
 		FRange Aside;                // ... and to the picture's own right (what it looks at stands in the left, whoever it is)
 		FRange Fov{35.0, 35.0};
+		bool bSnap = false;          // the camera goes most of its way at once, then hardly moves (else: evenly)
 		double Roll = 0.0;
 		double Blur = 1.0;           // how much is out of focus before and behind what it looks at (0: all sharp)
 		double Light = 0.0;          // a cold light of its own beside the camera, on the one it films (candelas)
 		FString Focus;               // "killer" / "victim": sharp on that one instead
 	};
 	const FShot& Now() const { return Shots[Current]; }
-	double Progress() const;   // 0..1 through the shot
+	double Progress() const;   // 0..1 through the shot ...
+	double Moved() const;      // ... and through the camera's own way
 
 	TArray<FShot> Shots;
 	double Ends = 0.0;         // the clip's time the last shot is through at

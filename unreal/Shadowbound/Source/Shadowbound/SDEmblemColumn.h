@@ -6,8 +6,8 @@
 
 class UTexture2D;
 
-// The select screen's middle column: a tile for each fighter with its weapon's emblem (a white icon,
-// data/ui/emblems/<character id>.png, drawn by tools/make_emblems.py; "random" on a slot without a fighter),
+// The select screen's middle column: a plaque for each fighter with its weapon forged on it
+// (data/ui/emblems/<character id>.png, drawn by tools/make_emblems.py; "random" on a slot without a fighter),
 // between the two fighters' pictures. It shines: a band of light crosses the tiles every few seconds, a wave from
 // the column's top left to its bottom right; a tile under a cursor glows and pulses in that side's colour (both
 // sides: purple); a side choosing its tile sets off a flash, a ring of light and sparkles.
@@ -43,14 +43,10 @@ private:
 	FSlateBrush LoadBrush(const FString& Name);
 	static bool Has(const FSlateBrush& Brush) { return Brush.GetResourceObject() != nullptr; }
 
-	struct FIcon
-	{
-		FSlateBrush Shape;   // white
-		FSlateBrush Light;   // its blurred copy, tinted behind it
-	};
-	TArray<FIcon> Icons;   // one per tile
+	TArray<FSlateBrush> Icons;   // one per tile
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> Textures;   // (kept loaded for the brushes)
+	FSlateBrush Blank;   // a tile's outline, white
 	FSlateBrush Glow;
 	FSlateBrush Sweep;
 	FSlateBrush Sparkle;

@@ -16,7 +16,7 @@ namespace
 	const FVector kStudio(0.0, 40000.0, -20000.0);   // far off the stage, below it
 	constexpr double kBooth = 600.0;
 	constexpr int32 kPictureSize = 160;
-	constexpr float kCaptureEvery = 1.f / 15.f;       // seconds between pictures
+	constexpr float kCaptureEvery = 1.f / 30.f;       // seconds between pictures (each fighter in turn)
 	constexpr double kDistance = 80.0;                 // camera to face
 
 	APointLight* SpawnLight(UWorld* World, const FVector& At, float Candelas, const FLinearColor& Color, float Radius)
@@ -96,17 +96,15 @@ UTexture* USDPortraitStudio::Add(UWorld* World, const FSDCharacterInfo& Info, in
 void USDPortraitStudio::Tick(float DeltaSeconds)
 {
 	SinceCapture += DeltaSeconds;
-	if (SinceCapture < kCaptureEvery)
+	if (SinceCapture < kCaptureEvery || Sitters.IsEmpty())
 	{
 		return;
 	}
 	SinceCapture = 0.f;
-	for (int32 i = 0; i < Sitters.Num(); ++i)
+	// one picture at a time, in turn: both in the same frame would hold that frame up
+	Next = (Next + 1) % Sitters.Num();
+	if (const int32 i = Next; Sitters[i] && Cameras[i])
 	{
-		if (!Sitters[i] || !Cameras[i])
-		{
-			continue;
-		}
 		// the camera follows the head (it moves with the stance), a little below it, looking slightly up
 		const FVector Head = Sitters[i]->HeadLocation();
 		// a little above the guard, so the raised fists stay under the face

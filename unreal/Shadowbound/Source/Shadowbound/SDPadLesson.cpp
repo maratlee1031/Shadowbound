@@ -2,44 +2,37 @@
 
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
+#include "SDControls.h"
 #include "SDCoreIncludes.h"
 #include "SDFiles.h"
+#include "SDPadPicture.h"
 #include "SDScreenWidget.h"
 
 namespace
 {
 	using namespace sd::fight;
 
-	// the pad: data/ui/pad.png (made by tools/make_pad_diagram.py), 1570 x 1180, drawn this wide
-	constexpr float kPictureWidth = 1570.f;
-	constexpr float kPictureHeight = 1180.f;
+	// the pad (FSDPadPicture: the kind the player holds), drawn this wide
+	constexpr float kPictureWidth = float(FSDPadPicture::kWidth);
+	constexpr float kPictureHeight = float(FSDPadPicture::kHeight);
 	constexpr float kPadWidth = 340.f;
 	constexpr float kBottom = 18.f;      // from the foot of the screen
 	constexpr float kRowAbove = 64.f;    // the name and notation row's middle, above the pad (clear of LT / RT)
 	constexpr float kCheerSeconds = 1.f;
 
-	// where things are on the picture, in its own pixels
-	const FVector2D kStick(413.f, 368.f);
 	constexpr float kStickTravel = 62.f;   // how far the knob goes from the middle
-	struct FFace { uint8 Bit; const TCHAR* Letter; FVector2D At; FLinearColor Colour; };
-	const FFace kFaces[] = {
-		{kButton1, TEXT("X"), FVector2D(1065.f, 367.f), FLinearColor(0.24f, 0.47f, 0.78f)},
-		{kButton2, TEXT("Y"), FVector2D(1168.f, 268.f), FLinearColor(0.84f, 0.69f, 0.24f)},
-		{kButton3, TEXT("A"), FVector2D(1168.f, 469.f), FLinearColor(0.37f, 0.67f, 0.31f)},
-		{kButton4, TEXT("B"), FVector2D(1272.f, 367.f), FLinearColor(0.78f, 0.24f, 0.22f)},
-	};
-	struct FShoulder { uint8 Bit; const TCHAR* Name; FVector2D At; };
-	const FShoulder kShoulders[] = {
-		{kThrow, TEXT("LB"), FVector2D(430.f, 70.f)},
-		{kBlock, TEXT("RT"), FVector2D(1270.f, -40.f)},
-		{kSuper, TEXT("R3"), FVector2D(970.f, 655.f)},   // (the right stick, clicked)
-	};
 
 	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	const FLinearColor kGrey(0.58f, 0.58f, 0.6f);
 	const FLinearColor kDark(0.05f, 0.05f, 0.06f);
 	const FLinearColor kRed(0.9f, 0.1f, 0.08f);
 	const FLinearColor kStickLit(1.f, 0.55f, 0.1f);
+
+	// (the PlayStation's signs are not in the menu's font)
+	FSlateFontInfo NameFont(ESDPadButton Button, int32 Size)
+	{
+		return SDPadLook::IsFace(Button) ? USDScreenWidget::BodyFont(Size) : USDScreenWidget::MenuFont(Size, true);
+	}
 
 	FLinearColor Faded(FLinearColor C, float Alpha)
 	{
@@ -59,7 +52,13 @@ namespace
 void USDPadLesson::NativeConstruct()
 {
 	Super::NativeConstruct();
-	PadPicture = FImageUtils::ImportFileAsTexture2D(FSDFiles::At(TEXT("ui/pad.png")));
+	ShowPadOf(FSDControls::Get().PadKind(0));
+}
+
+void USDPadLesson::ShowPadOf(ESDPadKind InKind)
+{
+	Kind = InKind;
+	PadPicture = FImageUtils::ImportFileAsTexture2D(FSDFiles::At(FSDPadPicture::Of(Kind).File));
 	if (PadPicture)
 	{
 		PadBrush.SetResourceObject(PadPicture);
@@ -83,6 +82,50 @@ void USDPadLesson::ShowPress(const FSDPadPress& Press, int32 InPart)
 	Part = InPart;
 }
 
+void USDPadLesson::SetCourse(int32 Step, int32 Steps, const FString& Why, int32 InTimesDone, int32 InTimes)
+{
+	CourseStep = Step;
+	CourseSteps = Steps;
+	CourseWhy = Why;
+	TimesDone = InTimesDone;
+	Times = InTimes;
+}
+
+void USDPadLesson::EndCourse()
+{
+	bCourseOver = true;
+}
+
+void USDPadLesson::DrawCourse(const FSDHudCanvas& Canvas) const
+{
+	const float Middle = float(Canvas.Size().X) / 2.f;
+	constexpr float Top = 205.f;
+	constexpr float Width = 1000.f;
+	Canvas.Box(FVector2D(Middle - Width / 2.f, Top), FVector2D(Width, bCourseOver ? 176.f : 150.f), FLinearColor(0.02f, 0.02f, 0.025f, 0.78f));
+	Canvas.Box(FVector2D(Middle - Width / 2.f, Top), FVector2D(Width, 3.f), kRed);
+	const FVector2D Centred(0.5f, 0.5f);
+	if (bCourseOver)
+	{
+		Canvas.Text(TEXT("YOU ARE READY"), USDScreenWidget::MenuFont(46, true, 80), FVector2D(Middle, Top + 48.f), kWhite, Centred);
+		Canvas.Text(TEXT("There is more under Learn: Combo Trainer shows every move of every fighter"), USDScreenWidget::MenuFont(20), FVector2D(Middle, Top + 96.f), kGrey, Centred);
+		Canvas.Text(USDScreenWidget::WithButtons(TEXT("{A}   Fight the CPU               {B}   Main menu")), USDScreenWidget::MenuFont(22, true), FVector2D(Middle, Top + 140.f), kWhite, Centred);
+		return;
+	}
+	Canvas.Text(FString::Printf(TEXT("HOW TO PLAY     %d / %d"), CourseStep, CourseSteps), USDScreenWidget::MenuFont(16, true, 160), FVector2D(Middle, Top + 24.f), kGrey, Centred);
+	Canvas.Text(Title, USDScreenWidget::MenuFont(42, true, 40), FVector2D(Middle, Top + 66.f), kWhite, Centred);
+	Canvas.Text(CourseWhy, USDScreenWidget::MenuFont(21), FVector2D(Middle, Top + 110.f), FLinearColor(0.82f, 0.82f, 0.84f), Centred);
+	// how often it has been done of how often it has to be
+	constexpr float Pip = 14.f;
+	constexpr float PipStep = 26.f;
+	for (int32 i = 0; i < Times; ++i)
+	{
+		const float X = Middle + (float(i) - 0.5f * float(Times - 1)) * PipStep;
+		Canvas.Circle(FVector2D(X, Top + 136.f), Pip, i < TimesDone ? kRed : FLinearColor(1.f, 1.f, 1.f, 0.25f), 1);
+	}
+	const FString Skip = FSDControls::Get().OnKeyboard(0) ? FString(TEXT("Tab")) : SDPadLook::NameOf(ESDPadButton::View, Kind);
+	Canvas.Text(FString::Printf(TEXT("%s   Skip this step"), *Skip), USDScreenWidget::MenuFont(16), FVector2D(Middle + Width / 2.f - 20.f, Top + 24.f), kGrey, FVector2D(1.f, 0.5f));
+}
+
 void USDPadLesson::Cheer(int32 Count)
 {
 	Done = Count;
@@ -92,6 +135,11 @@ void USDPadLesson::Cheer(int32 Count)
 void USDPadLesson::Advance(float DeltaSeconds)
 {
 	CheerLeft = FMath::Max(0.f, CheerLeft - DeltaSeconds);
+	bKeys = FSDControls::Get().OnKeyboard(0);
+	if (!bKeys && FSDControls::Get().PadKind(0) != Kind)
+	{
+		ShowPadOf(FSDControls::Get().PadKind(0));   // (another pad was picked up)
+	}
 	FVector2D Target(Now.StickX, -Now.StickY);   // (the picture's y goes down)
 	if (!Target.IsNearlyZero())
 	{
@@ -106,13 +154,28 @@ void USDPadLesson::Draw(const FSDHudCanvas& Canvas) const
 	{
 		return;
 	}
+	if (CourseStep > 0)
+	{
+		DrawCourse(Canvas);
+		if (bCourseOver)
+		{
+			return;
+		}
+	}
 	const FVector2D Size = Canvas.Size();
 	const float Scale = kPadWidth / kPictureWidth;
 	const float PadHeight = kPictureHeight * Scale;
 	const float Left = float(Size.X) / 2.f - kPadWidth / 2.f;
 	const float Top = float(Size.Y) - kBottom - PadHeight;
-	DrawPad(Canvas, Left, Top, Scale);
-	const float RowY = Top - kRowAbove;
+	if (bKeys)
+	{
+		DrawKeys(Canvas, float(Size.X) / 2.f, float(Size.Y) - kBottom);
+	}
+	else
+	{
+		DrawPad(Canvas, Left, Top, Scale);
+	}
+	const float RowY = bKeys ? float(Size.Y) - kBottom - 200.f : Top - kRowAbove;
 	DrawRow(Canvas, float(Size.X) / 2.f, RowY);
 	if (!Note.IsEmpty())
 	{
@@ -137,28 +200,29 @@ void USDPadLesson::DrawPad(const FSDHudCanvas& Canvas, float Left, float Top, fl
 	{
 		Canvas.Image(PadBrush, Origin, FVector2D(kPictureWidth, kPictureHeight) * Scale, FLinearColor::White);
 	}
-	// the face buttons held: the button filled in its colour, a glow round it
-	for (const FFace& F : kFaces)
+	// each action's button, by its name on this pad, lit while it is held
+	const FSDPadPicture& Picture = FSDPadPicture::Of(Kind);
+	for (int32 a = 0; a < kSDPadActions; ++a)
 	{
-		if (!(Now.Buttons & F.Bit))
+		const ESDPadButton Button = FSDBindings::Get().Pad(ESDAction(a));
+		const bool bLit = (Now.Buttons & FSDBindings::BitOf(ESDAction(a))) != 0;
+		const FString Name = SDPadLook::NameOf(Button, Kind);
+		const FVector2D Spot = At(Picture.At(Button));
+		const FLinearColor Colour = SDPadLook::ColourOf(Button, Kind);
+		if (SDPadLook::IsFace(Button))
 		{
+			if (bLit) Canvas.Circle(Spot, 170.f * Scale, Faded(Colour, 0.35f), 1);
+			Canvas.Circle(Spot, 100.f * Scale, bLit ? Colour : FLinearColor(0.06f, 0.06f, 0.07f), 2);
+			Canvas.Text(Name, NameFont(Button, 15), Spot, bLit ? kDark : Colour, FVector2D(0.5f, 0.5f));
 			continue;
 		}
-		Canvas.Circle(At(F.At), 170.f * Scale, Faded(F.Colour, 0.35f), 1);
-		Canvas.Circle(At(F.At), 100.f * Scale, F.Colour, 2);
-		Canvas.Text(F.Letter, USDScreenWidget::MenuFont(17, true), At(F.At), kDark, FVector2D(0.5f, 0.5f));
-	}
-	// the shoulder buttons and triggers: a cap each, lit when held
-	for (const FShoulder& S : kShoulders)
-	{
-		const bool bLit = (Now.Buttons & S.Bit) != 0;
 		const FVector2D CapSize(54.f, 28.f);
-		Canvas.Box(At(S.At) - CapSize / 2.f, CapSize, bLit ? kWhite : FLinearColor(0.08f, 0.08f, 0.09f, 0.75f), 1);
-		Canvas.Text(S.Name, USDScreenWidget::MenuFont(15, true), At(S.At), bLit ? kDark : kGrey, FVector2D(0.5f, 0.5f));
+		Canvas.Box(Spot - CapSize / 2.f, CapSize, bLit ? kWhite : FLinearColor(0.08f, 0.08f, 0.09f, 0.75f), 1);
+		Canvas.Text(Name, USDScreenWidget::MenuFont(15, true), Spot, bLit ? kDark : kGrey, FVector2D(0.5f, 0.5f));
 	}
 	// the left stick: its knob pushed the way the move wants, lit while it is
 	const bool bPushed = Now.StickX != 0 || Now.StickY != 0;
-	const FVector2D Knob2D = At(kStick + Knob * kStickTravel);
+	const FVector2D Knob2D = At(FSDPadPicture::Of(Kind).LeftStick + Knob * kStickTravel);
 	if (bPushed)
 	{
 		Canvas.Circle(Knob2D, 190.f * Scale, Faded(kStickLit, 0.3f), 1);
@@ -167,6 +231,37 @@ void USDPadLesson::DrawPad(const FSDHudCanvas& Canvas, float Left, float Top, fl
 	if (bPushed)
 	{
 		Canvas.Text(Arrow(Now.StickX, Now.StickY), USDScreenWidget::IconFont(14), Knob2D, kDark, FVector2D(0.5f, 0.5f));
+	}
+}
+
+void USDPadLesson::DrawKeys(const FSDHudCanvas& Canvas, float CentreX, float Foot) const
+{
+	constexpr float Cap = 46.f, Gap = 6.f, Name = 18.f, Column = 82.f;
+	const FSDControls& Controls = FSDControls::Get();
+	auto Key = [&](ESDAction Action, const FVector2D& Middle, bool bLit)
+	{
+		const FString Label = Controls.Label(0, Action);
+		const FVector2D Size(FMath::Max(Cap, float(FSDHudCanvas::Measure(Label, USDScreenWidget::MenuFont(17, true)).X) + 16.f), Cap);
+		Canvas.Box(Middle - Size / 2.f, Size, bLit ? kStickLit : FLinearColor(0.05f, 0.05f, 0.06f, 0.85f), 1);
+		Canvas.Text(Label, USDScreenWidget::MenuFont(17, true), Middle, bLit ? kDark : kWhite, FVector2D(0.5f, 0.5f));
+	};
+	Canvas.Box(FVector2D(CentreX - 300.f, Foot - 158.f), FVector2D(600.f, 158.f), FLinearColor(0.02f, 0.02f, 0.025f, 0.6f));
+	// walking, jumping and crouching, as they lie on the keyboard
+	const FVector2D Down(CentreX - 200.f, Foot - 52.f);
+	Key(ESDAction::Up, Down - FVector2D(0.f, Cap + Gap), Now.StickY > 0);
+	Key(ESDAction::Down, Down, Now.StickY < 0);
+	Key(ESDAction::Left, Down - FVector2D(Cap + Gap, 0.f), Now.StickX < 0);
+	Key(ESDAction::Right, Down + FVector2D(Cap + Gap, 0.f), Now.StickX > 0);
+	// the rest, each with what it does under it
+	struct FPlace { ESDAction Action; const TCHAR* Does; int32 Column, Row; };
+	static const FPlace Places[] = {
+		{ESDAction::FrontPunch, TEXT("PUNCH"), 0, 0}, {ESDAction::BackPunch, TEXT("PUNCH"), 1, 0}, {ESDAction::Block, TEXT("BLOCK"), 2, 0}, {ESDAction::Boost, TEXT("BOOST"), 3, 0},
+		{ESDAction::FrontKick, TEXT("KICK"), 0, 1}, {ESDAction::BackKick, TEXT("KICK"), 1, 1}, {ESDAction::Throw, TEXT("THROW"), 2, 1}};
+	for (const FPlace& P : Places)
+	{
+		const FVector2D Middle(CentreX - 20.f + float(P.Column) * Column, Foot - 128.f + float(P.Row) * (Cap + Name + Gap));
+		Key(P.Action, Middle, (Now.Buttons & FSDBindings::BitOf(P.Action)) != 0);
+		Canvas.Text(P.Does, USDScreenWidget::MenuFont(11, true), Middle + FVector2D(0.f, Cap / 2.f + 9.f), kGrey, FVector2D(0.5f, 0.5f));
 	}
 }
 
@@ -246,35 +341,31 @@ float USDPadLesson::DrawPress(const FSDHudCanvas& Canvas, const FSDPadPress& Pre
 			One(Press.StickX, 0);
 		}
 	}
-	// the shoulders and triggers as caps (LT before RT), then the face buttons as discs
-	for (const FShoulder& S : kShoulders)
+	// the buttons by their names on what the player holds: a face button as a disc, the others and keys as caps
+	for (int32 a = kSDPadActions - 1; a >= 0; --a)
 	{
-		if (!(Press.Buttons & S.Bit))
+		const ESDAction Action = ESDAction(a);
+		if (!(Press.Buttons & FSDBindings::BitOf(Action)))
 		{
 			continue;
 		}
 		Join();
-		const float W = 50.f;
-		if (bDraw)
+		const ESDPadButton Button = FSDBindings::Get().Pad(Action);
+		const FString Name = FSDControls::Get().Label(0, Action);
+		const bool bDisc = !bKeys && SDPadLook::IsFace(Button);
+		const float W = bDisc ? Disc : FMath::Max(Disc, 24.f + float(FSDHudCanvas::Measure(Name, USDScreenWidget::MenuFont(15, true)).X));
+		const FVector2D Middle = At + FVector2D(X + W / 2.f, 0.f);
+		if (bDraw && bDisc)
 		{
-			Canvas.Box(At + FVector2D(X, -14.f), FVector2D(W, 28.f), Faded(kWhite, Alpha), 1);
-			Canvas.Text(S.Name, USDScreenWidget::MenuFont(15, true), At + FVector2D(X + W / 2.f, 0.f), kDark, FVector2D(0.5f, 0.5f));
+			Canvas.Circle(Middle, Disc, Faded(SDPadLook::ColourOf(Button, Kind), Alpha), 1);
+			Canvas.Text(Name, NameFont(Button, 17), Middle, Faded(kDark, FMath::Max(Alpha, 0.6f)), FVector2D(0.5f, 0.5f));
+		}
+		else if (bDraw)
+		{
+			Canvas.Box(At + FVector2D(X, -15.f), FVector2D(W, 30.f), Faded(kWhite, Alpha), 1);
+			Canvas.Text(Name, USDScreenWidget::MenuFont(15, true), Middle, kDark, FVector2D(0.5f, 0.5f));
 		}
 		X += W;
-	}
-	for (const FFace& F : kFaces)
-	{
-		if (!(Press.Buttons & F.Bit))
-		{
-			continue;
-		}
-		Join();
-		if (bDraw)
-		{
-			Canvas.Circle(At + FVector2D(X + Disc / 2.f, 0.f), Disc, Faded(F.Colour, Alpha), 1);
-			Canvas.Text(F.Letter, USDScreenWidget::MenuFont(17, true), At + FVector2D(X + Disc / 2.f, 0.f), Faded(kDark, FMath::Max(Alpha, 0.6f)), FVector2D(0.5f, 0.5f));
-		}
-		X += Disc;
 	}
 	return X;
 }

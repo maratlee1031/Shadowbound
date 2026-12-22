@@ -66,9 +66,12 @@ public:
 	TObjectPtr<USkeletalMeshComponent> Look;
 	USkeletalMeshComponent* Shown() const { return Look ? Look.Get() : Mesh.Get(); }
 	// attaches a prop (a sword) at a socket of the mesh, without its parts whose material name contains any of `HideWords`
+	// the clip whose fingers hold the weapons (before AddProp)
+	void HoldAs(const FString& Clip) { HoldClip = Clip; }
 	void AddProp(const struct FSDPropInfo& Prop, const TArray<FString>& HideWords);
 	// after its props: a light of this colour on its weapons or fists (USDWeaponGlow)
 	void AddGlow(const FLinearColor& Colour);
+	void LightWeapons(bool bOn);   // (USDWeaponGlow::SetLit)
 	// called when it turns round (its mirroring changes in one picture)
 	FSimpleMulticastDelegate OnTurned;
 	// the boost's light round the body's outline, in the glow's colour: on while the fighter is boosted
@@ -138,6 +141,7 @@ private:
 	bool bHasLoc = false;
 	double ShieldHeight = 110.0;
 	UAnimSequence* Clip(const FString& Name);
+	FString HoldClip;
 
 	FString AnimFolder;
 	double BodyScale = 1.0;
@@ -158,6 +162,18 @@ private:
 	FString WeaponClipFrom, WeaponClipTo;
 	TMap<FString, FString> WeaponClipPaths;
 	void ShowWeapon(const FString& BodyClip, float Time);
+	// a blade in a hand: how it hangs there, and the middle of that fist
+	struct FHeld
+	{
+		TWeakObjectPtr<UMeshComponent> Blade;
+		FName Hand;
+		FTransform Held, Fist;
+		bool bSheathed = false;
+		FTransform Entered;   // ... on the scabbard's bone as it went in
+	};
+	TArray<FHeld> InHands;
+	// every blade as the clip has it at the moment drawn: turned over in the hand, or in its scabbard (FSDWeaponPlay)
+	void HandleBlades();
 	void ShowAfterFight(USkeletalMeshComponent* Body);   // its pose is worked out once the GameMode has ticked
 	void TintModel(USkeletalMeshComponent* Body) const;   // its colour (the mannequin's materials take one)
 	FLinearColor BodyTint = FLinearColor::White;

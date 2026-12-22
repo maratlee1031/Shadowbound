@@ -15,8 +15,8 @@ public:
 	// the grip's two ends as the right hand's bone has them: the pommel's, and the guard's
 	FSDHandGrip(const FVector& InPommel, const FVector& InGuard) : Pommel(InPommel), Guard(InGuard), bHeld(true) {}
 
-	// changes the left arm of `Pose`
-	void Apply(FPoseContext& Pose) const;
+	// changes the left arm of `Pose`; Most: no more than this share of the way (0: the clip's own)
+	double Apply(FPoseContext& Pose, double Most = 1.0) const;   // (how far it went: 0..1)
 
 private:
 	// where a fist is and which way it holds a thing (from the little finger to the first)

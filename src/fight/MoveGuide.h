@@ -77,6 +77,13 @@ private:
     std::shared_ptr<const LessonGoal> goal_;
 };
 
+// One step of the beginners' course: a lesson, how often it has to be done, and what it is for, in a line
+struct CourseStep {
+    MoveLesson lesson;
+    int times = 1;
+    std::string why;
+};
+
 // A character's moves as lessons, from the first thing to learn on: getting about, the guard, the boost, the
 // executions, the specials, the kombo strings, the throws, the dash attack, the jump attacks and the plain buttons. A kombo's beat is found by playing it in a fight, each button pressed as the attack
 // before it comes out, so its lesson keeps the rhythm the fight wants.
@@ -84,11 +91,16 @@ class MoveGuide {
 public:
     MoveGuide(const KombatLibrary& lib, const std::string& character);
     const std::vector<MoveLesson>& lessons() const { return lessons_; }
+    // the course for one who has never played a fighting game: getting about, a punch, a kick, the guards, a throw. No
+    // strings, no specials
+    std::vector<CourseStep> course() const;
 
     // how far apart the fighters stand while a kombo's beat is found (and in the guide's tests)
     static constexpr double kDistance = 110.0;
 
 private:
+    static MoveLesson walking(bool back);
+    const MoveLesson* lesson(MoveLesson::Kind kind, const std::string& title) const;   // nullptr: this one hasn't got it
     void addMovement();
     void addDefence();
     void addBoost();

@@ -3,9 +3,6 @@
   "twinblast": {"glow": "A35CFF", "idle": "AS_Idle_Seq", "taunt": "ANIM_equip_equip01"},
   "oni": {"glow": "FF4426", "closeUpLift": 8, "taunt": "Nodachi_AS_Buff_Seq", "idle": "Frank_RPG_Katana_Stance1_Idle", "hostIdle": "Frank_Sword2_Equip_Idle"},
   "cyborg": {"glow": "2CFFB0", "taunt": "Dagger_Rogue_taunt1", "idle": "Frank_RPG_Assassin_Equip_Idle"},
-  "gideon": {"taunt": "Frank_FS3_Provoke", "idle": "MT_idle01_normal"},
-  "revenant": {"taunt": "Frank_FS3_Provoke", "idle": "MT_idle01_normal"},
-  "yin": {"taunt": "Frank_FS3_Provoke", "idle": "MT_idle01_normal"},
   "monk": {"glow": "FFB020", "closeUpLift": 6, "taunt": "Kungfu_Idle_to_Idle_Combat_Seq", "idle": "Kungfu_Idle_Seq"},
   "knight": {"glow": "DCE6FF", "taunt": "Frank_RPG_Warrior_Equip", "idle": "Frank_RPG_Warrior_Idle"}
 }

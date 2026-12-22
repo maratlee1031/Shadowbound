@@ -21,6 +21,8 @@ void FSDScriptedRun::Read(const TCHAR* CommandLine)
 	FParse::Value(CommandLine, TEXT("sdshotsfrom="), ShotFrom);
 	FParse::Value(CommandLine, TEXT("sdframes="), MaxFrames);
 	ShotDir = FPaths::ProjectSavedDir() / TEXT("Shots");
+	bGrip = FParse::Param(FCommandLine::Get(), TEXT("sdgrip"));
+	FParse::Value(FCommandLine::Get(), TEXT("sdshotdir="), ShotDir);   // (two runs at once: a folder each)
 	bBones = FParse::Param(CommandLine, TEXT("sdbones"));
 	FString Text;
 	if (FParse::Value(CommandLine, TEXT("sdpreview="), Text, false))
@@ -70,6 +72,50 @@ void FSDScriptedRun::AfterFightFrame()
 		}
 		FPlatformMisc::RequestExit(false, TEXT("SD script done"));
 	}
+}
+
+bool FSDScriptedRun::StepGrip(ASDFighterActor* Body, FVector& OutLoc, FRotator& OutRot)
+{
+	static const bool bFar = FParse::Param(FCommandLine::Get(), TEXT("sdgripfar"));   // (the whole body, from the front of the stage)
+	const int32 kSettle = bFar ? 14 : 24;   // frames for each view
+	const int32 kViews = bFar ? 1 : 3;
+	TArray<FName> Hands;
+	for (USceneComponent* C : Body->Shown()->GetAttachChildren())
+	{
+		if (C && C->GetAttachSocketName().ToString().StartsWith(TEXT("hand"))) Hands.AddUnique(C->GetAttachSocketName());
+	}
+	const int32 View = FramesRun / kSettle;
+	if (bFar) Hands.SetNum(FMath::Min(Hands.Num(), 1));
+	const int32 PerClip = FMath::Max(1, Hands.Num() * kViews);
+	if (Hands.Num() == 0 || View / PerClip >= Preview.Num())
+	{
+		FPlatformMisc::RequestExit(false, TEXT("SD grips done"));
+		return false;
+	}
+	const FString Name = Preview[View / PerClip];
+	Body->SetActorLocation(FVector::ZeroVector);
+	Body->ShowClip(Name, 0.4f * Body->ClipLength(Name), uint32(View / PerClip));
+	// the fist: X along what it holds, Z the way the knuckles point
+	FTransform Fist;
+	const FName Hand = Hands[View % PerClip / kViews];
+	ASDFighterActor::HoldFrame(Body->Shown(), Hand, TEXT("fist"), Fist);
+	Fist = Fist * Body->Shown()->GetSocketTransform(Hand);
+	const FVector Sides[3] = {Fist.GetUnitAxis(EAxis::Z), Fist.GetUnitAxis(EAxis::Y), -Fist.GetUnitAxis(EAxis::Y)};
+	const FVector Along = Fist.GetUnitAxis(EAxis::X);
+	const FVector From = (Sides[View % kViews] + 0.25 * Along).GetSafeNormal();
+	OutLoc = Fist.GetLocation() + From * 95.0;
+	OutRot = FRotationMatrix::MakeFromXZ(-From, Along).Rotator();
+	if (bFar)
+	{
+		OutLoc = FVector(0.0, 420.0, 110.0);
+		OutRot = FRotator(0.0, -90.0, 0.0);
+	}
+	if (FramesRun % kSettle == kSettle - 2)
+	{
+		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/g%03d_%s_%s_%d.png"), *ShotDir, View, *Name, *Hand.ToString(), View % kViews), false, false);
+	}
+	++FramesRun;
+	return true;
 }
 
 bool FSDScriptedRun::StepPreview(ASDFighterActor* Body, FVector& OutFocus, FString& OutLabel)

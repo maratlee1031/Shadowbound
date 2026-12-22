@@ -49,8 +49,8 @@ void USDPauseWidget::BuildLayout(UCanvasPanel* Root)
 	Ask = AddText(Root, TEXT(""), MenuFont(17, true, 200), kRed, kTopLeft,
 		FVector2D(kColumn + 24.0, kChoicesTop + kChoiceCount * kChoiceStep + 14.0), kLeft);
 
-	AddText(Root, TEXT("UP DOWN   CHOOSE          A / ENTER   CONFIRM          B / ESC / START   RESUME"), MenuFont(17, false, 40),
-		kGrey, FVector2D(0.0, 1.0), FVector2D(80.0, -36.0), FVector2D(0.0, 0.5));
+	AddHint(AddText(Root, TEXT(""), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0), FVector2D(80.0, -36.0), FVector2D(0.0, 0.5)),
+		TEXT("UP DOWN   CHOOSE          {A}   CONFIRM          {B}   RESUME"));
 	Refresh();
 	Root->SetRenderOpacity(0.f);
 }
@@ -72,7 +72,7 @@ void USDPauseWidget::Refresh()
 		SetTextColor(Choices[i], i == Choice ? kRed : kWhite);
 		ChoiceBars[i]->SetBrushColor(i == Choice ? kRed : FLinearColor::Transparent);
 	}
-	SetText(Ask, Armed < 0 ? FString() : FString(TEXT("PRESS A AGAIN TO LEAVE THE MATCH")));
+	SetText(Ask, Armed < 0 ? FString() : WithButtons(TEXT("PRESS {A} AGAIN TO LEAVE THE MATCH")));
 }
 
 void USDPauseWidget::Choose()

@@ -23,13 +23,15 @@ struct FSDPlaceTuning
 	float Fog = 1.f;               // its height fog this many times as thick
 	double LampShadowsWithin = 0.0;   // cm from the middle of the stage: point lights further away cast no shadows
 									  // (0: all of them as they are)
+	int32 ShadowLamps = 0;            // no more of its lamps than this cast shadows: the ones nearest the middle of the
+									  // stage, the little ones inside a lantern left out (0: any number)
 	bool bVirtualShadows = false;     // its shadows as virtual shadow maps: only what moves is drawn again each frame.
 									  // For a place of many lamps (DOJO: 25 -> 51 frames a second on the RTX 3060);
 									  // one with few is faster without
 
 	bool IsUntouched() const
 	{
-		return Exposure == 0.f && Contrast == 1.f && Saturation == 1.f && WhiteTemp <= 0.f && Fog == 1.f && LampShadowsWithin <= 0.0;
+		return Exposure == 0.f && Contrast == 1.f && Saturation == 1.f && WhiteTemp <= 0.f && Fog == 1.f && LampShadowsWithin <= 0.0 && ShadowLamps <= 0;
 	}
 };
 

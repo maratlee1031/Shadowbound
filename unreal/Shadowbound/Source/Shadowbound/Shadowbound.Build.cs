@@ -23,6 +23,9 @@ public class Shadowbound : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "Json" });
 		// effects: Niagara systems, geometry caches (the Alembic blood) and the light behind a swing (USDSwingTrail)
 		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache", "IKRig", "ProceduralMeshComponent" });
+		// pads that are not Xbox ones (FSDPadDevices)
+		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new string[] { "dinput8.lib", "dxguid.lib" });
+		PrivateDependencyModuleNames.Add("ApplicationCore");
 		// how many shaders are still being made ready (FSDLoadingScreen)
 		PrivateDependencyModuleNames.Add("RHI");
 		// the two-bone solver that keeps the feet on their spot (FSDFootPlant)

@@ -1,5 +1,8 @@
 #include "SDRoundManager.h"
 
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
 #include "SDFateStage.h"
 #include "SDFightHUDWidget.h"
 #include "SDWordBoard.h"
@@ -24,7 +27,9 @@ void USDRoundManager::Begin(ISDFightHost* InHost, USDFightHUDWidget* InHud, cons
 		Board->Begin(Hud->GetWorld());
 	}
 	RoundsToWin = FMath::Max(1, Setup.RoundsToWin);
-	RoundSeconds = float(FMath::Max(10, Setup.RoundSeconds));
+	int32 Seconds = Setup.RoundSeconds;
+	FParse::Value(FCommandLine::Get(), TEXT("sdroundtime="), Seconds);   // (testing: short rounds)
+	RoundSeconds = float(FMath::Max(10, Seconds));
 	Host->SetAutoRestart(false);
 	Host->AddFightObserver(this);
 	Round = 1;
@@ -201,6 +206,12 @@ void USDRoundManager::EndRound(int32 RoundWinner, ESDFinishKind Kind, float InWa
 	{
 		++Won[RoundWinner];
 	}
+	else if (Won[0] + 1 < RoundsToWin && Won[1] + 1 < RoundsToWin)
+	{
+		// a draw counts as a round for both. One that would decide the match for both is fought again instead
+		++Won[0];
+		++Won[1];
+	}
 	if (!bKilled && Won[0] < RoundsToWin && Won[1] < RoundsToWin)
 	{
 		Darken();   // who won is said on the dark stage (after an execution, and for the match's result, the picture stays as it is)
@@ -341,13 +352,28 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		{
 			Host->SetFightPaused(true);
 			Say(ESDAnnounceStyle::Plain, TEXT("TIME"), 2.f, TEXT("Time"));
-			const int32 H0 = S.Fighters[0].Health, H1 = S.Fighters[1].Health;
-			EndRound(H0 == H1 ? -1 : (H0 > H1 ? 0 : 1), ESDFinishKind::TimeOver, 2.5f);
+			// whoever has more of its own health left (they do not all start with the same)
+			const int32 H0 = S.Fighters[0].Health * S.Fighters[1].MaxHealth, H1 = S.Fighters[1].Health * S.Fighters[0].MaxHealth;
+			TimeWinner = H0 == H1 ? -1 : (H0 > H1 ? 0 : 1);
+			bSayTimeWinner = TimeWinner < 0 || Won[TimeWinner] + 1 < RoundsToWin;   // (the match's: the result says it)
+			EndRound(TimeWinner, ESDFinishKind::TimeOver, bSayTimeWinner ? 4.6f : 2.5f);
 		}
 		break;
 	}
 
 	case EPhase::RoundOver:
+		if (bSayTimeWinner && PhaseTime >= 2.1f)
+		{
+			bSayTimeWinner = false;
+			if (TimeWinner >= 0)
+			{
+				SayWinner(TimeWinner, S, 2.2f);
+			}
+			else
+			{
+				Say(ESDAnnounceStyle::Plain, TEXT("DRAW"), 2.2f, FString());
+			}
+		}
 		if (PhaseTime >= Wait)
 		{
 			const int32 Leader = Won[0] >= RoundsToWin ? 0 : (Won[1] >= RoundsToWin ? 1 : -1);

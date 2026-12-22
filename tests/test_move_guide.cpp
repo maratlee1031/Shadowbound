@@ -203,3 +203,15 @@ TEST("move guide: the guard's partner attacks only for a guard, and a player who
     CHECK(fight.fighter(0).health() < health);
     CHECK(!block->doneBy(fight.fighter(0)));
 }
+
+TEST("move guide: the beginners' course teaches everybody the same basics, and each step can be done") {
+    for (const char* id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
+        const std::vector<CourseStep> steps = MoveGuide(kombat(), id).course();
+        CHECK_EQ(steps.size(), std::size_t{11});
+        for (const CourseStep& s : steps) {
+            CHECK(!s.why.empty() && s.times > 0);
+            CHECK(s.lesson.kind != MoveLesson::Kind::Kombo && s.lesson.kind != MoveLesson::Kind::Special);
+            CHECK(plays(id, s.lesson));
+        }
+    }
+}

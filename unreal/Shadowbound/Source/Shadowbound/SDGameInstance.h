@@ -25,8 +25,8 @@ struct FSDMatchSetup
 	FString Characters[2] = {TEXT("murdock"), TEXT("murdock")};   // character ids in data/kombat.json
 	FString Stage = TEXT("dojo");   // the place (FSDPlace::Main)
 	bool bVersusCpu = true;    // the right side is played by the computer
-	bool bPractice = false;    // training: the right side is a dummy that never runs out of health
-	bool bLessons = false;     // ... with the move lessons (a list of the moves, a pad showing how to do each)
+	bool bPractice = false;    // lessons: the right side is a dummy that never runs out of health (a list of the moves, a pad showing how to do each)
+	bool bTutorial = false;    // ... the beginners' course instead of the list
 	int32 CpuLevel = 1;        // 0 easy, 1 normal, 2 hard
 	int32 RoundsToWin = 2;     // best of three
 	int32 RoundSeconds = 90;

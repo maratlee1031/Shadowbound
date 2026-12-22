@@ -77,6 +77,17 @@ private:
     std::string state_;
 };
 
+// going forward or back on its feet
+class WalkGoal : public LessonGoal {
+public:
+    explicit WalkGoal(bool back) : back_(back) {}
+    bool reachedBy(const Fighter& f) const override {
+        return f.canAct() && !f.crouching() && !f.airborne() && f.stickForward() == (back_ ? -1 : 1);
+    }
+private:
+    bool back_;
+};
+
 class CrouchGoal : public LessonGoal {
 public:
     bool reachedBy(const Fighter& f) const override { return f.canAct() && f.crouching() && !f.blocking(); }
@@ -200,6 +211,53 @@ MoveLesson& MoveGuide::addPress(MoveLesson::Kind kind, const std::string& title,
     l.moments.push_back({press.dir, press.buttons, frames, 0});
     l.moments.push_back({5, 0, kTail, -1});
     return l;
+}
+
+MoveLesson MoveGuide::walking(bool back) {
+    MoveLesson l;
+    l.kind = MoveLesson::Kind::Movement;
+    l.title = back ? "Walk Back" : "Walk Forward";
+    l.goal_ = std::make_shared<WalkGoal>(back);
+    const int dir = back ? 4 : 6;
+    l.notation.push_back({dir, 0});
+    l.moments.push_back({dir, 0, kHeld, 0});
+    l.moments.push_back({5, 0, kTail, -1});
+    return l;
+}
+
+const MoveLesson* MoveGuide::lesson(MoveLesson::Kind kind, const std::string& title) const {
+    for (const MoveLesson& l : lessons_)
+        if (l.kind == kind && (title.empty() || l.title == title)) return &l;
+    return nullptr;
+}
+
+std::vector<CourseStep> MoveGuide::course() const {
+    using Kind = MoveLesson::Kind;
+    std::vector<CourseStep> steps;
+    steps.push_back({walking(false), 1, "Go to your opponent: your blows only reach from close up"});
+    steps.push_back({walking(true), 1, "Get out of reach"});
+    auto take = [&](Kind kind, const char* title, int times, const char* why, const char* name = nullptr) {
+        if (const MoveLesson* l = lesson(kind, title)) {
+            steps.push_back({*l, times, why});
+            if (name) steps.back().lesson.title = name;
+        }
+    };
+    take(Kind::Movement, "Jump", 1, "Straight up, over low blows");
+    take(Kind::Movement, "Jump Forward", 2, "Up and forward at the same time: over your opponent");
+    take(Kind::Movement, "Crouch", 1, "Hold it down: high blows go over your head");
+    take(Kind::Movement, "Dash Forward", 1, "Twice, quickly: the fastest way in");
+    // the plain punch and kick, whatever this character calls them
+    for (const std::uint8_t button : {kButton1, kButton3})
+        for (const MoveLesson& l : lessons_)
+            if (l.kind == Kind::Basic && l.notation.size() == 1 && l.notation[0].dir == 5 && l.notation[0].buttons == button) {
+                steps.push_back({l, 2, button == kButton1 ? "Quick, and safe to try first" : "Slower than a punch, but it reaches further"});
+                steps.back().lesson.title = button == kButton1 ? "Punch" : "Kick";
+                break;
+            }
+    take(Kind::Defence, "Block", 2, "Your opponent attacks now. Hold the button: a blocked blow hardly hurts");
+    take(Kind::Defence, "Crouch Block", 2, "Low blows get under a standing guard: crouch and hold it");
+    take(Kind::Throw, "Throw", 1, "Up close. It goes through any guard: for those who only block");
+    return steps;
 }
 
 void MoveGuide::addMovement() {

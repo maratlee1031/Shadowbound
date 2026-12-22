@@ -36,9 +36,10 @@ protected:
 	// a menu button from player 0 or 1; by default it goes to the screen
 	virtual void OnMenuInput(int32 Player, ESDMenuInput Input);
 
-	// a second local player, so a second pad can steer (the window is never split)
-	void EnsureSecondPlayer();
-	// any key or button at all (not a stick's or the mouse's movement) went down this frame, on either player
+	// -sdpress=down,ok,back (testing): those menu buttons one after another, a picture (Saved/Shots) after each, then it quits
+	void PressForTest();
+	int32 TestFrames = 0;
+	// any key or button at all (not a stick's or the mouse's movement) went down this frame, by anybody
 	bool AnyKeyJustPressed() const;
 	// the screen opens black (its words hidden, no input) until what it shows is loaded in full: false till then
 	bool IsWarmedUp() const { return bWarm; }

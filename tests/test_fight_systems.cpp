@@ -157,7 +157,7 @@ TEST("systems: a throw takes a standing opponent in range and floors it; out of 
     a.wait(200);
     int thrown = 0;   // every blow of the throw
     for (const auto& h : kombat().character("murdock").throwForward.hits) thrown += h.second;
-    CHECK_EQ(a.fight.fighter(1).health(), 1000 - thrown);
+    CHECK_EQ(a.fight.fighter(1).health(), a.fight.fighter(1).data().health - thrown);
     std::vector<bool> last;   // only its last blow says so
     for (const FightEvent& e : a.events)
         if (e.paired) last.push_back(e.last);
@@ -244,7 +244,7 @@ TEST("systems: throw pressed just after the grab breaks it off, and both stagger
     a.wait(1);
     a.right.held = 0;
     CHECK_EQ(a.count(FightEvent::Type::ThrowEscape), 1);
-    CHECK_EQ(a.fight.fighter(1).health(), 1000);
+    CHECK_EQ(a.fight.fighter(1).health(), a.fight.fighter(1).data().health);
     for (int i = 0; i < 2; ++i) CHECK_EQ(std::string(a.fight.fighter(i).stateName()), std::string("throw_break"));
     const double apart = a.fight.fighter(1).x() - a.fight.fighter(0).x();
     int first = -1, second = -1;   // neither is free before the other
@@ -265,7 +265,31 @@ TEST("systems: throw pressed just after the grab breaks it off, and both stagger
     late.right.held = 0;
     late.wait(200);
     CHECK_EQ(late.count(FightEvent::Type::ThrowEscape), 0);
-    CHECK(late.fight.fighter(1).health() < 1000);
+    CHECK(late.fight.fighter(1).health() < late.fight.fighter(1).data().health);
+}
+
+TEST("systems: a throw moves the other one the way the stick is pushed, whichever side it stands on") {
+    for (const std::string id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
+        // (these have no recording of a throw to the back yet: theirs go forward as well)
+        const bool noBack = id == "murdock" || id == "knight" || id == "cyborg";
+        for (const bool back : {false, true}) {
+            if (back && noBack) continue;
+            for (const int thrower : {0, 1}) {   // from the left, and from the right
+                Fight fight(kombat(), thrower == 0 ? id : "murdock", thrower == 0 ? "murdock" : id, kClose);
+                FrameInput in[2];
+                const int toOther = thrower == 0 ? 1 : -1, stick = back ? -toOther : toOther;
+                const double stood = fight.fighter(1 - thrower).x();
+                in[thrower].x = stick;
+                in[thrower].held = kThrow;
+                fight.step(in[0], in[1]);
+                for (int f = 0; f < 400; ++f) fight.step({}, {});
+                const double a = fight.fighter(thrower).x(), v = fight.fighter(1 - thrower).x();
+                CHECK(fight.fighter(1 - thrower).health() < fight.fighter(1 - thrower).data().health);
+                CHECK((v - stood) * stick > 100.0);   // it was moved that way
+                CHECK((v - a) * stick > 0.0);         // and is on that side now
+            }
+        }
+    }
 }
 
 TEST("systems: two throws at once: neither gets hold") {
@@ -276,8 +300,8 @@ TEST("systems: two throws at once: neither gets hold") {
     a.wait(20);
     CHECK_EQ(a.count(FightEvent::Type::Throw), 0);
     CHECK_EQ(a.count(FightEvent::Type::ThrowEscape), 1);
-    CHECK_EQ(a.fight.fighter(0).health(), 1000);
-    CHECK_EQ(a.fight.fighter(1).health(), 1000);
+    CHECK_EQ(a.fight.fighter(0).health(), a.fight.fighter(0).data().health);
+    CHECK_EQ(a.fight.fighter(1).health(), a.fight.fighter(1).data().health);
 }
 
 TEST("systems: a forward jump carries the fighter forward through the air; a jump kick lands") {
@@ -581,4 +605,63 @@ TEST("systems: a throw by the wall moves both off it, so the two stay as far apa
     const double t = a.fight.fighter(0).anim().time;
     const double want = p.distance - kombat().clipTravel(p.attacker, 0.0, t) - kombat().clipTravel(p.victim, 0.0, t);
     CHECK(std::abs(a.fight.fighter(1).x() - a.fight.fighter(0).x() - want) < 3.0);
+}
+
+// MK: the same button again and again is never a kombo of its own. Whoever guards after the first blow
+// guards the next one, in the open and with the wall at their back
+TEST("fight: no button pressed again and again holds the other fighter for good") {
+    const std::uint8_t buttons[] = {kButton1, kButton2, kButton3, kButton4};
+    const int sticks[][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, -1}};
+    for (const char* who : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"})
+        for (std::uint8_t button : buttons)
+            for (const auto& stick : sticks)
+                for (bool wall : {false, true}) {
+                    Fight fight(kombat(), who, "murdock", 110.0);
+                    if (wall) fight.setStageHalfWidth(90.0);
+                    bool struck = false;
+                    std::string last;
+                    int again = 0, most = 0;
+                    for (int t = 0; t < 300; ++t) {
+                        FrameInput left, right;
+                        left.x = stick[0];
+                        left.y = stick[1];
+                        if (t % 5 < 2) left.held = button;
+                        if (struck) {   // guarding low: only an overhead gets through
+                            right.held = kBlock;
+                            right.y = -1;
+                        }
+                        fight.step(left, right);
+                        for (const FightEvent& e : fight.events()) {
+                            if (e.attacker != 0 || e.type != FightEvent::Type::Hit) continue;
+                            struck = true;
+                            again = e.combo > 1 && e.attack == last ? again + 1 : 1;
+                            last = e.attack;
+                            most = std::max(most, again);
+                        }
+                    }
+                    CHECK(most <= 3);
+                }
+}
+
+// By the wall a throw used to leave its victim behind its attacker: the wall stopped only one of them
+TEST("systems: every throw leaves the two as far apart by the wall as in the open") {
+    for (const char* who : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"})
+        for (int way : {0, -1}) {
+            std::vector<double> apart[2];
+            for (int wall = 0; wall < 2; ++wall) {
+                Fight fight(kombat(), who, "murdock", 90.0);
+                const double at = wall ? fight.stageHalfWidth() - fight.fighter(1).data().width : 0.0;
+                fight.fighter(1).setX(at);
+                fight.fighter(0).setX(at - 90.0);
+                for (int t = 0; t < 260; ++t) {
+                    FrameInput left;
+                    if (t < 3) { left.held = kThrow; left.x = way; }
+                    fight.step(left, {});
+                    if (fight.fighter(1).pairedVictim()) apart[wall].push_back(fight.fighter(1).x() - fight.fighter(0).x());
+                }
+            }
+            CHECK(apart[0].size() > 30);
+            CHECK_EQ(apart[0].size(), apart[1].size());
+            for (std::size_t i = Fight::kThrowSettle + 1; i + 1 < apart[0].size(); ++i) CHECK(std::abs(apart[0][i] - apart[1][i]) < 4.0);
+        }
 }

@@ -436,6 +436,13 @@ struct FightRules {
     // an attack comes `lunge` cm further forward than its clip over its wind-up, fast at first, up to where its
     // blow reaches the other fighter
     double lunge = 0.0;
+    // MK: a blow leaves its attacker free only this many frames before the body it hit, fewer than any attack
+    // takes to land. So nothing but a string, a special or a juggle goes on from a blow; the same press
+    // again and again can always be guarded. (A Kounter gives its extra frames on top.)
+    int hitAdvantage = 5;
+    // for this many frames after a blow no new attack comes forward: the knockback of blow after blow adds up,
+    // till they fall short
+    int lungeAgain = 40;
 };
 
 // Every character, plus the measured clips. Loaded from data/kombat.json (written by hand) and

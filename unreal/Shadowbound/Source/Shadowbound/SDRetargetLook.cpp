@@ -15,6 +15,7 @@ struct FSDRetargetProxy : public FAnimInstanceProxy
 	explicit FSDRetargetProxy(UAnimInstance* Instance) : FAnimInstanceProxy(Instance) {}
 
 	FAnimNode_RetargetPoseFromMesh Node;
+	TArray<FSDClosedFist> Fists;
 	TObjectPtr<UIKRetargeter> Started = nullptr;   // the retargeter the node was set going with
 
 	void Start(UAnimInstance* Instance)
@@ -47,6 +48,7 @@ struct FSDRetargetProxy : public FAnimInstanceProxy
 		{
 			Start(Instance);
 		}
+		Fists = CastChecked<USDRetargetAnimInstance>(Instance)->ClosedFists();
 		Node.PreUpdate(Instance);
 	}
 
@@ -58,6 +60,10 @@ struct FSDRetargetProxy : public FAnimInstanceProxy
 	virtual bool Evaluate(FPoseContext& Output) override
 	{
 		Node.Evaluate_AnyThread(Output);
+		for (const FSDClosedFist& Fist : Fists)
+		{
+			Fist.Apply(Output);
+		}
 		return true;
 	}
 };

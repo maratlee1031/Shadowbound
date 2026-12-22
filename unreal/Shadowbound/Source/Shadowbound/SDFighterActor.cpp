@@ -192,11 +192,20 @@ void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& Hi
 {
 	// a long one is a blade: where it is shows where its blows land
 	UMeshComponent* Held = AttachProp(Shown(), Prop, HideWords);
+	USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance());
+	USDRetargetAnimInstance* Borrowed = Look ? Cast<USDRetargetAnimInstance>(Look->GetAnimInstance()) : nullptr;
+	if (Held && Borrowed && !Prop.Hold.IsEmpty())
+	{
+		Borrowed->CloseFist(Prop.Socket.ToString().Right(2));
+	}
+	if (Held && Anim && !Borrowed && !Prop.bWorn && !HoldClip.IsEmpty() && Prop.Socket.ToString().StartsWith(TEXT("hand_")))
+	{
+		Anim->SetHolding(Clip(HoldClip), Anim->Holding() + Prop.Socket.ToString().Right(1));
+	}
 	if (Held && Prop.Hold == TEXT("forearm"))
 	{
 		OnForearm.Add(Held);
 	}
-	USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance());
 	if (Held && Anim && Prop.Pommel != Prop.Guard)
 	{
 		// held in both hands: the left one finds the grip
@@ -206,6 +215,17 @@ void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& Hi
 	if (Held && !Prop.bWorn && FSDBlade::Is(Held))
 	{
 		Blades.Add(Held);
+		FTransform Fist;
+		if (HoldFrame(Shown(), Prop.Socket, TEXT("fist"), Fist))
+		{
+			InHands.Add({Held, Prop.Socket, Held->GetRelativeTransform(), Fist});
+			if (Anim && !Look && Mesh->GetBoneIndex(FSDScabbard::Bone) != INDEX_NONE)
+			{
+				FSDScabbard Scabbard;
+				Scabbard.SetBlade(Held->GetRelativeTransform(), Fist);
+				Anim->SetScabbard(Scabbard);
+			}
+		}
 	}
 }
 
@@ -215,6 +235,14 @@ void ASDFighterActor::AddGlow(const FLinearColor& Colour)
 	Glow = NewObject<USDWeaponGlow>(this);
 	Glow->RegisterComponent();
 	Glow->Light(Shown(), Blades, Colour);
+}
+
+void ASDFighterActor::LightWeapons(bool bOn)
+{
+	if (Glow)
+	{
+		Glow->SetLit(bOn);
+	}
 }
 
 bool ASDFighterActor::HoldFrame(const USkeletalMeshComponent* Model, FName Bone, const FString& Hold, FTransform& Out)
@@ -434,6 +462,7 @@ void ASDFighterActor::Present(float A)
 	{
 		Anim->SetRenderAlpha(A);
 	}
+	HandleBlades();
 }
 
 void ASDFighterActor::ShowClip(const FString& ClipName, float Time, uint32 Serial)
@@ -443,6 +472,40 @@ void ASDFighterActor::ShowClip(const FString& ClipName, float Time, uint32 Seria
 		Anim->SetPose(Clip(ClipName), Time, Serial, 0, 0.f);
 	}
 	ShowWeapon(ClipName, Time);
+	HandleBlades();
+}
+
+void ASDFighterActor::HandleBlades()
+{
+	constexpr double kSettle = 0.12;   // seconds the guard takes to the scabbard's mouth
+	const USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance());
+	const FSDWeaponPlay* Play = Anim ? Anim->Play() : nullptr;
+	const double Time = Anim ? Anim->DrawnTime() : 0.0;
+	for (FHeld& H : InHands)
+	{
+		UMeshComponent* Blade = H.Blade.Get();
+		if (!Blade)
+		{
+			continue;
+		}
+		const bool bIn = Play && Play->IsSheathed(Time) && Shown()->GetBoneIndex(FSDScabbard::Bone) != INDEX_NONE;
+		if (bIn != H.bSheathed)
+		{
+			H.bSheathed = bIn;
+			H.Entered = Blade->GetComponentTransform().GetRelativeTransform(Shown()->GetSocketTransform(FSDScabbard::Bone));
+			Blade->AttachToComponent(Shown(), FAttachmentTransformRules::KeepRelativeTransform, bIn ? FSDScabbard::Bone : H.Hand);
+		}
+		if (bIn)
+		{
+			FTransform Now;
+			Now.Blend(H.Entered, FSDScabbard::Rest(), Play->InFrom > 0.0 ? float(FMath::SmoothStep(0.0, kSettle, Play->SinceSheathed(Time))) : 1.f);
+			Blade->SetRelativeTransform(Now);
+		}
+		else
+		{
+			Blade->SetRelativeTransform(Play ? FSDScabbard::Turn(H.Held, H.Fist, Play->Turned(Time)) : H.Held);
+		}
+	}
 }
 
 void ASDFighterActor::AddAnimatedWeapon(const FString& MeshPath, const FString& InClipFrom, const FString& InClipTo)
@@ -525,6 +588,7 @@ void ASDFighterActor::HoldExtra(const FString& ClipName, float Time, int32 Blend
 	{
 		Anim->SetPose(Clip(ClipName), Time, kExtraSerial + uint32(Part), Blend, 0.f);
 	}
+	HandleBlades();
 }
 
 void ASDFighterActor::BackToFight(const sd::fight::Fighter& F)

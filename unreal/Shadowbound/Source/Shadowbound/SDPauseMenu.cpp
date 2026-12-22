@@ -3,38 +3,29 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "SDControls.h"
 #include "SDPauseWidget.h"
-
-namespace
-{
-	// the buttons that open the menu (and close it again)
-	const FKey kPauseKeys[] = {EKeys::Escape, EKeys::Gamepad_Special_Right};
-	// every button the menu reacts to: none may still be held when the fight goes on
-	const FKey kMenuKeys[] = {EKeys::Escape, EKeys::Gamepad_Special_Right, EKeys::Enter, EKeys::SpaceBar, EKeys::J,
-		EKeys::Gamepad_FaceButton_Bottom, EKeys::BackSpace, EKeys::K, EKeys::Gamepad_FaceButton_Right};
-}
 
 void ASDPauseMenu::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	FSDControls::Get().Update(this, State != EState::Closed);
 	switch (State)
 	{
 	case EState::Closed:
+	{
+		// (a pad unplugged, or another window in front: the fight waits)
+		const bool bLost = FSDControls::Get().TakeLost();
 		for (int32 Player = 0; Player < 2; ++Player)
 		{
-			if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, Player))
+			if (FSDControls::Get().Start(Player) || (bLost && Player == 0))
 			{
-				for (const FKey& K : kPauseKeys)
-				{
-					if (PC->WasInputKeyJustPressed(K))
-					{
-						Open(Player);
-						return;   // (this press must not reach the menu too)
-					}
-				}
+				Open(Player);
+				return;   // (this press must not reach the menu too)
 			}
 		}
 		break;
+	}
 	case EState::Open:
 		ReadPlayer(0);
 		if (State == EState::Open)
@@ -73,20 +64,7 @@ void ASDPauseMenu::Open(int32 Player)
 
 bool ASDPauseMenu::AnyMenuButtonHeld() const
 {
-	for (int32 Player = 0; Player < 2; ++Player)
-	{
-		if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, Player))
-		{
-			for (const FKey& K : kMenuKeys)
-			{
-				if (PC->IsInputKeyDown(K))
-				{
-					return true;
-				}
-			}
-		}
-	}
-	return false;
+	return FSDControls::Get().MenuHeld();
 }
 
 void ASDPauseMenu::Resume()

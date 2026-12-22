@@ -36,6 +36,7 @@ double Fighter::bodyHeight() const { return state_->bodyHeight(*this); }
 const AttackData* Fighter::liveAttack() const { return state_->liveAttack(); }
 const HitInfo* Fighter::liveHit() const { return state_->liveHit(); }
 int Fighter::attackPhase() const { return state_->attackPhase(); }
+int Fighter::framesToFree() const { return state_->framesToFree(); }
 const Paired* Fighter::paired() const { return state_->paired(); }
 const AttackData* Fighter::currentAttack() const { return state_->currentAttack(); }
 double Fighter::connected(bool landed) { return state_->connected(*this, landed); }
@@ -188,6 +189,7 @@ bool Fighter::startBoost() {
 double Fighter::boostPower() const { return 1.0 + lib_.rules().boostPower * boost_; }
 
 void Fighter::update() {
+    if (sinceStruck_ < 1000) ++sinceStruck_;
     if (boostLeft_ > 0 && --boostLeft_ == 0) boost_ = 0;
     state_->update(*this);
     applyNext();
@@ -216,6 +218,7 @@ void Fighter::takeDamage(int damage) {
 }
 
 void Fighter::takeHit(const HitInfo& hit) {
+    sinceStruck_ = 0;
     takeDamage(hit.damage);
     if (!state_->takeHit(*this, hit)) {
         if (state_->airborne()) {
@@ -238,6 +241,7 @@ void Fighter::takeHit(const HitInfo& hit) {
 }
 
 void Fighter::takeBlock(const HitInfo& hit, bool perfect) {
+    sinceStruck_ = 0;
     addMeter(perfect ? 10 : 4);
     if (perfect) freshBlock_ = false;   // (one press, one perfect block)
     setState(std::make_unique<BlockstunState>(perfect ? kPerfectStun : hit.blockstun, perfect ? 0.0 : hit.pushBlock, state_->crouching()));
@@ -258,15 +262,15 @@ const Paired* Fighter::pairedMove(PairedKind k) const {
     return nullptr;
 }
 
-void Fighter::startPairedAttacker(const Paired& p, PairedKind kind, double t, double off, int settle) {
-    setState(std::make_unique<PairedState>(p, kind, true, t, off, settle));
+void Fighter::startPairedAttacker(const Paired& p, PairedKind kind, double t, double off, int settle, double drift) {
+    setState(std::make_unique<PairedState>(p, kind, true, t, off, settle, drift));
     applyNext();
 }
 
-void Fighter::startPairedVictim(const Paired& p, PairedKind kind, double t, double off, int settle, int attackerFacing) {
+void Fighter::startPairedVictim(const Paired& p, PairedKind kind, double t, double off, int settle, int attackerFacing, double drift) {
     setFacing(p.fromBehind ? attackerFacing : -attackerFacing);
     y_ = 0.0;
-    setState(std::make_unique<PairedState>(p, kind, false, t, off, settle));
+    setState(std::make_unique<PairedState>(p, kind, false, t, off, settle, drift));
     applyNext();
 }
 

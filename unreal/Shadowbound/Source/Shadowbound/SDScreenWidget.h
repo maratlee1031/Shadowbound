@@ -12,7 +12,7 @@ class UTextBlock;
 class UWidget;
 
 // The buttons a menu understands, the same on a pad and on the keyboard
-enum class ESDMenuInput : uint8 { Up, Down, Left, Right, Confirm, Back, PrevTab, NextTab };
+enum class ESDMenuInput : uint8 { Up, Down, Left, Right, Confirm, Back, PrevTab, NextTab, Count };
 
 // The base of every menu screen (title, select, result, pause). A screen builds its layout in C++
 // (BuildLayout) and reacts to the menu buttons of player 0 or 1 (OnMenuInput); the screen's GameMode
@@ -30,8 +30,14 @@ public:
 	// inside another (a title page) is built at once, so the one holding it can use its widgets straight away.
 	void BuildNow();
 
+	// {A} confirm, {B} back, {LB} and {RB} the tabs, by their names on what player 0 holds
+	static FString WithButtons(const FString& Text);
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
+	// a line with such buttons in it: written again whenever the player takes up another device
+	UTextBlock* AddHint(UTextBlock* Block, const FString& Text);
 
 	// fills the screen's root panel; called once, before the screen is shown
 	virtual void BuildLayout(UCanvasPanel* Root) {}
@@ -74,4 +80,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCanvasPanel> RootPanel;
+
+private:
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<UTextBlock>, FString> HintLines;
+	FString HintsFor;   // the buttons they are written with now
 };

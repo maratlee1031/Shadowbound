@@ -1,6 +1,7 @@
 #include "SDGameInstance.h"
 #include "SDFiles.h"
 #include "SDLoadingScreen.h"
+#include "SDSettings.h"
 
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -100,6 +101,8 @@ void USDGameInstance::OpenScreen(ESDScreen Screen)
 void USDGameInstance::Init()
 {
 	Super::Init();
+	FSDSettings::Get().Begin();
+	Setup.CpuLevel = FSDSettings::Get().CpuLevel();
 	Loading = MakeShared<FSDLoadingScreen>();
 	Loading->Start(this);
 }

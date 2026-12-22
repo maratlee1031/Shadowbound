@@ -40,6 +40,7 @@ UWidget* USDTitlePage::AddTabRow(UCanvasPanel* Root, const TArray<const TCHAR*>&
 		T->SetFont(MenuFont(12, true));
 		T->SetColorAndOpacity(FSlateColor(FLinearColor(0.05f, 0.05f, 0.06f)));
 		Box->SetContent(T);
+		AddHint(T, Name);
 		UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(Box);
 		S->SetVerticalAlignment(VAlign_Center);
 	};
@@ -52,7 +53,7 @@ UWidget* USDTitlePage::AddTabRow(UCanvasPanel* Root, const TArray<const TCHAR*>&
 		S->SetVerticalAlignment(VAlign_Center);
 	};
 
-	Key(TEXT("LB"));
+	Key(TEXT("{LB}"));
 	for (int32 t = 0; t < Names.Num(); ++t)
 	{
 		if (t > 0)
@@ -77,7 +78,7 @@ UWidget* USDTitlePage::AddTabRow(UCanvasPanel* Root, const TArray<const TCHAR*>&
 		Labels.Add(Label);
 		Lines.Add(Line);
 	}
-	Key(TEXT("RB"));
+	Key(TEXT("{RB}"));
 	return Row;
 }
 

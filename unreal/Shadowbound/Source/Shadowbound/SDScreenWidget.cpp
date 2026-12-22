@@ -1,5 +1,7 @@
 #include "SDScreenWidget.h"
 
+#include "SDControls.h"
+
 #include "Engine/Texture2D.h"
 #include "TextureResource.h"
 
@@ -28,6 +30,36 @@ void USDScreenWidget::BuildNow()
 		RootPanel = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = RootPanel;
 		BuildLayout(RootPanel);
+	}
+}
+
+FString USDScreenWidget::WithButtons(const FString& Text)
+{
+	const FSDControls& C = FSDControls::Get();
+	const bool bKeys = C.OnKeyboard(0);
+	const ESDPadKind Kind = C.PadKind(0);
+	const bool bSwitch = Kind == ESDPadKind::Switch;   // (its A is on the right)
+	auto Name = [&](ESDPadButton Button, const TCHAR* Key) { return bKeys ? FString(Key) : SDPadLook::NameOf(Button, Kind); };
+	return Text.Replace(TEXT("{A}"), *Name(bSwitch ? ESDPadButton::East : ESDPadButton::South, TEXT("Enter")))
+		.Replace(TEXT("{B}"), *Name(bSwitch ? ESDPadButton::South : ESDPadButton::East, TEXT("Esc")))
+		.Replace(TEXT("{LB}"), *Name(ESDPadButton::LB, TEXT("Q"))).Replace(TEXT("{RB}"), *Name(ESDPadButton::RB, TEXT("E")));
+}
+
+UTextBlock* USDScreenWidget::AddHint(UTextBlock* Block, const FString& Text)
+{
+	HintLines.Add(Block, Text);
+	SetText(Block, WithButtons(Text));
+	return Block;
+}
+
+void USDScreenWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+	Super::NativeTick(Geometry, DeltaTime);
+	const FString Now = HintLines.Num() > 0 ? WithButtons(TEXT("{A}{B}{LB}{RB}")) : FString();
+	if (Now != HintsFor)
+	{
+		HintsFor = Now;
+		for (const auto& [Block, Text] : HintLines) SetText(Block, WithButtons(Text));
 	}
 }
 
