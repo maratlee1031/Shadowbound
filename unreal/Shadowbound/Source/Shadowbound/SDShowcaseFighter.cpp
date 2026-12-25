@@ -1,10 +1,15 @@
 #include "SDShowcaseFighter.h"
+#include "SDShadowBreath.h"
+#include "SDFace.h"
+#include "SDDarkSelf.h"
 #include "SDFighterActor.h"
 #include "SDFiles.h"
 #include "SDLookAsideAnimInstance.h"
 #include "SDRetargetLook.h"
+#include "SDSpeakingClip.h"
 
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "AnimationRuntime.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -14,6 +19,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
@@ -58,13 +64,20 @@ namespace
 		}
 		return Out;
 	}
+
+	// a movement of the story's films that everybody can do, whatever folder its own clips are in ("": there is none so called)
+	FString ActingClip(const FString& Name)
+	{
+		const FString Path = TEXT("/Game/Frank_Fighting_Set3/Animations/Extra/Acting/") + Name;
+		return !Name.IsEmpty() && FPackageName::DoesPackageExist(Path) ? Path + TEXT(".") + Name : FString();
+	}
 }
 
-TArray<FString> ASDShowcaseFighter::ClipsOf(const FSDCharacterInfo& Info)
+TArray<FString> ASDShowcaseFighter::ClipsOf(const FSDCharacterInfo& Info, const FString& More)
 {
 	TArray<FString> Out;
 	const TMap<FString, FString> Paths = PathsIn(Info.AnimFolder);
-	for (const FString& Name : {Info.IdleClip, TextOf(Info.Id, TEXT("idle")), TextOf(Info.Id, TEXT("taunt"))})
+	for (const FString& Name : {Info.IdleClip, TextOf(Info.Id, TEXT("idle")), TextOf(Info.Id, TEXT("taunt")), More})
 	{
 		if (const FString* Path = Paths.Find(Name))
 		{
@@ -73,6 +86,10 @@ TArray<FString> ASDShowcaseFighter::ClipsOf(const FSDCharacterInfo& Info)
 		else if (Name.StartsWith(TEXT("/")))
 		{
 			Out.Add(Name);
+		}
+		else if (const FString Acting = ActingClip(Name); !Acting.IsEmpty())
+		{
+			Out.Add(Acting);
 		}
 	}
 	return Out;
@@ -88,6 +105,7 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 	ClipPaths = PathsIn(Info.AnimFolder);
 
 	USkeletalMesh* Model = Info.MeshPath.IsEmpty() ? nullptr : LoadObject<USkeletalMesh>(nullptr, *Info.MeshPath);
+	Mesh->EmptyOverrideMaterials();   // (the last one's: they would stay on, slot by slot, over the new model's own)
 	Mesh->SetSkeletalMeshAsset(Model);
 	Mesh->SetVisibility(Model != nullptr, true);
 	ASDFighterActor::LetClothSwing(*Mesh, Info.bCloth);
@@ -117,17 +135,42 @@ void ASDShowcaseFighter::SetCharacter(const FSDCharacterInfo& Info, const FLinea
 		}
 	}
 	Props.Reset();
+	HeldIn.Reset();
+	Grip = FSDHandGrip();
+	Saya = FSDSaya();
+	Sword.Reset();
+	bSheathed = bPutAway = false;
 	for (const FSDPropInfo& P : Info.Props)
 	{
 		UMeshComponent* C = Model ? ASDFighterActor::AttachProp(Shown(), P, Info.HideMaterials) : nullptr;
 		if (C)
 		{
 			Props.Add(C);
+			if (P.Hold == TEXT("scabbard"))
+			{
+				Saya.Hang(C, P.Socket);
+			}
+			else if (!Look && !P.bWorn && P.Pommel != P.Guard && ASDFighterActor::HoldFrame(Shown(), P.Socket, TEXT("fist"), SwordFist))
+			{
+				Sword = C;
+				SwordHand = P.Socket;
+				SwordHeld = C->GetRelativeTransform();
+			}
+			// the hands close round what is in them, and the left one finds the grip of a weapon for both
+			if (!Look && !P.bWorn && P.Socket.ToString().StartsWith(TEXT("hand_")))
+			{
+				HeldIn += P.Socket.ToString().Right(1);
+				if (P.Pommel != P.Guard)
+				{
+					const FTransform Own = C->GetRelativeTransform();
+					Grip = FSDHandGrip(Own.TransformPosition(P.Pommel), Own.TransformPosition(P.Guard));
+				}
+			}
 		}
 	}
 	TauntLeft = 0.f;
 	ShowAtBest();
-	PlayIdle();
+	LetSpeak();   // (its own clip player: it also sets a shoulder plate right, and moves a face)
 }
 
 void ASDShowcaseFighter::ShowAtBest()
@@ -142,12 +185,12 @@ void ASDShowcaseFighter::ShowAtBest()
 	}
 }
 
-void ASDShowcaseFighter::SetLitBy(bool bStage, bool bOwn)
+void ASDShowcaseFighter::SetLitBy(bool bStage, bool bOwn, bool bSecond)
 {
 	TInlineComponentArray<UPrimitiveComponent*> Parts(this);
 	for (UPrimitiveComponent* Part : Parts)
 	{
-		Part->SetLightingChannels(bStage, bOwn, false);
+		Part->SetLightingChannels(bStage, bOwn, bSecond);
 	}
 }
 
@@ -185,6 +228,77 @@ void ASDShowcaseFighter::MakeSilhouette()
 		{
 			P->SetMaterial(i, Black);
 		}
+	}
+}
+
+void ASDShowcaseFighter::TurnIntoShadow()
+{
+	ASDFighterActor::PaintShadow(*Shown());
+	ASDFighterActor::PaintShadow(*Mesh);
+}
+
+void ASDShowcaseFighter::BecomeDarkSelf()
+{
+	USDDarkSelf* Dark = NewObject<USDDarkSelf>(this);
+	Dark->RegisterComponent();
+	Dark->Begin(Shown());
+}
+
+void ASDShowcaseFighter::DimShadow()
+{
+	for (int32 i = 0; i < Shown()->GetNumMaterials(); ++i)
+	{
+		if (UMaterialInstanceDynamic* M = Shown()->CreateAndSetMaterialInstanceDynamic(i))
+		{
+			M->SetVectorParameterValue(TEXT("Edge"), FLinearColor(0.012f, 0.013f, 0.016f));
+		}
+	}
+}
+
+void ASDShowcaseFighter::LieAsShadow(const FVector& Feet, const FVector2D& Away, float Length, float Rise)
+{
+	if (!Lying)
+	{
+		UMaterialInterface* Look3 = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SD/Materials/M_FloorShadow.M_FloorShadow"));
+		if (!Look3)
+		{
+			return;
+		}
+		Lying = UMaterialInstanceDynamic::Create(Look3, this);
+		ASDFighterActor::PaintShadow(*Shown(), Lying);
+		ASDFighterActor::PaintShadow(*Mesh, Lying);
+		TInlineComponentArray<UMeshComponent*> Parts(this);
+		for (UMeshComponent* Part : Parts)
+		{
+			Part->SetRenderCustomDepth(true);   // (its outline is made soft from this: M_ShadowSoft)
+			Part->SetCustomDepthStencilValue(ASDFighterActor::kShadowMark);
+			Part->SetCastShadow(false);
+			Part->SetBoundsScale(8.f);          // (it is drawn far from where its bones are)
+		}
+	}
+	Lying->SetVectorParameterValue(TEXT("Feet"), FLinearColor(Feet));
+	Lying->SetVectorParameterValue(TEXT("Away"), FLinearColor(float(Away.X), float(Away.Y), 0.f, 0.f));
+	Lying->SetScalarParameterValue(TEXT("Length"), Length);
+	Lying->SetScalarParameterValue(TEXT("Rise"), Rise);
+}
+
+void ASDShowcaseFighter::Breathe(float Left)
+{
+	if (!Breath)
+	{
+		Breath = NewObject<USDShadowBreath>(this);
+		Breath->RegisterComponent();
+		Breath->Begin(Shown());
+	}
+	Breath->Show(true, IsHidden());
+	Breath->ShowInLight(Left);
+}
+
+void ASDShowcaseFighter::PoseByAngles(float Share)
+{
+	if (USDRetargetAnimInstance* Follows = Look ? Cast<USDRetargetAnimInstance>(Look->GetAnimInstance()) : nullptr)
+	{
+		Follows->ByAngles = Share;
 	}
 }
 
@@ -233,7 +347,60 @@ UAnimSequence* ASDShowcaseFighter::FindClip(const FString& Name) const
 		return LoadObject<UAnimSequence>(nullptr, *(Name + TEXT(".") + FPaths::GetBaseFilename(Name)));   // (a clip of another's folder)
 	}
 	const FString* Path = ClipPaths.Find(Name);
-	return Path ? LoadObject<UAnimSequence>(nullptr, **Path) : nullptr;
+	const FString Acting = Path ? *Path : ActingClip(Name);
+	return Acting.IsEmpty() ? nullptr : LoadObject<UAnimSequence>(nullptr, *Acting);
+}
+
+void ASDShowcaseFighter::Run(UAnimSequence* Clip, bool bLoop)
+{
+	if (USDSpeakingClip* Speaks = Cast<USDSpeakingClip>(Mesh->GetAnimInstance()))
+	{
+		Speaks->SetAnimationAsset(Clip, bLoop);
+		Speaks->PlayAnim(bLoop);
+		return;
+	}
+	Mesh->PlayAnimation(Clip, bLoop);
+}
+
+void ASDShowcaseFighter::LetSpeak()
+{
+	Mesh->SetAnimInstanceClass(USDSpeakingClip::StaticClass());
+	if (USDSpeakingClip* Speaks = Cast<USDSpeakingClip>(Mesh->GetAnimInstance()))
+	{
+		Speaks->HeldIn = HeldIn;
+		Speaks->HeldAs = FindClip(IdleClip);
+		Speaks->Grip = Grip;
+	}
+	PlayIdle();
+}
+
+void ASDShowcaseFighter::PutAway()
+{
+	if (Sword.IsValid() && Saya.IsOn())
+	{
+		Saya.Keep(*Sword);
+		bPutAway = true;
+		HeldIn.Reset();
+		Grip = FSDHandGrip();
+	}
+}
+
+void ASDShowcaseFighter::HandleSword()
+{
+	UAnimSingleNodeInstance* Player = Cast<UAnimSingleNodeInstance>(Mesh->GetAnimInstance());
+	const UAnimationAsset* Clip = Player ? Player->GetCurrentAsset() : nullptr;
+	if (!bPutAway && Clip && Sword.IsValid() && Saya.IsOn())
+	{
+		Saya.Follow(*Shown(), *Sword, SwordHand, SwordHeld, SwordFist, bSheathed, FSDWeaponPlay::Of(Clip->GetName()), Player->GetCurrentTime());
+	}
+}
+
+void ASDShowcaseFighter::SetFace(const sd::story::Speech::Face& Now)
+{
+	if (USDSpeakingClip* Speaks = Cast<USDSpeakingClip>(Mesh->GetAnimInstance()))
+	{
+		Speaks->Face = FSDFace::Of(Mesh, Now);
+	}
 }
 
 void ASDShowcaseFighter::PlayIdle()
@@ -242,7 +409,7 @@ void ASDShowcaseFighter::PlayIdle()
 	// back and forth over only the start of the clip (Tick), so the body barely moves
 	if (UAnimSequence* Calm = FindClip(TextOf(CharacterId, TEXT("idle"))))
 	{
-		Mesh->PlayAnimation(Calm, false);
+		Run(Calm, false);
 		Mesh->SetPlayRate(0.f);
 		Mesh->SetPosition(0.f, false);
 		CalmLength = Calm->GetPlayLength();
@@ -253,7 +420,7 @@ void ASDShowcaseFighter::PlayIdle()
 	// else the fight stance, played as made
 	if (UAnimSequence* Idle = FindClip(IdleClip))
 	{
-		Mesh->PlayAnimation(Idle, true);
+		Run(Idle, true);
 		Mesh->SetPlayRate(Speed);
 	}
 }
@@ -280,15 +447,21 @@ void ASDShowcaseFighter::StandLookingAside(float Degrees)
 	}
 }
 
+void ASDShowcaseFighter::SettleCloth()
+{
+	Mesh->ForceClothNextUpdateTeleportAndReset();
+}
+
 void ASDShowcaseFighter::HoldPose(const FString& Name, float At)
 {
 	if (UAnimSequence* Clip = FindClip(Name))
 	{
-		Mesh->PlayAnimation(Clip, false);
+		Run(Clip, false);
 		Mesh->SetPosition(FMath::Min(At, Clip->GetPlayLength()), false);
 		Mesh->SetPlayRate(0.f);
 		TauntLeft = 0.f;
 		CalmLength = 0.f;
+		HandleSword();
 	}
 }
 
@@ -297,19 +470,55 @@ float ASDShowcaseFighter::PlayTaunt()
 	return PlayClip(TextOf(CharacterId, TEXT("taunt")));
 }
 
-float ASDShowcaseFighter::PlayClip(const FString& Name, float From)
+float ASDShowcaseFighter::PlayClip(const FString& Name, float From, bool bLoop)
 {
 	UAnimSequence* Clip = FindClip(Name);
 	if (!Clip)
 	{
 		return 0.f;
 	}
-	Mesh->PlayAnimation(Clip, false);
+	Run(Clip, bLoop);
 	Mesh->SetPlayRate(Speed);
 	Mesh->SetPosition(From, false);
 	CalmLength = 0.f;
-	TauntLeft =FMath::Max(Clip->GetPlayLength() - From, 0.01f) / Speed;
-	return TauntLeft;
+	const float Long = FMath::Max(Clip->GetPlayLength() - From, 0.01f) / Speed;
+	TauntLeft = bLoop ? 0.f : Long;
+	return Long;
+}
+
+double ASDShowcaseFighter::ClipPace(const FString& Name) const
+{
+	const UAnimSequence* Clip = FindClip(Name);
+	return Clip ? Clip->ExtractRootMotionFromRange(0.0, Clip->GetPlayLength(), FAnimExtractContext()).GetTranslation().Size2D() / Clip->GetPlayLength() : 0.0;
+}
+
+double ASDShowcaseFighter::ClipLength(const FString& Name) const
+{
+	const UAnimSequence* Clip = FindClip(Name);
+	return Clip ? Clip->GetPlayLength() : 0.0;
+}
+
+void ASDShowcaseFighter::WantSharp(float Seconds)
+{
+	Shown()->PrestreamTextures(Seconds, true);
+	for (UMeshComponent* Prop : Props)
+	{
+		if (Prop)
+		{
+			Prop->PrestreamTextures(Seconds, true);
+		}
+	}
+}
+
+void ASDShowcaseFighter::PoseNow()
+{
+	Mesh->TickAnimation(0.f, false);
+	Mesh->RefreshBoneTransforms();
+	if (Shown() != Mesh)   // (the model that follows it: else it would still stand as it last did)
+	{
+		Shown()->TickAnimation(0.f, false);
+		Shown()->RefreshBoneTransforms();
+	}
 }
 
 void ASDShowcaseFighter::MoveTo(const FVector& Target, float Seconds)
@@ -346,6 +555,7 @@ void ASDShowcaseFighter::Tick(float DeltaSeconds)
 		const float U = FMath::InterpEaseInOut(0.f, 1.f, MoveTime / MoveTotal, 2.f);
 		SetActorLocation(FMath::Lerp(MoveFrom, MoveTarget, U));
 	}
+	HandleSword();
 }
 
 double ASDShowcaseFighter::NumberOf(const FString& Id, const FString& Field, double Default)

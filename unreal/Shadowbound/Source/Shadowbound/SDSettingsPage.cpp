@@ -3,6 +3,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/TextBlock.h"
 #include "SDSettings.h"
+#include "SDSounds.h"
 #include "SDTitleWidget.h"
 
 using namespace SDTitleLook;
@@ -12,7 +13,7 @@ namespace
 	using ERow = FSDSettings::ERow;
 	constexpr int32 kRows = int32(ERow::Count);
 	constexpr double kTop = 210.0;
-	constexpr double kStep = 62.0;
+	constexpr double kStep = 52.0;
 	constexpr double kValueX = 700.0;
 
 	// what a row is for
@@ -20,6 +21,7 @@ namespace
 		TEXT("Borderless always uses the desktop's own"), TEXT("Borderless is the easiest to switch out of"),
 		TEXT("The fight itself runs 60 times a second. A higher limit makes the graphics card work much harder"),
 		TEXT("No torn pictures, but the controls answer a little later"), TEXT("Xbox controllers shake with the blows"),
+		TEXT("The music of the menus and the fights"), TEXT("The blows, the voices and the menus"),
 		TEXT("Picks the quality for this computer again")};
 }
 
@@ -44,6 +46,10 @@ void USDSettingsPage::Refresh()
 		SetText(Values[r], r == Row && r < kRows ? FString::Printf(TEXT("<   %s   >"), *Value) : Value);
 	}
 	SetText(Help, kHelp[Row]);
+	if (USDSounds* Sounds = USDSounds::Get(this))
+	{
+		Sounds->Loudness();   // (heard at once)
+	}
 }
 
 bool USDSettingsPage::OnMenuInput(int32 Player, ESDMenuInput Input)

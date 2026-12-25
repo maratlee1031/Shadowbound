@@ -101,6 +101,7 @@ public:
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     static constexpr int kWaitFrames = 420;   // 7 s
+    static constexpr int kMercyFrames = 300;  // ... of one that is not to be executed (FightTerms::mercy)
 private:
     int frame_ = 0;
     bool looping_ = false;
@@ -199,6 +200,8 @@ private:
     int coil_;              // frames left coiled
     double foeX_ = 0.0;     // where the other fighter was last frame: how fast it is reeling away
     int sinceHit_ = 0;      // frames since it connected
+    int stiff_ = 0;         // frames its recovery takes longer: the third in a row (FightRules::stiffAfterThree)
+    int shownFrame() const; // ... which its last steps are played slower for
     void coil(Fighter& f);
     void listen(Fighter& f);    // keeps the string's next input
     double gapToClose(const Fighter& f) const;   // cm to the spot it hits best from (0: near enough, or nobody reeling)

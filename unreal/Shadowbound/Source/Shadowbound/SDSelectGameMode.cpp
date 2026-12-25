@@ -1,4 +1,5 @@
 #include "SDSelectGameMode.h"
+#include "SDSounds.h"
 
 #include "SDControls.h"
 #include "SDSettings.h"
@@ -6,14 +7,8 @@
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "ContentStreaming.h"
-#include "Engine/SceneCapture2D.h"
-#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
-#include "Kismet/KismetRenderingLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SDShowcaseFighter.h"
@@ -21,50 +16,35 @@
 
 namespace
 {
-	// each side's character stands on a stage of its own, far from the other, and has its own camera: its
-	// picture fills its half of the screen, so the two never overlap (the column of tiles hides the seam)
-	const FVector kStage[2] = {FVector(-400.0, 0.0, 0.0), FVector(400.0, 0.0, 0.0)};
-	// each half's picture, in pixels: drawn at twice the screen's size and shrunk, so hair and edges come out smooth
-	constexpr int32 kHalfWidth = 2 * 960;
-	constexpr int32 kHalfHeight = 2 * 1080;
-	// muted, not black: faces and clothes still show
-	const FLinearColor kTint[2] = {FLinearColor(0.22f, 0.21f, 0.22f), FLinearColor(0.22f, 0.21f, 0.22f)};
-	const FLinearColor kSideLight[2] = {FLinearColor(1.f, 0.12f, 0.08f), FLinearColor(0.25f, 0.45f, 1.f)};
-	// a side still choosing: close (head and shoulders), looking this far from the camera towards the middle
-	// of the screen. Once it has chosen: turned further towards the other side (the two face off, faces still
-	// showing), further back, from the waist up, so its taunt has room. Framed by the height of the model's
-	// head. (Measured from where the face looks: each stance stands side-on and turns its head its own way.)
-	constexpr float kFrontTurn = 12.f;
-	constexpr double kNearDistance = 120.0;
-	constexpr double kNearBelowHead = 12.0;   // the middle of the picture, below the head bone: the face in its upper
-											  // part, the shoulders and the chest under it
-	constexpr float kNearFov = 30.f;
-	constexpr float kFaceOffTurn = 25.f;
+	// one picture of the two, face to face with whoever chooses: a black room, each one's head and shoulders filling its half,
+	// half of the face lit by one hard light from the outside (FSDFaceLight), the rest in the dark. The heads are held in
+	// their places (the bodies hang from them, whatever the stance); the camera is on +Y
+	constexpr double kHeadApart = 26.0;        // cm, each head from the picture's middle
+	constexpr double kHeadHeight = 160.0;
+	constexpr double kCameraAway = 300.0;
+	constexpr double kCameraDown = 40.0;       // under the heads, looking up at them
+	constexpr double kHeadUp = 3.0;            // the picture's middle is this far under the heads' bones
+	constexpr float kLens = 18.6f;
+	constexpr float kLensVersus = 16.8f;        // both chosen: it closes in on them
+	constexpr double kSway = 5.0;              // cm the camera drifts to either side
+	constexpr float kSoft = 60.f;              // mm (the sensor): shoulders and weapons go out of focus
+	constexpr float kKey = 54.f;               // cd
+	constexpr float kEdge = 5.f, kEdgeChosen = 18.f;   // its own colour round the dark half; it flares up as it is chosen
+	const FLinearColor kTint(0.22f, 0.21f, 0.22f);
+	// how far each looks from the camera towards the other: still choosing, and chosen (measured from where the face
+	// looks: each stance stands side-on and turns its head its own way)
+	constexpr float kFrontTurn = 8.f;
+	constexpr float kFaceOffTurn = 26.f;
 	constexpr float kStartTurn = 60.f;     // (until the first pose is measured)
-	constexpr double kFarDistance = 150.0;
-	// the camera this far below the middle of its picture, looking up a little at the face: the neck long and the
-	// chest out (from above, a body leaning forward looks as if its head stuck out from its shoulders)
-	constexpr double kCameraBelow = 14.0;
-	constexpr double kFarBelowHead = 30.0;
-	constexpr float kFarFov = 40.f;
-	constexpr double kOutwards = 6.0;       // each character sits a little towards the outer edge of its half
-	constexpr float kMinTaunt = 1.4f;       // "VS" waits at least this long after a side chooses
+	constexpr float kMinTaunt = 1.4f;       // "VS" waits this long after a side chooses
 	constexpr float kVersusTime = 2.2f;
-	// close-ups of faces and hair want the smoothest anti-aliasing there is, so while this screen is up:
-	// classic temporal AA gathering many frames (hair drawn as scattered dots blends into strands)
-	// instead of TSR, which left more of the dots. The fights keep the normal settings.
-	const TCHAR* const kCloseUpSettings[][2] = {
-		{TEXT("r.AntiAliasingMethod"), TEXT("2")},
-		{TEXT("r.TemporalAASamples"), TEXT("32")},
-		{TEXT("r.TemporalAACurrentFrameWeight"), TEXT("0.02")},
-		{TEXT("r.TemporalAAFilterSize"), TEXT("1.5")},
-	};
+	constexpr float kAloneTime = 0.7f;      // (no "VS" to be read)
 }
 
 USDScreenWidget* ASDSelectGameMode::CreateScreen()
 {
 	SelectScreen = CreateWidget<USDSelectWidget>(GetWorld(), USDSelectWidget::StaticClass());
-	SelectScreen->Init(Roster, bVersusCpu);
+	SelectScreen->Init(Roster, bVersusCpu, Alone());
 	TArray<FSDStageCard> Cards;
 	for (const FSDPlace* P : Places)
 	{
@@ -82,7 +62,7 @@ void ASDSelectGameMode::BeginPlay()
 		for (const FSDCharacterInfo& C : GI->GetRoster()) if (C.IsPlayable()) Roster.Add(C);
 		for (const FSDCharacterInfo& C : GI->GetRoster()) if (!C.IsPlayable()) Roster.Add(C);
 		bVersusCpu = (!GI->HasMatchSetup() || GI->GetMatchSetup().bVersusCpu) && !FParse::Param(FCommandLine::Get(), TEXT("sdversus"));
-		bCpuFights = bVersusCpu && !GI->GetMatchSetup().bPractice;
+		bCpuFights = bVersusCpu && !GI->GetMatchSetup().bPractice && !FParse::Param(FCommandLine::Get(), TEXT("sdpractice"));
 		LevelCursor = FMath::Clamp(GI->GetMatchSetup().CpuLevel, 0, USDLevelPicker::kLevels - 1);   // (the last match's again)
 	}
 	FSDControls::Get().SetTwoPlayers(!bVersusCpu);
@@ -118,18 +98,9 @@ void ASDSelectGameMode::BeginPlay()
 			}
 		}
 	}
-	for (const auto& Setting : kCloseUpSettings)
-	{
-		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(Setting[0]))
-		{
-			SavedSettings.Emplace(Setting[0], Var->GetString());
-			Var->Set(Setting[1], ECVF_SetByCode);
-		}
-	}
-	WantAll();
 	BuildScene();
+	WantAll();
 	Super::BeginPlay();   // (creates the screen)
-	SelectScreen->SetHalves(Views[0]->GetCaptureComponent2D()->TextureTarget, Views[1]->GetCaptureComponent2D()->TextureTarget);
 	SelectScreen->ShowCursor(0, Cursor[0]);
 	SelectScreen->ShowCursor(1, Cursor[1]);
 }
@@ -151,63 +122,46 @@ void ASDSelectGameMode::WantAll()
 			Preload.Want(Clip);
 		}
 	}
-	Preload.Start();
+	// and every one drawn once behind the loading screen: its materials' shaders are only made as it is first seen, and
+	// till then parts of it are missing
+	Preload.Start([this] { Rehearse(); }, [this]
+	{
+		for (ASDShowcaseFighter* F : Rehearsing)
+		{
+			F->Destroy();
+		}
+		Rehearsing.Reset();
+	});
 }
 
-void ASDSelectGameMode::EndPlay(const EEndPlayReason::Type Reason)
+void ASDSelectGameMode::Rehearse()
 {
-	// the fight gets the anti-aliasing it had before
-	for (const TPair<FString, FString>& Saved : SavedSettings)
+	for (int32 i = 0; i < Roster.Num(); ++i)
 	{
-		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(*Saved.Key))
-		{
-			Var->Set(*Saved.Value, ECVF_SetByCode);
-			UE_LOG(LogTemp, Log, TEXT("[SD] %s back to %s"), *Saved.Key, *Var->GetString());
-		}
+		const FVector At((i - 0.5 * (Roster.Num() - 1)) * 50.0, -600.0, 60.0);
+		ASDShowcaseFighter* F = GetWorld()->SpawnActor<ASDShowcaseFighter>(At, FRotator::ZeroRotator);
+		F->SetCharacter(Roster[i], kTint, i % 2 == 0, kStartTurn);   // (some mirrored, as the right side has them)
+		F->SetLitBy(true, true);
+		Rehearsing.Add(F);
 	}
-	SavedSettings.Reset();
-	Super::EndPlay(Reason);
 }
 
 void ASDSelectGameMode::BuildScene()
 {
-	// a stand-in stage until the real backdrop: a dark floor fading into haze
-	SpawnShape(TEXT("Plane"), FVector(0.0, 0.0, 0.0), FVector(80.0, 80.0, 1.0), FLinearColor(0.02f, 0.02f, 0.022f));
-	SpawnFog(FLinearColor(0.04f, 0.03f, 0.035f), 0.01f);
-
-	// a faint cold fill from the front; each side lit from behind in its own colour
-	SpawnLight(FRotator(-12.0, -95.0, 0.0), 1.5f, FLinearColor(0.75f, 0.8f, 0.95f), false, 2);
+	SpawnLook(0.f, 0.6f);   // (the colours held back)
+	const FVector Middle(0.0, 0.0, kHeadHeight - kHeadUp);
+	Camera = SpawnCamera(Middle + FVector(0.0, kCameraAway, -kCameraDown), FRotator(0.0, -90.0, 0.0), kLens);
+	FPostProcessSettings& S = Camera->GetCameraComponent()->PostProcessSettings;
+	S.bOverride_DepthOfFieldFocalDistance = S.bOverride_DepthOfFieldSensorWidth = S.bOverride_BloomIntensity = true;
+	S.DepthOfFieldFocalDistance = float(kCameraAway) - 8.f;   // (the face, a little before the head's bone)
+	S.DepthOfFieldSensorWidth = kSoft;
+	S.BloomIntensity = 0.5f;
 	for (int32 s = 0; s < 2; ++s)
 	{
-		const double X = s == 0 ? -1.0 : 1.0;
-		SpawnPointLight(kStage[s] + FVector(X * 150.0, -100.0, 230.0), 500.f, kSideLight[s], 380.f);
-		SpawnPointLight(kStage[s] + FVector(X * 40.0, 210.0, 230.0), 25.f, FLinearColor(0.9f, 0.9f, 1.f), 300.f);
-	}
-	SpawnLook(0.f, 0.55f);
-	// (the screen is covered by the two halves; this camera only has to exist)
-	Camera = SpawnCamera(FVector(0.0, 300.0, 150.0), FRotator(0.0, -90.0, 0.0), 50.f);
-	for (int32 s = 0; s < 2; ++s)
-	{
-		Showcase[s] = GetWorld()->SpawnActor<ASDShowcaseFighter>(kStage[s], FRotator::ZeroRotator);
+		Showcase[s] = GetWorld()->SpawnActor<ASDShowcaseFighter>();
+		Lights[s].Make(Camera, 1 + s);
 		Turn[s] = kStartTurn;
 		ShowHovered(s);
-		// the side's camera, drawing into its half of the screen
-		Views[s] = GetWorld()->SpawnActor<ASceneCapture2D>(kStage[s] + FVector(0.0, kNearDistance, 150.0), FRotator(0.0, -90.0, 0.0));
-		USceneCaptureComponent2D* C = Views[s]->GetCaptureComponent2D();
-		C->TextureTarget = UKismetRenderingLibrary::CreateRenderTarget2D(this, kHalfWidth, kHalfHeight, RTF_RGBA8);
-		C->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
-		C->FOVAngle = kNearFov;
-		C->bCaptureEveryFrame = true;
-		// temporal anti-aliasing (it needs the frames before): hair and fur are drawn as scattered dots
-		// that only blend into soft strands over several frames, and edges lose their jaggies
-		C->bAlwaysPersistRenderingState = true;
-		C->ShowFlags.SetAntiAliasing(true);
-		C->ShowFlags.SetTemporalAA(true);
-	}
-	// (the stages are far apart, but in case a long taunt wanders: neither camera shows the other side)
-	for (int32 s = 0; s < 2; ++s)
-	{
-		Views[s]->GetCaptureComponent2D()->HiddenActors.Add(Showcase[1 - s]);
 	}
 }
 
@@ -246,10 +200,11 @@ void ASDSelectGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 	case ESDMenuInput::Right: if (!bLocked[Side]) MoveCursor(Side, +1); break;
 	case ESDMenuInput::Confirm: if (!bLocked[Side]) Lock(Side); break;
 	case ESDMenuInput::Back:
+		USDSounds::Menu(this, Input);
 		if (bVersusCpu)
 		{
 			// back undoes the last choice; with none made it goes back to the title
-			if (bLocked[1]) Unlock(1);
+			if (bLocked[1] && !Alone()) Unlock(1);
 			else if (bLocked[0]) Unlock(0);
 			else if (USDGameInstance* GI = USDGameInstance::Get(this)) GI->OpenScreen(ESDScreen::Title);
 		}
@@ -272,6 +227,7 @@ void ASDSelectGameMode::MoveCursor(int32 Side, int32 Step)
 	{
 		return;
 	}
+	USDSounds::Menu(this, ESDMenuInput::Right);
 	Cursor[Side] = (Cursor[Side] + Step + Roster.Num()) % Roster.Num();
 	SelectScreen->ShowCursor(Side, Cursor[Side]);
 	ShowHovered(Side);
@@ -283,8 +239,8 @@ void ASDSelectGameMode::ShowHovered(int32 Side)
 	{
 		return;
 	}
-	// against the computer its side stays empty until the player has chosen
-	const bool bHidden = bVersusCpu && Side == 1 && !bLocked[0];
+	// against the computer its side stays empty until the player has chosen (and altogether when there is nobody to choose for it)
+	const bool bHidden = Side == 1 && (Alone() || (bVersusCpu && !bLocked[0]));
 	FSDCharacterInfo Info = Roster[Cursor[Side]];
 	if (bHidden)
 	{
@@ -293,12 +249,11 @@ void ASDSelectGameMode::ShowHovered(int32 Side)
 	if (Info.Id != Showcase[Side]->GetCharacterId() || bHidden || !Showcase[Side]->Mesh->IsVisible())
 	{
 		// the left one faces right, the right one left (its mirror image), turned towards the camera
-		Showcase[Side]->SetCharacter(Info, kTint[Side], Side == 0, Turn[Side]);
-		if (Views[Side])
-		{
-			// (this picture is blended from many before it: without a cut the one before shows through the new one)
-			Views[Side]->GetCaptureComponent2D()->bCameraCutThisFrame = true;
-		}
+		Showcase[Side]->SetCharacter(Info, kTint, Side == 0, Turn[Side]);
+		Showcase[Side]->SetLitBy(false, Side == 0, Side == 1);   // (its new model and weapons)
+		Lights[Side].SetFighter(Info.Id);
+		Lit[Side] = 0.f;     // it comes up out of the dark
+		bPlaced[Side] = false;
 	}
 }
 
@@ -308,23 +263,49 @@ void ASDSelectGameMode::Lock(int32 Side)
 	{
 		return;
 	}
+	USDSounds::Play(this, TEXT("ui_pick"));
 	bLocked[Side] = true;
 	SelectScreen->ShowLocked(Side, true);
-	const float Taunt = Showcase[Side]->PlayTaunt();
+	// (no taunt: so close it would swing the head out of the picture; the match's opening shows it)
+	Flare[Side] = 1.f;
 	FocusSide = Side;
-	FocusLeft = FMath::Max(kMinTaunt, Taunt + 0.2f);
+	FocusLeft = kMinTaunt;
 	if (bVersusCpu && Side == 0)
 	{
+		if (Alone())
+		{
+			PickDummy();
+		}
 		ShowHovered(1);   // the computer's side appears
 		SelectScreen->ShowCursor(1, Cursor[1]);
 	}
 }
 
+void ASDSelectGameMode::PickDummy()
+{
+	TArray<int32> Others;
+	for (int32 i = 0; i < Roster.Num(); ++i)
+	{
+		if (Roster[i].IsPlayable() && i != Cursor[0]) Others.Add(i);
+	}
+	if (Others.Num() > 0)
+	{
+		Cursor[1] = Others[FMath::RandHelper(Others.Num())];
+	}
+	bLocked[1] = true;
+	SelectScreen->ShowLocked(1, true);
+}
+
 void ASDSelectGameMode::Unlock(int32 Side)
 {
+	if (Alone())   // (the dummy goes with the choice it came with)
+	{
+		Side = 0;
+		bLocked[1] = false;
+		SelectScreen->ShowLocked(1, false);
+	}
 	bLocked[Side] = false;
 	SelectScreen->ShowLocked(Side, false);
-	Showcase[Side]->PlayIdle();
 	if (FocusSide == Side)
 	{
 		FocusLeft = 0.f;
@@ -384,7 +365,7 @@ void ASDSelectGameMode::GoTo(EStep Next)
 	if (Step == EStep::Done)
 	{
 		bVersus = true;
-		VersusLeft = kVersusTime;
+		VersusLeft = Alone() ? kAloneTime : kVersusTime;
 		SelectScreen->ShowVersus();
 	}
 }
@@ -398,6 +379,7 @@ void ASDSelectGameMode::OnStripInput(int32 Player, ESDMenuInput Input)
 	}
 	auto Move = [this](int32 By)
 	{
+		USDSounds::Menu(this, ESDMenuInput::Right);
 		int32& Now = *Choice(Step);
 		Now = (Now + By + Choices(Step)) % Choices(Step);
 		ShowChoice(Step, true);
@@ -410,8 +392,12 @@ void ASDSelectGameMode::OnStripInput(int32 Player, ESDMenuInput Input)
 	case ESDMenuInput::Down:
 	case ESDMenuInput::Right:
 	case ESDMenuInput::NextTab: Move(+1); break;
-	case ESDMenuInput::Confirm: GoTo(Beside(Step, +1)); break;
+	case ESDMenuInput::Confirm:
+		USDSounds::Menu(this, Input);
+		GoTo(Beside(Step, +1));
+		break;
 	case ESDMenuInput::Back:
+		USDSounds::Menu(this, Input);
 		GoTo(Beside(Step, -1));
 		if (Step == EStep::Fighters)
 		{
@@ -449,7 +435,7 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 			FocusSide = -1;
 		}
 	}
-	// both chosen and the last taunt over: what is left to choose, then "VS", then the fight
+	// both chosen and the last one shown: what is left to choose, then "VS", then the fight
 	if (Step == EStep::Fighters && bLocked[0] && bLocked[1] && FocusSide < 0)
 	{
 		GoTo(Beside(Step, +1));
@@ -473,57 +459,45 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 			StartFight();
 		}
 	}
-	UpdateViews(DeltaSeconds);
+	UpdateView(DeltaSeconds);
 }
 
-void ASDSelectGameMode::UpdateViews(float DeltaSeconds)
+void ASDSelectGameMode::UpdateView(float DeltaSeconds)
 {
 	for (int32 s = 0; s < 2; ++s)
 	{
 		ASDShowcaseFighter* F = Showcase[s];
-		if (!F || !Views[s])
+		if (!F)
 		{
 			continue;
 		}
-		// chosen: turned to face the other side, from the waist up; still choosing: the face, close. The
-		// body turns till its face looks that far from the camera towards the middle (left: +X, right: -X);
-		// not while it taunts, which may spin it
-		const bool bChosen = bLocked[s] || bVersus;
+		// the body turns till its face looks that far from the camera towards the middle (left: +X, right: -X)
 		const double Side = s == 0 ? -1.0 : 1.0;
-		const double Want = 90.0 + Side * (bChosen ? kFaceOffTurn : kFrontTurn);
+		const double Want = 90.0 + Side * ((bLocked[s] || bVersus) && !Alone() ? kFaceOffTurn : kFrontTurn);
 		const FVector Face = F->FaceFacing();
-		if (!Face.IsNearlyZero() && !(FocusSide == s && FocusLeft > 0.f))
+		if (!Face.IsNearlyZero())
 		{
 			const double Off = FMath::FindDeltaAngleDegrees(Face.Rotation().Yaw, Want);
-			Turn[s] += static_cast<float>(Side * Off * FMath::Min(1.0, DeltaSeconds * 5.0));
+			Turn[s] += static_cast<float>(Side * Off * (bPlaced[s] ? FMath::Min(1.0, DeltaSeconds * 5.0) : 1.0));
 		}
 		F->SetFacing(s == 0, Turn[s]);
-
-		// the head (followed slowly, so a taunt does not shake the picture)
-		if (F->Mesh->IsVisible() && F->Mesh->GetSkeletalMeshAsset())
-		{
-			const FVector Now = F->HeadLocation();
-			Head[s] = Head[s].Z < 0.0 ? Now : FMath::VInterpTo(Head[s], Now, DeltaSeconds, 1.5f);
-		}
-		const FVector H = Head[s].Z < 0.0 ? kStage[s] + FVector(0.0, 0.0, 160.0) : Head[s];
-		const double Middle = H.Z - (bChosen ? kFarBelowHead : kNearBelowHead - ASDShowcaseFighter::NumberOf(F->GetCharacterId(), TEXT("closeUpLift")));
-		const double X = H.X + (s == 0 ? kOutwards : -kOutwards);
-		const FVector At(X, kStage[s].Y + (bChosen ? kFarDistance : kNearDistance), Middle - kCameraBelow);
-		const FVector Look(X, kStage[s].Y, Middle);
-
-		USceneCaptureComponent2D* C = Views[s]->GetCaptureComponent2D();
-		const FVector Pos = FMath::VInterpTo(Views[s]->GetActorLocation(), At, DeltaSeconds, 4.f);
-		const FRotator Rot = FMath::RInterpTo(Views[s]->GetActorRotation(), (Look - Pos).Rotation(), DeltaSeconds, 6.f);
-		Views[s]->SetActorLocationAndRotation(Pos, Rot);
-		C->FOVAngle = FMath::FInterpTo(C->FOVAngle, bChosen ? kFarFov : kNearFov, DeltaSeconds, 4.f);
-		// the texture streamer knows only the player's camera: told of this one too, it streams the close-up's
-		// textures in at the size this picture shows them (else they stay a size or two down and look rough)
-		if (const UTextureRenderTarget2D* Target = C->TextureTarget)
-		{
-			const float Width = float(Target->SizeX);
-			IStreamingManager::Get().AddViewInformation(Pos, Width, Width / FMath::Tan(FMath::DegreesToRadians(C->FOVAngle) / 2.f));
-		}
+		// its head in its place: at once when it is new, then softly, so it still breathes and sways
+		const FVector Head = F->HeadLocation() - F->GetActorLocation();
+		Hang[s] = bPlaced[s] ? FMath::Lerp(Hang[s], Head, FMath::Min(1.0, DeltaSeconds * 6.0)) : Head;
+		bPlaced[s] = !Face.IsNearlyZero();
+		const FVector Place(Alone() ? 0.0 : Side * kHeadApart, 0.0, kHeadHeight);
+		F->SetActorLocation(Place - Hang[s]);
+		Lit[s] = FMath::Min(1.f, Lit[s] + DeltaSeconds / 0.45f);
+		Flare[s] = FMath::FInterpTo(Flare[s], 0.f, DeltaSeconds, 2.5f);
+		const float On = FMath::SmoothStep(0.f, 1.f, Lit[s]) * (bPlaced[s] ? 1.f : 0.f);
+		Lights[s].Aim(Place + FVector(0.0, 0.0, 6.0), Want, -Side);
+		Lights[s].SetStrength(On * kKey * (1.f + 1.5f * Flare[s]), On * (bLocked[s] ? kEdgeChosen : kEdge) * (1.f + 3.f * Flare[s]));
 	}
+	const FVector Middle(0.0, 0.0, kHeadHeight - kHeadUp);
+	const FVector At = Middle + FVector(kSway * FMath::Sin(Time * 0.23), kCameraAway, -kCameraDown);
+	Camera->SetActorLocationAndRotation(At, (Middle - At).Rotation());
+	UCameraComponent* Lens = Camera->GetCameraComponent();
+	Lens->SetFieldOfView(FMath::FInterpTo(Lens->FieldOfView, bVersus ? kLensVersus : kLens, DeltaSeconds, 2.5f));
 }
 
 void ASDSelectGameMode::StartFight()
@@ -535,6 +509,9 @@ void ASDSelectGameMode::StartFight()
 	}
 	FSDMatchSetup Setup = GI->GetMatchSetup();
 	Setup.bVersusCpu = bVersusCpu;
+	Setup.bSolo = Setup.bOnline = false;
+	Setup.RoundsToWin = FSDMatchSetup().RoundsToWin;
+	Setup.RoundSeconds = FSDMatchSetup().RoundSeconds;
 	Setup.Characters[0] = Roster[Cursor[0]].Id;
 	Setup.Characters[1] = Roster[Cursor[1]].Id;
 	Setup.CpuLevel = LevelCursor;

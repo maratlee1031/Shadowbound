@@ -26,6 +26,8 @@ struct FSDHudCanvas
 	void Box(const FVector2D& At, const FVector2D& BoxSize, const FLinearColor& Color, int32 LayerUp = 0) const;
 	// a filled circle round `Centre`; LayerUp puts it over circles drawn with a lower one
 	void Circle(const FVector2D& Centre, float Diameter, const FLinearColor& Color, int32 LayerUp = 0) const;
+	// a piece of a thin ring round `Centre`: From and To are shares of the whole way round (0..1), from its top on, clockwise
+	void Ring(const FVector2D& Centre, float Radius, float From, float To, float Thick, const FLinearColor& Color, int32 LayerUp = 0) const;
 	// a wedge pointing right (or left): `Height` tall at its base, `Length` long to its point; At is the
 	// top left of the box round it
 	void Wedge(const FVector2D& At, float Height, float Length, bool bPointRight, const FLinearColor& Color, int32 LayerUp = 0) const;

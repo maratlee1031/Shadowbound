@@ -8,6 +8,7 @@
 
 class ACameraActor;
 class USDIntroShot;
+class USDWinShot;
 
 // The fight's camera. It films the fight from the side as MK1 does: close, a little above the fighters'
 // waists, further back as they part, never past a wall, and up only for one who would leave the picture; or, on a
@@ -24,7 +25,7 @@ public:
 	static constexpr float kBaseFov = 40.f;   // the fight's lens
 
 	// spawns the camera; the opening and closing shots take it over while they play
-	void Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro);
+	void Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro, USDWinShot* InWin);
 	ACameraActor* GetCameraActor() const { return Camera; }
 
 	// a new fight: no close-up, no cinematic, no shake, looking at the middle of the stage
@@ -48,19 +49,34 @@ public:
 	double TimeScale() const;
 	// a fighter turned round (mirrored in one picture): its motion vectors are wrong for a moment, so no motion blur
 	void NoBlur() { NoBlurFrames = 4; }
+	// an execution in which a head falls is on (HasFall), and it has got that far
+	bool HasFall() const { return Film.HasFall(); }
+	bool HasFallen() const { return Film.HasFallen(); }
 	bool IsSlowZoom() const { return ZoomFrames > 0 && bZoomSlow; }
 	bool IsFatalityPlaying() const { return Film.IsOn(); }
+	bool IsFilmDark() const { return Film.IsDark(); }
+	bool IsFilmStaged() const { return Film.IsStaged(); }
+	TArray<FString> TakeFilmSounds() { return Film.TakeSounds(); }
+	void SetLamps(float Strength) { Film.SetLamps(Strength); }   // (ISDFightHost::StageLamps)
+	void SetFilmLift(float By) { Film.SetLift(By); }                 // (FSDPlace::FilmLift)
 
 	// places the camera for this rendered frame; bFollow: it follows the fighters (not in the clip preview)
 	void Update(float DeltaSeconds, bool bFollow);
 
 private:
+#if !UE_BUILD_SHIPPING
+	void TestThrowView(FVector& Loc, FRotator& Rot, float& Fov) const;
+#endif
 	void StartZoom(const FVector& At, int32 Frames, bool bSlow, float Yaw, float Dolly, float Roll, float FovScale, bool bTrack);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
 	UPROPERTY(Transient)
 	TObjectPtr<USDIntroShot> Intro;
+	UPROPERTY(Transient)
+	TObjectPtr<USDWinShot> Win;
+	// the stage dark behind whoever a shot is on (Lit: times its colour), the colours held back
+	void Dim(float Lit);
 
 	// puts the camera there; a jump is marked as a cut (no motion blur across it)
 	void MoveTo(const FVector& Loc, const FRotator& Rot);
@@ -118,6 +134,7 @@ private:
 	static constexpr float kSlowUntil = 0.75f;
 	static constexpr double kCloseHigh = 60.0;
 	// an execution is filmed shot by shot, each with its own slow motion; its last picture stays up till the next fight
+	bool bDimmed = false;   // the opening shot has the stage dark
 	FSDKillFilm Film;
 	int32 FilmKiller = 0;
 	FVector StandLoc = FVector::ZeroVector;

@@ -8,6 +8,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Kismet/KismetRenderingLibrary.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SDFateStage.h"
 #include "SDShowcaseFighter.h"
 
@@ -95,6 +97,24 @@ UTexture* USDPortraitStudio::Add(UWorld* World, const FSDCharacterInfo& Info, in
 
 void USDPortraitStudio::Tick(float DeltaSeconds)
 {
+#if !UE_BUILD_SHIPPING
+	// (testing: -sdfaces=0 no pictures at all, =1 painted at once, =2 painted with the main view; -sdfacesstorm=N: N of them every frame)
+	static int32 How = 1, Storm = 0;
+	static const bool bRead = (FParse::Value(FCommandLine::Get(), TEXT("sdfaces="), How), FParse::Value(FCommandLine::Get(), TEXT("sdfacesstorm="), Storm), true);
+	if (How == 0)
+	{
+		return;
+	}
+	for (int32 k = 0; k < Storm; ++k)
+	{
+		for (ASceneCapture2D* Cam : Cameras)
+		{
+			if (!Cam) continue;
+			if (How == 2) Cam->GetCaptureComponent2D()->CaptureSceneDeferred();
+			else Cam->GetCaptureComponent2D()->CaptureScene();
+		}
+	}
+#endif
 	SinceCapture += DeltaSeconds;
 	if (SinceCapture < kCaptureEvery || Sitters.IsEmpty())
 	{
@@ -110,6 +130,10 @@ void USDPortraitStudio::Tick(float DeltaSeconds)
 		// a little above the guard, so the raised fists stay under the face
 		const FVector Pos = Head + FVector(Sides[i] == 0 ? 10.0 : -10.0, kDistance, 6.0);
 		Cameras[i]->SetActorLocationAndRotation(Pos, (Head + FVector(0.0, 0.0, -4.0) - Pos).Rotation());
+#if !UE_BUILD_SHIPPING
+		if (How == 2) Cameras[i]->GetCaptureComponent2D()->CaptureSceneDeferred();
+		else
+#endif
 		Cameras[i]->GetCaptureComponent2D()->CaptureScene();
 	}
 }

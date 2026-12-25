@@ -256,11 +256,14 @@ struct Special {
 struct Paired {
     AnimRef attacker;
     AnimRef victim;
+    AnimRef reach;                // what the attacker does until the grab, when not its own clip from `start` on: all
+                                  // who blink behind the other set off alike, so the blur they leave looks the same
     double start = 0.0;
     int startup = 7;
     double distance = 130.0;
     double range = 110.0;
     std::vector<std::pair<double, int>> hits;   // clip time, damage
+    std::vector<bool> cuts;       // each of them: dealt with a blade, for certain (else it is seen from what moves)
     AnimRef whiff;                // (none needed for a string's ender: it never misses)
     int whiffFrames = 30;
     int vanish = 0;   // the attacker is gone for this many frames first (a kill that drops from the sky)
@@ -345,6 +348,13 @@ public:
     double hurt = 25.0;           // the body's depth in front of its centre: a blow lands this short of the centre
     double walkForward = 150.0;   // cm/s
     double walkBack = 120.0;
+    // what it is better at than the others: a guard that is hard to move (the share of a blocked blow's push it takes)
+    // and easy to time (FightRules::perfectBlock, its own), hands back sooner (FightRules::stringRecovery, its own)
+    double guardPush = 1.0;
+    int guardQuick = 0;           // ... and frames a blocked blow holds it less
+    int perfectBlock = 6;
+    int stringRecovery = 18;
+    double lunge = 0.0;           // cm its attacks step in over their wind-up (FightRules::lunge, or its own)
     AnimRef idle, walkF, walkB, crouch, block, crouchBlock;
     std::map<std::string, AttackData> attacks;
     std::map<std::string, std::string> buttons;   // input ("1", "B1", "D2") -> attack id
@@ -435,6 +445,7 @@ struct FightRules {
     double knocked(const HitInfo& hit) const;
     // an attack comes `lunge` cm further forward than its clip over its wind-up, fast at first, up to where its
     // blow reaches the other fighter
+    // (a character's own `lunge` instead: one with no weapon steps in further)
     double lunge = 0.0;
     // MK: a blow leaves its attacker free only this many frames before the body it hit, fewer than any attack
     // takes to land. So nothing but a string, a special or a juggle goes on from a blow; the same press
@@ -443,6 +454,10 @@ struct FightRules {
     // for this many frames after a blow no new attack comes forward: the knockback of blow after blow adds up,
     // till they fall short
     int lungeAgain = 40;
+    // three attacks pressed one after the other (a new one no later than `inARow` frames after the last) leave the
+    // fighter stiff: the third is over this many frames later, unless its string goes on
+    int stiffAfterThree = 0;
+    int inARow = 14;
 };
 
 // Every character, plus the measured clips. Loaded from data/kombat.json (written by hand) and

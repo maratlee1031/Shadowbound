@@ -19,14 +19,12 @@ void USDBoostAura::Begin(USkeletalMeshComponent* Body, const FLinearColor& Colou
 	{
 		return;
 	}
-	// every character's light looks as bright as another's: the eye sees a blue or a red darker than a green
-	const float Even = FMath::Clamp(0.45f / FMath::Max(Colour.GetLuminance(), 0.01f), 0.7f, 2.2f);
 	Wearer = Body;
 	Body->SetCustomDepthStencilValue(Stencil);
 	for (const FShell& S : kShells)
 	{
 		UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Base, this);
-		Look->SetVectorParameterValue(TEXT("Color"), Colour * Even);
+		Look->SetVectorParameterValue(TEXT("Color"), Colour);
 		Look->SetScalarParameterValue(TEXT("Push"), S.Push);
 		Look->SetScalarParameterValue(TEXT("Stencil"), Stencil);
 		USkeletalMeshComponent* Shell = NewObject<USkeletalMeshComponent>(GetOwner());

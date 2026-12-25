@@ -13,9 +13,9 @@ public:
 	static FString At(const FString& Name);
 	// the characters and their moves (kombat.json, kombat_clips.json); throws when they can't be read, as the core does
 	static sd::fight::KombatLibrary Library();
+	// a file's text, read through Unreal, which finds it whatever letters its folder is written in (throws, too)
+	static std::string Text(const FString& Name);
 
 private:
 	static const FString& Root();
-	// read through Unreal, which finds a file whatever letters its folder is written in
-	static std::string Text(const FString& Name);
 };

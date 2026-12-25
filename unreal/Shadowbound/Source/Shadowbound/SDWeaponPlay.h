@@ -1,8 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/WeakObjectPtr.h"
 
 struct FPoseContext;
+class UMeshComponent;
+class USkeletalMeshComponent;
 
 // What a clip does with the weapon in the hand, beyond holding it: it is turned over to an ice-pick grip and back, or
 // drawn from its scabbard and put back into it. The clips were recorded with a weapon that moves in the hand; the game's
@@ -15,6 +18,7 @@ struct FSDWeaponPlay
 	double InFrom, InTo;       // it is in the scabbard
 	double MeetFrom, MeetTo;   // the scabbard is brought to the blade ...
 	double LeaveFrom, LeaveTo; // ... and back to the hip
+	double Again[4] = {};      // turned over a second time: from, to, back from, to
 
 	// nullptr: the clip only holds it
 	static const FSDWeaponPlay* Of(const FString& Clip);
@@ -43,4 +47,23 @@ public:
 private:
 	FTransform Held, Fist;
 	bool bOn = false;
+};
+
+// A scabbard that is a thing of its own on the hip, made in the sword's own space: the sword is in it when both are at
+// the same place
+class FSDSaya
+{
+public:
+	void Hang(UMeshComponent* InOwn, FName InBone);
+	bool IsOn() const { return Own.IsValid(); }
+	// the blade as the clip has it: on the hand's bone, turned over or not, or in here (bIn: it was, and now is or is not)
+	void Follow(const USkeletalMeshComponent& Body, UMeshComponent& Blade, FName Hand, const FTransform& Held, const FTransform& Fist,
+		bool& bIn, const FSDWeaponPlay* Play, double Time) const;
+	// the blade in here for good
+	void Keep(UMeshComponent& Blade) const;
+
+private:
+	TWeakObjectPtr<UMeshComponent> Own;
+	FTransform AtHip;
+	FName Bone;
 };

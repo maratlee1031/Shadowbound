@@ -99,10 +99,10 @@ def authored(attacker, victim):
 class Pair:
     """A move for two: an attacker's clip and the victim's made for it."""
 
-    def __init__(self, pack, attacker, victim, held=None):
+    def __init__(self, pack, attacker, victim, held=None, name=None, source=None):
         self.pack, self.attacker, self.victim, self.held = pack, attacker, victim, held   # (clips: object paths)
-        self.name = attacker.rsplit('/', 1)[1]
-        self.authored = authored(attacker, victim)
+        self.name = name or attacker.rsplit('/', 1)[1]   # (name: the pack's, for a clip copied under another)
+        self.authored = authored(*(source or (attacker, victim)))   # (source: the pack's own two, for copied ones)
         self.behind = self.authored[1] if self.authored else bool(re.search(r'behind|_B_A$|ambush|stealth_kidney|sneak', self.name, re.I))
         self.clips = [unreal.load_asset(attacker), unreal.load_asset(victim)]
         if 'Mixamo' in pack:                  # (another skeleton's bones: nothing to measure)
@@ -133,6 +133,11 @@ class Pair:
     def closest(self, d):
         a, n = self.tracks[0], min(t.n for t in self.tracks)
         return min(math.dist(a.at['pelvis'][i][:2], self._placed('pelvis', i, d)[:2]) for i in range(n))
+
+    def swaps(self, d):
+        """whether the clips leave the victim on the attacker's other side, standing d apart at the start"""
+        n = min(t.n for t in self.tracks)
+        return self._placed('pelvis', n - 1, d)[1] < self.tracks[0].at['pelvis'][n - 1][1]
 
     def apart(self):   # the nearest they can stand without getting closer than APART at any time
         if not hasattr(self, 'tracks'):

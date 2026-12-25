@@ -15,9 +15,10 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "UObject/StrongObjectPtr.h"
-#include "SDBloodBurst.h"
+#include "SDBlood.h"
 #include "SDFightCamera.h"
 #include "SDFateStage.h"
+#include "SDBlade.h"
 #include "SDFighterActor.h"
 #include "SDPreload.h"
 #include "SDShockwave.h"
@@ -28,13 +29,6 @@ namespace
 {
 	const FLinearColor kBlinkColor(0.5f, 0.62f, 0.8f);   // the blur of a blink
 
-	// a splash on a blow, bursts growing with the blow (the user's effect pack, Content/RealisticBlood)
-	const TCHAR* const kBloodSystems[4] = {
-		TEXT("/Game/RealisticBlood/Splash/Niagara/NS_BloodSplash_Low.NS_BloodSplash_Low"),
-		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_Low.NS_BloodBurst_Low"),
-		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_Med.NS_BloodBurst_Med"),
-		TEXT("/Game/RealisticBlood/Burst/Niagara/NS_BloodBurst_High.NS_BloodBurst_High"),
-	};
 	const TCHAR* const kImpactFrames =
 		TEXT("/Game/Vefects/Easy_Impact_Frames/VFX/Frames/Particles/NS_Impact_Frame_Advanced_10_Always.NS_Impact_Frame_Advanced_10_Always");
 
@@ -56,23 +50,10 @@ void USDFightFx::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>&
 {
 	USDFightPart::Begin(InFighters);
 	Camera = InCamera;
-	// blood: one instanced mesh of small spheres, dark red
+	Blood = World->SpawnActor<ASDBlood>();
+	// smoke: one instanced mesh of spheres
 	if (UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
 	{
-		AActor* Holder = World->SpawnActor<AActor>();
-		Blood = NewObject<UInstancedStaticMeshComponent>(Holder);
-		Blood->SetStaticMesh(Sphere);
-		Blood->SetMobility(EComponentMobility::Movable);
-		Blood->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Blood->SetCastShadow(false);
-		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
-		{
-			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Holder);
-			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.22f, 0.0f, 0.005f));
-			Blood->SetMaterial(0, D);
-		}
-		Holder->SetRootComponent(Blood);
-		Blood->RegisterComponent();
 		AActor* SmokeHolder = World->SpawnActor<AActor>();
 		Smoke = NewObject<UInstancedStaticMeshComponent>(SmokeHolder);
 		Smoke->SetStaticMesh(Sphere);
@@ -93,19 +74,19 @@ void USDFightFx::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>&
 void USDFightFx::Watch(const sd::fight::Fight& InFight)
 {
 	Super::Watch(InFight);
-	Drops.Reset();
+	if (Blood)
+	{
+		Blood->Clear();
+	}
+	PoolUnder = -1;
 	Puffs.Reset();
 	bShownHidden[0] = bShownHidden[1] = false;
 }
 
 void USDFightFx::WantAll(FSDPreload& Preload)
 {
-	for (const TCHAR* Path : kBloodSystems)
-	{
-		Preload.Want(Path);
-	}
 	Preload.Want(kImpactFrames);
-	ASDBloodBurst::WantAll(Preload);
+	ASDBlood::WantAll(Preload);
 	ASDShockwave::WantAll(Preload);
 	ASDAfterimage::WantAll(Preload);
 }
@@ -114,24 +95,19 @@ void USDFightFx::Rehearse(const FVector& At)
 {
 	EndRehearsal();
 	UWorld* World = GetWorld();
-	TArray<const TCHAR*> Systems(kBloodSystems, UE_ARRAY_COUNT(kBloodSystems));
-	Systems.Add(kImpactFrames);
-	for (const TCHAR* Path : Systems)
+	if (UNiagaraSystem* System = Effect(kImpactFrames))
 	{
-		if (UNiagaraSystem* System = Effect(Path))
-		{
 #if WITH_EDITOR
-			System->WaitForCompilationComplete();
+		System->WaitForCompilationComplete();
 #endif
-			if (UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, At))
-			{
-				Fx->AdvanceSimulation(6, 1.f / 60.f);   // (the world's own time stands nearly still meanwhile)
-				RehearsedFx.Add(Fx);
-			}
+		if (UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, At))
+		{
+			Fx->AdvanceSimulation(6, 1.f / 60.f);   // (the world's own time stands nearly still meanwhile)
+			RehearsedFx.Add(Fx);
 		}
 	}
-	Rehearsed.Add(ASDBloodBurst::Spawn(World, false, At, 1.0));
-	Rehearsed.Add(ASDBloodBurst::Spawn(World, true, At, 1.0));
+	Blood->Splash(At, FVector::UpVector, 60.0, 1.0, 12);
+	Blood->Advance(1.0 / 60.0);
 	Rehearsed.Add(ASDShockwave::Spawn(World, At, kWaveHeavy, kPushHeavy));
 	for (int32 i = 0; i < Fighters.Num(); ++i)
 	{
@@ -142,6 +118,7 @@ void USDFightFx::Rehearse(const FVector& At)
 
 void USDFightFx::EndRehearsal()
 {
+	Blood->Clear();
 	for (const TWeakObjectPtr<AActor>& A : Rehearsed)
 	{
 		if (A.IsValid())
@@ -201,6 +178,10 @@ double USDFightFx::BladeHeight(const FightEvent& E, const Fighter& A, const Figh
 
 void USDFightFx::onFightEvent(const FightEvent& E)
 {
+	if (Camera && Camera->IsFilmStaged())   // (the film shows its own)
+	{
+		return;
+	}
 	if (E.type == FightEvent::Type::FinishHim || E.type == FightEvent::Type::KO || E.type == FightEvent::Type::Fatality
 		|| E.type == FightEvent::Type::Throw)
 	{
@@ -215,7 +196,7 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	{
 		if (Fighters.IsValidIndex(1 - E.attacker))
 		{
-			Fighters[1 - E.attacker]->FlashShield(E.z, E.perfect);
+			Fighters[1 - E.attacker]->FlashShield(E.perfect);
 		}
 		return;
 	}
@@ -223,48 +204,66 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	const Fighter& V = Fight->fighter(1 - E.attacker);
 	const double WoundX = V.x() - A.facing() * V.data().width * 0.4;
 	const double Z = BladeHeight(E, A, V, WoundX);
-	const FVector At(E.x, 0.0, Z);
+	const FVector At = E.paired ? WhereHeld(E.attacker) : FVector(E.x, 0.0, Z);
 	// the air bends round where it lands: ripples running out, more on a heavy blow, the most on a close-up. No flash
+	const bool bHard = E.heavy || (E.paired && E.hitstop > 2);   // (a throw's blows are heavy but for those of a flurry)
 	if (E.closeup)
 	{
 		ASDShockwave::Spawn(GetWorld(), At, kWaveClose, kPushClose, 0.26f);
 	}
 	else
 	{
-		ASDShockwave::Spawn(GetWorld(), At, E.heavy ? kWaveHeavy : kWaveLight, E.heavy ? kPushHeavy : kPushLight, E.heavy ? 0.42f : 0.32f);
+		ASDShockwave::Spawn(GetWorld(), At, bHard ? kWaveHeavy : kWaveLight, bHard ? kPushHeavy : kPushLight, bHard ? 0.42f : 0.32f);
 	}
-	// blood, the way MK has it: a little on every blow, a burst on a close-up, a lot in an execution. It comes
-	// out of the body that was hit, just behind where the blow landed (not out of the attacker's fist, not
-	// out of the victim's back), and flies on the way the blow went
-	FVector Wound(WoundX, 0.0, Z);
-	if (E.paired && Fighters.IsValidIndex(1 - E.attacker))   // (held up, thrown, on the floor: wherever the body is)
-	{
-		const FVector Body = Fighters[1 - E.attacker]->Mesh->GetBoneLocation(TEXT("spine_02"));
-		Wound = FVector(Body.X, 0.0, FMath::Max(20.0, Body.Z));
-	}
-	const double Out = A.facing();
 	const bool Fatal = E.paired && Camera && Camera->IsFatalityPlaying();
-	if (Fatal && (E.last || E.hitstop > 2))   // an execution: the liquid blood, if its pack is there
-	{
-		const FVector Near = Wound + FVector(0.0, 25.0, 0.0);   // (the side the camera sees)
-		if (!ASDBloodBurst::Spawn(GetWorld(), E.last, Near, Out) && !SpawnPackBlood(Wound, Out, 3, 1 - E.attacker)) SpawnBlood(Wound, Out, 90, 1.8f);
-	}
-	else if (E.closeup)
-	{
-		if (!SpawnPackBlood(Wound, Out, 2, 1 - E.attacker)) SpawnBlood(Wound, Out, 60, 1.5f);
-	}
-	else if (E.paired || E.type == FightEvent::Type::Launch || E.type == FightEvent::Type::Knockdown)
-	{
-		if (!SpawnPackBlood(Wound, Out, 1, 1 - E.attacker)) SpawnBlood(Wound, Out, 30, 1.3f);
-	}
-	else
-	{
-		if (!SpawnPackBlood(Wound, Out, 0, 1 - E.attacker)) SpawnBlood(Wound, Out, 6 + E.damage / 6, 1.f);
-	}
+	const FVector Wound = E.paired ? At : FVector(WoundX, 0.0, Z);
+	Bleed(E, Wound, Fatal);
 	if (Fatal && E.last)
 	{
 		FlashFrames(Wound);
 	}
+}
+
+FVector USDFightFx::WhereHeld(int32 Attacker) const
+{
+	if (!Fighters.IsValidIndex(Attacker) || !Fighters.IsValidIndex(1 - Attacker))
+	{
+		return FVector::ZeroVector;
+	}
+	// held up, thrown, on the floor: wherever the body is, and there the part a hand, a foot or a blade is at
+	constexpr double kAtIt = 45.0;
+	const ASDFighterActor& Giver = *Fighters[Attacker];
+	const USkeletalMeshComponent& Body = *Fighters[1 - Attacker]->Mesh;
+	TArray<FVector> Struck;
+	for (const TCHAR* Limb : {TEXT("hand_r"), TEXT("hand_l"), TEXT("foot_r"), TEXT("foot_l")})
+	{
+		Struck.Add(Giver.Mesh->GetBoneLocation(Limb));
+	}
+	FVector At = Body.GetBoneLocation(TEXT("spine_02"));
+	double Best = kAtIt;
+	for (const TCHAR* Part : {TEXT("spine_02"), TEXT("head"), TEXT("neck_01"), TEXT("pelvis")})
+	{
+		const FVector Here = Body.GetBoneLocation(Part);
+		TArray<FVector> All = Struck;
+		FVector Tip;
+		if (const UMeshComponent* Blade = Giver.NearestBlade(Here, Tip))
+		{
+			FVector Hilt, End;
+			FSDBlade::Ends(Blade, Hilt, End);
+			const FTransform T = Blade->GetComponentTransform();
+			All.Add(FMath::ClosestPointOnSegment(Here, T.TransformPosition(Hilt), T.TransformPosition(End)));
+		}
+		for (const FVector& P : All)
+		{
+			const double Away = FVector::Dist(P, Here);
+			if (Away < Best)
+			{
+				Best = Away;
+				At = Here;
+			}
+		}
+	}
+	return FVector(At.X, At.Y, FMath::Max(20.0, At.Z));
 }
 
 void USDFightFx::SpawnPuff(const FVector& At)
@@ -280,70 +279,140 @@ void USDFightFx::SpawnPuff(const FVector& At)
 	}
 }
 
-bool USDFightFx::SpawnPackBlood(const FVector& At, double Facing, int32 Level, int32 Victim)
+void USDFightFx::Bleed(const FightEvent& E, const FVector& Wound, bool bExecution)
 {
-	constexpr double kBloodRise = 25.0;   // degrees up
-	constexpr double kBloodLean = 60.0;   // degrees towards the camera
-	const int32 L = FMath::Clamp(Level, 0, 3);
-	UNiagaraSystem* Spray = Effect(kBloodSystems[L]);
-	if (!Spray)
+	const int32 Victim = 1 - E.attacker;
+	if (!Blood || !Fighters.IsValidIndex(E.attacker) || !Fighters.IsValidIndex(Victim))
 	{
-		return false;
+		return;
 	}
-	// the systems spray along their +X: here Facing's way along the floor, up a little and turned well
-	// towards the camera, started on the body's near side (the one the camera sees), so it bursts out of
-	// the body that was hit and the body doesn't hide it
-	double Yaw = Facing > 0.0 ? 0.0 : 180.0;
-	FVector From = At;
+	const Fighter& A = Fight->fighter(E.attacker);
+	const double Facing = A.facing();
+	double ToUs = 1.0;
 	if (const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0))
 	{
-		const double Side = FMath::Sign(Cam->GetCameraLocation().Y - At.Y);
-		Yaw += kBloodLean * Side * (Facing > 0.0 ? 1.0 : -1.0);
-		From.Y += Side * 20.0;
+		ToUs = Cam->GetCameraLocation().Y >= Wound.Y ? 1.0 : -1.0;
 	}
-	UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Spray, From, FRotator(kBloodRise, Yaw, 0.0));
-	// less blood than the pack's own: its main burst and the spots left out, the smaller second burst kept (a fatality keeps them all)
-	if (Fx && L < 3)
+	// what struck: the fist, foot or blade that is near the wound and fast; and how it went
+	FVector Swing(Facing * 500.0, 0.0, 0.0);
+	const bool bCut = IsBlade(WhatStruck(E.attacker, Wound, Swing)) || E.cut;
+	// out of the body itself, not out of the air in front of it where the blow is counted
+	USkeletalMeshComponent* Body = Fighters[Victim]->Mesh;
+	const FName Bone = NearestBone(*Body, Wound);
+	const FVector Inside = Body->GetBoneLocation(Bone);
+	const FVector From(FMath::Lerp(Inside.X, Wound.X, 0.3), Inside.Y + ToUs * 12.0, Wound.Z);
+	// it is carried along by what opened it, past the body on our side of it, and up a little: it flies in a bow
+	const FVector Swung = Swing.GetSafeNormal();
+	const FVector Way = FVector(Facing * (bCut ? 0.85 : 0.6), ToUs * 0.3, 0.35)
+		+ FVector(0.0, Swung.Y * 0.25, FMath::Clamp(Swung.Z, -0.5, 0.8)) * (bCut ? 0.8 : 0.4);
+	// how much: a few threads for a jab, more the harder it lands. A fist or a foot draws less than a blade
+	const double Hard = bExecution ? (E.last ? 3.0 : E.hitstop > 2 ? 2.0 : 1.2) : E.closeup ? 1.7 : E.heavy || E.paired
+		|| E.type == FightEvent::Type::Launch || E.type == FightEvent::Type::Knockdown ? 1.25 : 0.7;
+	const int32 Threads = FMath::RoundToInt((bCut ? 30.0 : 17.0) * Hard);
+	const double Speed = FMath::Clamp(Swing.Size() * 0.45, 380.0, 600.0) * (0.8 + 0.25 * Hard);
+	// out of all of the cut the blade makes, not of one point
+	const FVector Along = bCut ? FVector(0.3, 0.0, FMath::Sign(Swung.Z)).GetSafeNormal() * FMath::Min(12.0, 6.0 * Hard) : FVector::ZeroVector;
+	Blood->Splash(From, Way, Speed, bCut ? 0.42 : 0.46, Threads, Along);
+	// the wound goes on for a moment, on the body as it moves; what runs from it falls
+	Blood->Pour(Body, Bone, Body->GetSocketTransform(Bone).InverseTransformPosition(From), FVector(Facing * 0.3, ToUs * 0.6, 0.2), 90.0, 0.5, 0.35 + 0.35 * Hard, (bCut ? 34.0 : 15.0) * Hard,
+		bExecution && E.last && bCut ? 1.6 : 0.0);
+	// what a blade or a hard blow opens stays open: it runs down the body and drips from it till the round is over
+	if (bCut || Hard > 1.0)
 	{
-		Fx->SetEmitterEnable(TEXT("DirectionalBurst"), false);
-		Fx->SetEmitterEnable(TEXT("Spots"), false);
+		// (over the hips: one on the belt runs down between the legs)
+		const double Hips = Body->GetBoneLocation(TEXT("pelvis")).Z;
+		const FVector Open(From.X, From.Y, FMath::Abs(From.Z - Hips) < 20.0 ? Hips + 20.0 : From.Z);
+		Blood->Wound(Body, Bone, Open, FVector(-Facing * 0.5, ToUs, 0.0), float(FMath::Min(Hard, 2.0)), bCut, float(FMath::Clamp(Swung.Z, -0.9, 0.9)));
 	}
-	if (Fx && Fighters.IsValidIndex(Victim) && Fighters[Victim] && Fighters[Victim]->Mesh)
+	if (bExecution && E.last)
 	{
-		// the main bones only (an IK, cloth or prop bone can be anywhere): the nearest of the body's own
-		const USkeletalMeshComponent* Body = Fighters[Victim]->Mesh;
-		static const FName kBodyBones[] = {TEXT("head"), TEXT("neck_01"), TEXT("spine_03"), TEXT("spine_02"), TEXT("spine_01"),
-			TEXT("pelvis"), TEXT("upperarm_l"), TEXT("upperarm_r"), TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r")};
-		FName Bone;
-		double Best = TNumericLimits<double>::Max();
-		for (const FName& Name : kBodyBones)
+		PoolUnder = Victim;
+		PoolWide = 34.f;
+	}
+	// a blade that brings one down leaves some under them too
+	else if (bCut && PoolUnder < 0 && ((E.paired && E.last) || E.type == FightEvent::Type::Knockdown))
+	{
+		PoolUnder = Victim;
+		PoolWide = 16.f;
+	}
+	// and a blade throws off what it took along
+	FVector Tip;
+	UMeshComponent* Blade = bCut ? Fighters[E.attacker]->NearestBlade(Wound, Tip) : nullptr;
+	if (Blade)
+	{
+		Blood->Pour(Blade, NAME_None, Tip, FVector::DownVector, 20.0, 0.3, 0.16 + 0.05 * Hard, 40.0 * Hard);
+	}
+}
+
+FName USDFightFx::NearestBone(const USkeletalMeshComponent& Body, const FVector& To)
+{
+	// the main bones only: an IK, cloth or prop bone can be anywhere
+	static const FName kBodyBones[] = {TEXT("head"), TEXT("neck_01"), TEXT("spine_03"), TEXT("spine_02"), TEXT("spine_01"),
+		TEXT("pelvis"), TEXT("upperarm_l"), TEXT("upperarm_r"), TEXT("thigh_l"), TEXT("thigh_r"), TEXT("calf_l"), TEXT("calf_r")};
+	FName Bone(TEXT("pelvis"));
+	double Best = TNumericLimits<double>::Max();
+	for (const FName& Name : kBodyBones)
+	{
+		const double Away = Body.GetBoneIndex(Name) != INDEX_NONE ? FVector::DistSquared(Body.GetBoneLocation(Name), To) : Best;
+		if (Away < Best)
 		{
-			if (Body->GetBoneIndex(Name) != INDEX_NONE)
+			Best = Away;
+			Bone = Name;
+		}
+	}
+	return Bone;
+}
+
+int32 USDFightFx::WhatStruck(int32 Attacker, const FVector& At, FVector& Way) const
+{
+	int32 Struck = INDEX_NONE;
+	double Best = 0.0;
+	for (int32 i = 0; i < Strikes[Attacker].Num(); ++i)
+	{
+		const FStrike& Limb = Strikes[Attacker][i];
+		const double Counts = Limb.V.Size() / (40.0 + FVector::Dist(Limb.P, At));
+		if (Counts > Best)
+		{
+			Best = Counts;
+			Struck = i;
+			Way = Limb.V;
+		}
+	}
+	return Struck;
+}
+
+void USDFightFx::WatchStrikes(float DeltaSeconds)
+{
+	TArray<FVector> Now;
+	for (int32 i = 0; i < FMath::Min(2, Fighters.Num()); ++i)
+	{
+		Fighters[i]->StrikingPoints(Now);
+		TArray<FStrike>& Before = Strikes[i];
+		if (Before.Num() != Now.Num())
+		{
+			Before.Reset();
+			for (const FVector& P : Now)
 			{
-				const double D = FVector::DistSquared(Body->GetBoneLocation(Name), From);
-				if (D < Best)
-				{
-					Best = D;
-					Bone = Name;
-				}
+				Before.Add({P, FVector::ZeroVector});
 			}
+			continue;
 		}
-		if (Bone.IsNone())
+		for (int32 k = 0; k < Now.Num(); ++k)
 		{
-			Bone = Body->FindClosestBone(From, nullptr, 0.f, true);
-		}
-		if (!Bone.IsNone())
-		{
-			Following.Add({Fx, Victim, Bone, From - Body->GetBoneLocation(Bone)});
-			UE_LOG(LogTemp, Verbose, TEXT("[SD] blood L%d on %s at %s"), L, *Bone.ToString(), *From.ToString());
+			// (the way over the last few pictures; kept while the fight stands still on a blow)
+			const FVector V = (Now[k] - Before[k].P) / FMath::Max(1e-3f, DeltaSeconds);
+			if (V.SizeSquared() > 1.0)
+			{
+				Before[k].V = V.SizeSquared() > FMath::Square(6000.0) ? Before[k].V : FMath::Lerp(Before[k].V, V, 0.6);
+			}
+			Before[k].P = Now[k];
 		}
 	}
-	return true;
 }
 
 void USDFightFx::FlashFrames(const FVector& At)
 {
-	if (UNiagaraSystem* Frames = Effect(kImpactFrames))
+	if (UNiagaraSystem* Frames = Camera && Camera->IsFilmDark() ? nullptr : Effect(kImpactFrames))
 	{
 		if (UNiagaraComponent* Fx = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Frames, At))
 		{
@@ -352,84 +421,26 @@ void USDFightFx::FlashFrames(const FVector& At)
 	}
 }
 
-void USDFightFx::SpawnBlood(const FVector& At, double Facing, int32 Count, float Power)
-{
-	for (int32 i = 0; i < Count; ++i)
-	{
-		FDrop D;
-		D.P = At + FVector(FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-6.f, 6.f), FMath::FRandRange(-6.f, 6.f));
-		// mostly away from the blow and up, spread out
-		D.V = FVector(Facing * FMath::FRandRange(60.f, 420.f), FMath::FRandRange(-160.f, 160.f), FMath::FRandRange(-40.f, 380.f)) * Power;
-		D.Size = FMath::FRandRange(2.f, 5.f) * (Power > 1.4f ? 1.2f : 1.f);
-		D.Life = FMath::FRandRange(3.f, 6.f);
-		Drops.Add(D);
-	}
-	if (Drops.Num() > 900)
-	{
-		Drops.RemoveAt(0, Drops.Num() - 900);
-	}
-}
-
 void USDFightFx::Advance(float DeltaSeconds)
 {
-	// an execution's blood hangs in the air with its slow motion
-	if (Camera && Camera->IsFatalityPlaying())
+	WatchStrikes(DeltaSeconds);
+	if (Blood)
 	{
-		for (TActorIterator<ASDBloodBurst> It(GetWorld()); It; ++It)
+		// slow motion slows it too, but never so much that it hangs in the air
+		const double Pace = !Camera ? 1.0 : Camera->IsFatalityPlaying() ? FMath::Clamp(Camera->TimeScale() * 1.6, kBloodSlowest, 1.0)
+			: Camera->IsSlowZoom() ? FMath::Clamp(Camera->TimeScale() * 1.3, kBloodSlowest, 1.0) : 1.0;
+		Blood->Advance(DeltaSeconds * Pace);
+		constexpr double kLies = 48.0;   // cm: its hips lower than this
+		if (Fighters.IsValidIndex(PoolUnder))
 		{
-			It->CustomTimeDilation = FMath::Clamp(float(Camera->TimeScale()) * 1.5f, kBloodSlowest, 1.f);
-		}
-	}
-	// the pack's blood rides along with the bone it came out of (moved, not turned: it doesn't spin when
-	// the body flips over); gone once the effect is done
-	for (int32 i = Following.Num() - 1; i >= 0; --i)
-	{
-		const FFollow& F = Following[i];
-		if (!F.Fx.IsValid() || F.Fx->IsBeingDestroyed() || !Fighters.IsValidIndex(F.Who) || !Fighters[F.Who] || !Fighters[F.Who]->Mesh)
-		{
-			Following.RemoveAtSwap(i);
-			continue;
-		}
-		F.Fx->SetWorldLocation(Fighters[F.Who]->Mesh->GetBoneLocation(F.Bone) + F.Offset);
-	}
-	if (!Blood)
-	{
-		return;
-	}
-	TArray<FTransform> Shown;
-	Shown.Reserve(Drops.Num());
-	for (int32 i = Drops.Num() - 1; i >= 0; --i)
-	{
-		FDrop& D = Drops[i];
-		D.Life -= DeltaSeconds;
-		if (D.Life <= 0.f)
-		{
-			Drops.RemoveAtSwap(i);
-			continue;
-		}
-		if (!D.bLanded)
-		{
-			D.V.Z -= 980.f * DeltaSeconds;
-			D.P += D.V * DeltaSeconds;
-			if (D.P.Z <= 0.4f)   // on the floor: a flat spot
+			const FVector Hips = Fighters[PoolUnder]->Mesh->GetBoneLocation(TEXT("pelvis"));
+			if (Hips.Z < kLies)
 			{
-				D.P.Z = 0.4f;
-				D.bLanded = true;
+				Blood->Pool(FMath::Lerp(Hips, Fighters[PoolUnder]->Mesh->GetBoneLocation(TEXT("neck_01")), 0.6), PoolWide);
+				PoolUnder = -1;
 			}
 		}
-		const float S = D.Size / 100.f * FMath::Min(1.f, D.Life);   // the sphere is 1 m across
-		if (D.bLanded)
-		{
-			Shown.Add(FTransform(FRotator::ZeroRotator, D.P, FVector(S * 2.2f, S * 2.2f, S * 0.08f)));
-		}
-		else   // a drop in the air is drawn stretched along its way
-		{
-			const float Stretch = 1.f + FMath::Min(2.f, float(D.V.Size()) / 250.f);
-			Shown.Add(FTransform(D.V.Rotation(), D.P, FVector(S * Stretch, S, S)));
-		}
 	}
-	Blood->ClearInstances();
-	Blood->AddInstances(Shown, false);
 	if (Smoke)
 	{
 		TArray<FTransform> Clouds;

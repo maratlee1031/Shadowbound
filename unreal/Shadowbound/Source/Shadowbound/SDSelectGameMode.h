@@ -4,19 +4,18 @@
 #include "SDGameInstance.h"
 #include "SDMenuGameMode.h"
 #include "SDPreload.h"
+#include "SDFaceLight.h"
 #include "SDSelectGameMode.generated.h"
 
-class ASceneCapture2D;
 class ASDShowcaseFighter;
 class USDSelectWidget;
 
-// The select screen (map /Game/SD/Maps/Select). Each side moves a cursor up and down the column of
-// character tiles; the character under it fills that half of the screen, its face to the camera (each side
-// has its own stage and camera, so the two never overlap). Choosing (locking) it turns it to face the other
-// side and plays its taunt while its camera pulls back to the waist. When both sides have chosen: how well the computer
+// The select screen (map /Game/SD/Maps/Select). Each side moves a cursor along the row of
+// fighters' portraits; the fighter under it fills its half of a black screen, close up, half of its face in the
+// dark. Choosing (locking) it turns it to the other one and its lights flare up in its own colour. When both sides have chosen: how well the computer
 // plays (against it only), the place to fight in (FSDPlace::All, when there is more than one), "VS", then the fight.
 // Against the computer, player 1 chooses it all: their own fighter, the opponent, its level, the place.
-// Everybody is loaded behind the loading screen (FSDPreload), so whoever the cursor comes to is there at once.
+// Everybody is loaded and drawn once behind the loading screen (FSDPreload), so whoever the cursor comes to is there at once.
 UCLASS()
 class ASDSelectGameMode : public ASDMenuGameMode
 {
@@ -24,7 +23,6 @@ class ASDSelectGameMode : public ASDMenuGameMode
 
 public:
 	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -52,17 +50,22 @@ private:
 	void ShowChoice(EStep Of, bool bShow);
 	// a button while a strip is up
 	void OnStripInput(int32 Player, ESDMenuInput Input);
-	// each side's camera and the way its character turns
-	void UpdateViews(float DeltaSeconds);
+	// draws every fighter once (behind the loading screen)
+	void Rehearse();
+	// the camera, and the way each side's character turns
+	void UpdateView(float DeltaSeconds);
 	void StartFight();
 
 	TArray<FSDCharacterInfo> Roster;
 	bool bVersusCpu = true;
 	bool bCpuFights = true;        // (... and it is a match: in practice the other one is a dummy)
+	// that dummy is anybody: only the player's own fighter is chosen
+	bool Alone() const { return bVersusCpu && !bCpuFights; }
+	void PickDummy();
 	int32 Cursor[2] = {0, 0};
 	bool bLocked[2] = {false, false};
 
-	// a side that just chose and is taunting: which side, and how long it lasts
+	// a side that just chose: which side, and how long it lasts
 	int32 FocusSide = -1;
 	float FocusLeft = 0.f;
 	TArray<const FSDPlace*> Places;
@@ -79,20 +82,20 @@ private:
 	int32 AutoLock = 0;
 	// -sdhover=a,b (testing): the left cursor on a, then on b two seconds after the screen is up
 	int32 HoverNext = -1;
-	// each side's character's head, followed slowly by its camera (Z < 0: not known yet)
-	FVector Head[2] = {FVector(0.0, 0.0, -1.0), FVector(0.0, 0.0, -1.0)};
+	FSDFaceLight Lights[2];
+	float Lit[2] = {0.f, 0.f};      // how far a new fighter has come up out of the dark (0 .. 1)
+	float Flare[2] = {0.f, 0.f};    // its lights flaring up as it is chosen, dying away
+	FVector Hang[2] = {FVector::ZeroVector, FVector::ZeroVector};   // each head from its actor, followed softly
+	bool bPlaced[2] = {false, false};                               // ... and known
 	// how far each side's character is turned towards the camera
 	float Turn[2] = {0.f, 0.f};
 	float Time = 0.f;
-	// the anti-aliasing settings this screen changed, with their values before, put back when it ends
-	TArray<TPair<FString, FString>> SavedSettings;
 	FSDPreload Preload;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ASDShowcaseFighter> Showcase[2];
-	// each side's camera: its picture fills that half of the screen
 	UPROPERTY(Transient)
-	TObjectPtr<ASceneCapture2D> Views[2];
+	TArray<TObjectPtr<ASDShowcaseFighter>> Rehearsing;
 	UPROPERTY(Transient)
 	TObjectPtr<USDSelectWidget> SelectScreen;
 };

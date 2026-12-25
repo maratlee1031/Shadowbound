@@ -5,6 +5,7 @@
 #include "SDMenuGameMode.h"
 #include "SDTitleGameMode.generated.h"
 
+class ASDCutscene;
 class ULightComponent;
 class ASDShowcaseFighter;
 class USDTitleWidget;
@@ -29,9 +30,12 @@ public:
 	void QuitGame();
 	// a page over the menu: the stage behind it blurs (and clears again when it closes)
 	void SetPageOpen(bool bOpen) { bPageOpen = bOpen; }
+	// one of the story's films (ASDCutscene) on the stage behind the menu, which goes away while it plays
+	void PlayFilm(const FString& Name);
 
 protected:
 	virtual USDScreenWidget* CreateScreen() override;
+	virtual void OnMenuInput(int32 Player, ESDMenuInput Input) override;
 
 private:
 	void BuildScene();
@@ -70,4 +74,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USDTitleWidget> TitleScreen;
+	UPROPERTY(Transient)
+	TObjectPtr<ASDCutscene> Film;
 };

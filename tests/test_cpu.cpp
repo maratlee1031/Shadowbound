@@ -48,6 +48,7 @@ CpuProfile only() {
     p.blockChance = p.readLowChance = p.punishChance = p.antiAirChance = p.stringChance = 0.0;
     p.specialChance = p.throwChance = p.wakeupChance = p.fatalityChance = 0.0;
     p.perfectChance = p.escapeChance = 0.0;
+    p.guessChance = p.coverChance = p.learns = 0.0;
     p.aggression = 0.0;
     return p;
 }
@@ -251,4 +252,29 @@ TEST("cpu: waits out the EXECUTION's delay, then executes") {
     }
     CHECK(sim.count(FightEvent::Type::Fatality, 0) == 1);
     CHECK(executedAt >= Fighter::kExecutionDelay);
+}
+
+TEST("cpu: no level just stands there while it could act, and each blocks a fair share of a masher's blows") {
+    for (int level = 0; level < 3; ++level) {
+        int still = 0, free = 0, blocked = 0, landed = 0;
+        for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+            CpuSim sim("murdock", "oni");
+            CpuController cpu(CpuProfile::forLevel(level), seed);
+            for (int t = 0; t < 1800 && sim.fight.fighter(1).health() > 0 && sim.fight.fighter(0).health() > 0; ++t) {
+                FrameInput in;
+                in.x = sim.fight.fighter(0).facing();
+                if (t % 5 < 2) in.held = kButton1;
+                const FrameInput out = cpu.nextInput(sim.fight, 1);
+                if (sim.fight.fighter(1).canAct() && !sim.fight.fighter(0).lying() && !sim.fight.fighter(0).untouchable()) {
+                    ++free;
+                    if (out.x == 0 && out.y == 0 && out.held == 0) ++still;
+                }
+                sim.fight.step(in, out);
+            }
+            blocked += sim.count(FightEvent::Type::Block, 0);
+            landed += sim.count(FightEvent::Type::Hit, 0);
+        }
+        CHECK(still * 3 < free);
+        CHECK(blocked * 5 > landed);
+    }
 }

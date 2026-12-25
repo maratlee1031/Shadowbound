@@ -11,6 +11,16 @@ THIRD_PARTY_INCLUDES_START
 #include "fight/Fight.h"
 #include "fight/KombatData.h"
 #include "fight/MoveGuide.h"
+#include "net/Session.h"
+#include "sound/SoundBook.h"
+#include "story/Cutscene.h"
+#include "story/Endless.h"
+#include "story/FilmTask.h"
+#include "story/MatchTally.h"
+#include "story/Speech.h"
+#include "story/StoryBook.h"
+#include "story/StoryProgress.h"
+#include "story/Voices.h"
 THIRD_PARTY_INCLUDES_END
 #pragma pop_macro("verify")
 #pragma pop_macro("check")

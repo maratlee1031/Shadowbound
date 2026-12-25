@@ -10,7 +10,11 @@ class UTexture;
 class USDAskPage;
 class USDControlsPage;
 class USDSettingsPage;
+class USDPadsPage;
 class USDSidesPage;
+class USDStoryPage;
+class USDEndlessPage;
+class USDOnlinePage;
 class USDTitleMenuPage;
 class USDTitlePage;
 
@@ -33,7 +37,13 @@ public:
 	void OpenControls(int32 View);
 	void OpenSettings();
 	// two play: who holds what, then on to the fighters
+	void OpenPads();
 	void OpenSides();
+	// playing alone
+	void OpenStory();
+	void OpenEndless();
+	// against someone on another computer
+	void OpenOnline();
 	// before the game is left
 	void AskToQuit();
 	// the first start: the basics first, or straight to the menu?
@@ -98,7 +108,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USDSettingsPage> SettingsPage;
 	UPROPERTY(Transient)
+	TObjectPtr<USDPadsPage> PadsPage;
+	UPROPERTY(Transient)
 	TObjectPtr<USDSidesPage> SidesPage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDStoryPage> StoryPage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDEndlessPage> EndlessPage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDOnlinePage> OnlinePage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDAskPage> AskPage;
 };

@@ -26,7 +26,7 @@ FVector FSDHandGrip::PlaceFor(const FVector& Left, const FVector& Right, const F
 	return Low + Up * FMath::Clamp((Left - Low) | Up, kFromPommel, FMath::Max(kFromPommel, Most));
 }
 
-double FSDHandGrip::Apply(FPoseContext& Pose, double Most) const
+double FSDHandGrip::Apply(FPoseContext& Pose, double Most, double Reach) const
 {
 	if (!bHeld)
 	{
@@ -62,7 +62,7 @@ double FSDHandGrip::Apply(FPoseContext& Pose, double Most) const
 	Fist.At = Hand.GetLocation() + 0.8 * ToKnuckles - kIntoPalm * Back;
 
 	const FVector Place = PlaceFor(Fist.At, CS.GetComponentSpaceTransform(OtherMiddle).GetLocation(), Low, High);
-	const double Part = Most * Share(FVector::Dist(Fist.At, Place), Fist.Along | Up);
+	const double Part = Most * Share(FVector::Dist(Fist.At, Place) / Reach, Fist.Along | Up);
 	if (Part <= 0.0)
 	{
 		return 0.0;
@@ -84,4 +84,26 @@ double FSDHandGrip::Apply(FPoseContext& Pose, double Most) const
 	CS.SafeSetCSBoneTransforms(Set);
 	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Pose.Pose);
 	return Part;
+}
+
+void FSDHandGrip::Close(FPoseContext& Pose, const FCompactPose& Held, TCHAR Side, double Share)
+{
+	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
+	const FString End = FString(TEXT("_")) + Side;
+	for (FCompactPoseBoneIndex I : Pose.Pose.ForEachBoneIndex())
+	{
+		const FString Name = Bones.GetReferenceSkeleton().GetBoneName(Bones.MakeMeshPoseIndex(I).GetInt()).ToString();
+		if (!Name.EndsWith(End))
+		{
+			continue;
+		}
+		for (const TCHAR* Finger : {TEXT("thumb_"), TEXT("index_"), TEXT("middle_"), TEXT("ring_"), TEXT("pinky_")})
+		{
+			if (Name.StartsWith(Finger))
+			{
+				Pose.Pose[I].SetRotation(FQuat::Slerp(Pose.Pose[I].GetRotation(), Held[I].GetRotation(), Share));
+				break;
+			}
+		}
+	}
 }

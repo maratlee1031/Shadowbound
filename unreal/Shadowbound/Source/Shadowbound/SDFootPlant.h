@@ -60,6 +60,8 @@ private:
 		float Frames = 1.f;                          // fight frames that takes
 		float Lift = 0.f;                            // cm off the floor on top of the clip's
 		float Heel = 0.f;                            // how far the heel is up, the foot turned over its ball (degrees)
+		float Flat = 0.f;                            // how far a heel the clip leaves a little up is put down (degrees)
+		float Down = 0.f;                            // ... and how far the whole foot is, to stand as low as the other (cm)
 		FVector2D Late = FVector2D::ZeroVector;      // how far it is shown behind the clip's quick move (fading)
 		FVector2D LastRel = FVector2D::ZeroVector;   // where it was shown last, from the body
 		bool bSeen = false;

@@ -43,6 +43,11 @@ constexpr float kJump = 60.f;        // the body put somewhere else, not moved t
 constexpr double kLongest = 0.985;   // a leg is never quite straight
 constexpr double kHeelMost = 50.0;   // how far the heel comes up before the foot is dragged (degrees)
 constexpr double kHeelPace = 6.0;    // how fast it comes up or goes down (a frame)
+constexpr double kAnkle = 10.6;      // the ankle this far above the ball: the foot flat on the floor (cm) ...
+constexpr double kAnkleUp = 15.0;    // ... a stance with its heel less far up than this means it flat (SHURA's front foot: it looked off the floor)
+constexpr double kDownMost = 4.0;    // a foot standing this much higher than the other at most is put down beside it (cm) ...
+constexpr double kDownPace = 0.4;    // ... so much a frame
+constexpr double kFlatPace = 1.5;    // how fast it is put down or let up again (degrees a frame)
 constexpr double kBent = 8.0;        // a knee this far off the leg's line shows by itself which way it points (cm)
 
 FCompactPoseBoneIndex FindBone(const FBoneContainer& Bones, const TCHAR* Name)
@@ -210,6 +215,7 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 		}
 	}
 
+	const double Lowest = FMath::Min(CS.GetComponentSpaceTransform(Bone[0][3]).GetLocation().Z, CS.GetComponentSpaceTransform(Bone[1][3]).GetLocation().Z);
 	TArray<FBoneTransform> Set;
 	for (int32 L = 0; L < 2; ++L)
 	{
@@ -243,11 +249,26 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 		{
 			Leg.Lift = FMath::Max(Leg.Lift, kFloor - float(BallAt.Z) * Stance.Scale);
 		}
-		if (Shift.Size() < 0.05 && Leg.Lift < 0.05f && Leg.Heel < 0.1f)
+		const FVector Rise = Foot.GetLocation() - BallAt;
+		double Flat = 0.0, Low = 0.0;
+		const bool bStands = Leg.State == EFoot::Planted && Stance.bAtEase && Stance.bOnFeet && bStill;
+		if (bStands && BallAt.Z - Lowest < kDownMost)
+		{
+			Low = BallAt.Z - Lowest;
+		}
+		if (bStands && Rise.Z > kAnkle + 0.5 && Rise.Z < kAnkleUp)
+		{
+			Flat = FMath::RadiansToDegrees(FMath::Asin(FMath::Min(1.0, Rise.Z / Rise.Size())) - FMath::Asin(FMath::Min(1.0, kAnkle / Rise.Size())));
+		}
+		const double Settle = kFlatPace * FMath::Max(Dt, 0.f);
+		Leg.Flat = float(FMath::Clamp(Flat, double(Leg.Flat) - Settle, double(Leg.Flat) + Settle));
+		const double Sink = kDownPace * FMath::Max(Dt, 0.f);
+		Leg.Down = float(FMath::Clamp(Low, double(Leg.Down) - Sink, double(Leg.Down) + Sink));
+		if (Shift.Size() < 0.05 && Leg.Lift < 0.05f && Leg.Heel < 0.1f && Leg.Flat < 0.05f && Leg.Down < 0.05f)
 		{
 			continue;
 		}
-		FVector Move(Shift.X / Stance.Scale, Shift.Y / Along, Leg.Lift / Stance.Scale);
+		FVector Move(Shift.X / Stance.Scale, Shift.Y / Along, Leg.Lift / Stance.Scale - Leg.Down);
 		const FVector Hip = Thigh.GetLocation();
 		const FVector Ankle = Foot.GetLocation() - BallAt;   // from the ball of the foot
 		const FVector FootAt = Foot.GetLocation();
@@ -262,7 +283,7 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 		FVector Want = BallAt + Move + Ankle;
 		auto Raise = [&](double Degrees)
 		{
-			Heel = FQuat(Across, FMath::DegreesToRadians(-Degrees));
+			Heel = FQuat(Across, FMath::DegreesToRadians(double(Leg.Flat) - Degrees));
 			Want = BallAt + Move + Heel.RotateVector(Ankle);
 			return FVector::Dist(Hip, Want) <= Reach;
 		};

@@ -187,9 +187,13 @@ void FSDControls::Update(const UObject* World, bool bMayScan)
 	LastTime = Now;
 	Keyboard = UGameplayStatics::GetPlayerController(World, 0);
 	const bool bInFront = FPlatformApplicationMisc::IsThisApplicationForeground() || Devices.IsTest();
-	if (bWasInFront && !bInFront) bLost = true;
+	// (not a run without a window, a test: it is never in front for long)
+	static const bool bNoWindow = FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen"));
+	if (bWasInFront && !bInFront && !bNoWindow) bLost = true;
 	bWasInFront = bInFront;
-	if (bMayScan && Now >= NextScan)
+	// (a test may begin in a fight, where no menu has looked for its made-up pads)
+	static const bool bTestPads = FCString::Strifind(FCommandLine::Get(), TEXT("-sdpads=")) != nullptr;
+	if ((bMayScan || bTestPads) && Now >= NextScan)
 	{
 		Devices.Scan();
 		NextScan = Now + kScanEvery;

@@ -13,11 +13,10 @@ enum class ESDAnnounceStyle : uint8
 	Round,    // a small word over a huge one: ROUND over the number (or FINAL over ROUND)
 	Fight,    // comes in fast, then goes off with a flash, a shake and sparks
 	Fate,     // EXECUTION: comes down on the picture, huge and blood red, and hangs there bleeding, a heart beating in it
-	Winner,   // the name big, WINS under it, and a note under that (FLAWLESS VICTORY)
+	Winner,   // the name big, WINS under it, and a note under that (FLAWLESS VICTORY), beside the winner's picture (Small: the
+	          // side it stands on, LEFT or RIGHT)
 	Plain,    // one word (TIME)
-	Name,     // a fighter's name across the whole picture in blood red, behind its face before a round
-	Plate,    // the match's end (MK1): "<Big> <Small>" (FRANK WINS) small on a dark plate low in the picture,
-	          // under the winner's last pose; on at once, and up until the screen cuts away
+	Name,     // a fighter's name as the match opens on it: small, low in the picture, on its own side (Small: LEFT, RIGHT)
 };
 
 // one call of the announcer
@@ -26,7 +25,7 @@ struct FSDAnnouncement
 	ESDAnnounceStyle Style = ESDAnnounceStyle::Plain;
 	FString Big;            // the main word
 	FString Small;          // the smaller line (Round: above it; Winner: under it)
-	FString Note;           // Winner only: a line under the rest (empty: none)
+	FString Note;           // Winner: a line under the rest (empty: none). Round: anything, when it is said over the stage and not on black
 	float Seconds = 1.5f;
 	FString Voice;          // the clip's name (empty: none)
 };
@@ -69,8 +68,9 @@ protected:
 	virtual void Draw(const FSDHudCanvas& Canvas) const override;
 
 private:
+	// a fighter's name, `Shown` seconds in
+	void DrawName(const FSDHudCanvas& Canvas, float Shown) const;
 	// the match's end on its dark plate, `Shown` seconds in
-	void DrawPlate(const FSDHudCanvas& Canvas, float Shown) const;
 	// the call in the announcer's own letters (FSDLettering); false: one of them is not in the set
 	bool DrawLettered(const FSDHudCanvas& Canvas, const FVector2D& Middle) const;
 	// a thin line out from each side of a gap HalfGap wide round Centre, with a diamond at its inner end
@@ -86,6 +86,7 @@ private:
 	float Left = 0.f;
 	float Time = 0.f;
 	bool bLanded = false;           // Fight: the impact has gone off
+	int32 Beats = -1;               // Fate: which of its heartbeats was heard last
 	TArray<FSDAnnounceBit> Bits;
 	FRandomStream Random{4321};
 	// where the main word was last drawn

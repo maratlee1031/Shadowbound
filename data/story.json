@@ -1,0 +1,51 @@
+{
+ "note": "The story (src/story/StoryBook.h): seven chapters, one after another. A fight: rival (a character), as (who one plays, when not the chapter's hero), shadow (the rival is a shadow), king (... or the King), lost (it cannot be won: as the hero falls the film after it begins; never fought twice), mercy (the rival is not to be executed: it gets up again; whoever lets the time go by has won), film / after_film (films of cutscenes.json, + between several; one that ends in ? only for those who took the King's help in this fight, in one without an offer: ever), help (the King offers his help first, in these words; help_voice: voices.json), toll (each help taken costs health here), path (only on this way to the end), boost (the hero can boost), hero / foe (FightTerms), rule (what is different, in words), goals (two, besides winning).",
+ "chapters": [
+  {"id": "shura", "title": "The Tool", "hero": "oni", "chapters": 0,
+   "about": "The King's best sword. Shura has only ever wanted one word from him.",
+   "fights": [
+    {"id": "tool_1", "music": "practice", "title": "In the Yard", "rival": "cyborg", "stage": "dojo", "skill": 0.25, "why": "The daily training. The King is watching.", "film": "opening+card_1+sample+practice+yard", "after_film": "yard_after", "goals": {"combo": 4, "health": 40}},
+    {"id": "tool_2", "music": "passed_over", "title": "The Heir", "rival": "twinblast", "stage": "dojo", "skill": 0.35, "why": "The King wants to see his heir fight.", "film": "named", "after_film": "won+heir+one_cut+morning+clean", "goals": {"throws": 1, "time": 120}},
+    {"id": "tool_3", "music": "flight", "title": "The Gate", "rival": "cyborg", "stage": "gate", "skill": 0.45, "why": "If Shura gets away, the King takes Stiletto's shadow.", "film": "gate", "after_film": "gate_after+gate_after_help?+push+road", "goals": {"perfects": 1, "health": 40}, "help": "You are tired. Let me help you.", "help_voice": "gate_help_1"}]},
+  {"id": "hunt", "title": "The Hunt", "hero": "oni", "chapters": 1, "about": "Three days in the woods, and never alone.", "fights": [
+    {"id": "hunt_1", "music": "blade", "title": "The Knives", "rival": "cyborg", "stage": "forest", "skill": 0.48, "why": "Stiletto must bring Shura's head, or lose her shadow.", "film": "card_2+woods+knives+head", "after_film": "hunter_after_help?+mercy", "goals": {"combo": 5, "health": 40}, "help": "They will send more. Let me help you.", "help_voice": "hunter_help_1"},
+    {"id": "hunt_2", "music": "temple", "title": "It May Not Come In", "rival": "monk", "stage": "temple", "skill": 0.6, "why": "You are the shadow. Vajra will not let you in.", "film": "steps", "after_film": "steps_after", "hero_shadow": true, "lost": true, "rounds": 1, "seconds": 60, "foe": {"rises": 1, "grows": 0.03, "deals": 1.1}}]},
+  {"id": "vajra", "title": "The Vow", "hero": "oni", "chapters": 2,
+   "about": "The last monk of an empty temple. He tells everyone he kept his vow.",
+   "fights": [
+    {"id": "vow_1", "music": "temple", "title": "The Closed Temple", "rival": "monk", "stage": "temple", "skill": 0.5, "film": "closed", "goals": {"throws": 2, "health": 40}},
+    {"id": "vow_2", "music": "dark", "title": "The Well", "rival": "monk", "stage": "temple", "skill": 0.55, "film": "vow", "after_film": "well+well_help?", "goals": {"counters": 3, "time": 120}, "shadow": true, "help": "Everyone lies to you. I never have. Let me help you.", "help_voice": "vow_help_1"},
+    {"id": "vow_3", "title": "What Shura Smiled At", "rival": "oni", "stage": "temple", "skill": 0.7, "film": "smile", "after_film": "stay", "hero": {"deals": 0.7}, "foe": {"rises": 1, "grows": 0.03, "deals": 1.2, "doom": 0.4}, "shadow": true, "lost": true, "rounds": 1, "seconds": 60},
+    {"id": "vow_4", "music": "temple", "title": "Breath", "rival": "monk", "stage": "temple", "skill": 0.45, "film": "breath", "after_film": "breath_after", "goals": {"specials": 2, "combo": 6}, "boost": true, "rounds": 1, "rule": "You have learned to breathe. Fill the meter and BOOST."}]},
+  {"id": "gemini", "title": "Not Me", "hero": "oni", "chapters": 3,
+   "about": "Two guns, and nothing to confess. There is somebody behind him with his face.",
+   "fights": [
+    {"id": "notme_1", "title": "No One", "rival": "twinblast", "stage": "dojo", "skill": 0.6, "film": "back", "goals": {"perfects": 2, "health": 40}, "boost": true},
+    {"id": "notme_2", "title": "Nine Years", "rival": "twinblast", "stage": "dojo", "skill": 0.65, "film": "brother", "after_film": "say_it", "goals": {"launches": 2, "time": 120}, "shadow": true, "boost": true, "help": "This one is almost mine. Let me help you.", "help_voice": "brother_help_1"},
+    {"id": "notme_3", "title": "Not Me", "rival": "twinblast", "stage": "dojo", "skill": 0.7, "after_film": "taken", "hero": {"deals": 0.7}, "foe": {"rises": 1, "grows": 0.03, "deals": 1.2, "doom": 0.4}, "as": "twinblast", "shadow": true, "lost": true, "rounds": 1, "seconds": 60}]},
+  {"id": "stiletto", "title": "Asleep", "hero": "oni", "chapters": 4,
+   "about": "She knows what she is, and sleeps well.",
+   "fights": [
+    {"id": "asleep_1", "title": "By the Bed", "rival": "cyborg", "stage": "dojo", "skill": 0.65, "film": "chosen", "goals": {"counters": 3, "health": 40}, "boost": true},
+    {"id": "asleep_2", "title": "Half", "rival": "cyborg", "stage": "dojo", "skill": 0.72, "film": "sleep", "after_film": "door+door_help?", "goals": {"combo": 8, "health": 40}, "boost": true, "foe": {"deals": 1.15}, "help": "She will not stop. Let me help you.", "help_voice": "sleep_help_1"}]},
+  {"id": "aegis", "title": "The Prisoner", "hero": "oni", "chapters": 5,
+   "about": "Somebody under the hall, black from head to foot. He knows who wears the crown.",
+   "fights": [
+    {"id": "door_1", "title": "The Jailer", "rival": "twinblast", "stage": "cell", "skill": 0.7, "film": "cell", "goals": {"throws": 2, "health": 40}, "boost": true},
+    {"id": "door_2", "title": "What Is Left", "rival": "knight", "stage": "cell", "skill": 0.75, "film": "slowly", "after_film": "upstairs", "goals": {"perfects": 2, "time": 120}, "shadow": true, "boost": true, "help": "He is old, and he is lying. Let me help you.", "help_voice": "slowly_help_1"}]},
+  {"id": "king", "title": "The Shadow King", "hero": "oni", "chapters": 6,
+   "about": "He took a crown, and a face. He wants a child who never says no.",
+   "fights": [
+    {"id": "king_1", "music": "last_king", "title": "Show Me", "rival": "knight", "stage": "dojo", "skill": 0.95, "film": "hall", "after_film": "child+child_help?+child_last", "boost": true, "lost": true, "king": true, "rounds": 1, "seconds": 60, "hero": {"deals": 0.25}, "foe": {"rises": 1, "grows": 0.03, "deals": 1.35, "doom": 0.4}},
+    {"id": "yes_1", "title": "What It Costs", "rival": "murdock", "stage": "dojo", "skill": 0.7, "film": "father", "goals": {"combo": 6, "health": 50}, "boost": true, "path": "yes", "hero": {"deals": 1.3}},
+    {"id": "yes_2", "title": "Then Stay", "rival": "monk", "stage": "dojo", "skill": 0.7, "film": "no_vow", "after_film": "good_child", "goals": {"time": 90, "health": 50}, "boost": true, "path": "yes", "hero": {"deals": 1.3}},
+    {"id": "no_1", "music": "dark", "title": "Finish It", "rival": "oni", "stage": "dojo", "skill": 0.7, "film": "no", "after_film": "stands", "goals": {"counters": 2, "combo": 6}, "boost": true, "shadow": true, "mercy": true, "path": "no", "rounds": 1, "rule": "When it can no longer stand, do not strike."},
+    {"id": "no_2", "music": "last_king", "title": "The Shadow King", "rival": "knight", "stage": "dojo", "skill": 0.85, "mid_film": "both", "after_film": "empty", "goals": {"combo": 8, "perfects": 3}, "boost": true, "king": true, "path": "no", "toll": true, "rounds": 1, "hero": {"awakens": 0.25}, "foe": {"rises": 1, "grows": 0.02, "deals": 1.1}},
+    {"id": "no_3", "title": "The Mountain", "stage": "forest", "film": "mountain", "path": "no"},
+    {"id": "no_4", "title": "The Garden", "stage": "garden", "film": "garden", "path": "no"}]}
+ ],
+ "endings": [
+  {"id": "yes", "choice": "Father.", "about": "Everyone kneels. It never happened."},
+  {"id": "no", "choice": "No.", "about": "It happened. You carry it."}
+ ]
+}

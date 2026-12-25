@@ -23,6 +23,9 @@ public:
 	// the hands that hold something: their fingers close round it
 	void CloseFist(const FString& Side) { Fists.Emplace(Side); }
 	const TArray<FSDClosedFist>& ClosedFists() const { return Fists; }
+	// 1: the joints bend as the body's do and no more, hands and feet are not drawn to the very places where the body
+	// has them (which a model with shorter limbs reaches only by bending its knees); between 0 and 1: part of the way
+	float ByAngles = 0.f;
 
 	// Shows the model at `ModelPath` in place of `Body`, posed through the retargeter at `RetargeterPath`: a
 	// component of its own on `Body`, which is no longer drawn. Returns it (nullptr: no model, `Body` shows itself).

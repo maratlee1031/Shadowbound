@@ -33,6 +33,7 @@ private:
 	void Choose(int32 Index);
 	void CountCourse(float DeltaSeconds, bool bJustDone);
 	void NextStep();
+	void EndCourse();         // all of it done, or skipped
 	// the chosen move on the pad, its notation the way round the player's fighter faces now
 	void ShowMove();
 	// the list's controls: a step up or down (held: again and again), the right stick's click opens it
@@ -53,6 +54,7 @@ private:
 	TUniquePtr<sd::fight::MoveGuide> Guide;
 	std::vector<sd::fight::CourseStep> Course;   // (empty: the list)
 	float Leave = 0.f;         // seconds a step that is done still stays
+	float SkipHeld = 0.f;     // seconds the skip button has been held
 	bool bCourseOver = false;
 	sd::fight::LessonPlayback Playback;
 	int32 Lesson = -1;

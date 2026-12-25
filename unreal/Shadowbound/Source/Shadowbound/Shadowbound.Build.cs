@@ -25,11 +25,21 @@ public class Shadowbound : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache", "IKRig", "ProceduralMeshComponent" });
 		// pads that are not Xbox ones (FSDPadDevices)
 		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new string[] { "dinput8.lib", "dxguid.lib" });
+		// the game's own Bluetooth (SDBlueRadio): the C++ headers of Windows' WinRT, which come with its SDK
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			string sdk = Path.Combine(Target.WindowsPlatform.WindowsSdkDir, "Include", Target.WindowsPlatform.WindowsSdkVersion, "cppwinrt");
+			if (!Directory.Exists(sdk)) throw new BuildException("no C++/WinRT headers in " + sdk);
+			PrivateIncludePaths.Add(sdk);
+			PublicSystemLibraries.Add("windowsapp.lib");
+		}
 		PrivateDependencyModuleNames.Add("ApplicationCore");
 		// how many shaders are still being made ready (FSDLoadingScreen)
 		PrivateDependencyModuleNames.Add("RHI");
+		// online play (FSDRoomLine)
+		PrivateDependencyModuleNames.AddRange(new string[] { "Sockets", "HTTP" });
 		// the two-bone solver that keeps the feet on their spot (FSDFootPlant)
-		PrivateDependencyModuleNames.AddRange(new string[] { "MoviePlayer", "AnimationCore", "ChaosCloth", "ClothingSystemRuntimeInterface" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "AudioMixer", "MoviePlayer", "AnimationCore", "ChaosCloth", "ClothingSystemRuntimeInterface" });
 
 		string repo = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "..", ".."));
 		string src = Path.Combine(repo, "src");
@@ -52,7 +62,7 @@ public class Shadowbound : ModuleRules
 		string gen = Path.Combine(ModuleDirectory, "CoreGenerated");
 		Directory.CreateDirectory(gen);
 		var keep = new HashSet<string>();
-		foreach (string dir in new[] { "util", "fight" })
+		foreach (string dir in new[] { "util", "fight", "story", "net", "sound" })
 		{
 			foreach (string cpp in Directory.GetFiles(Path.Combine(src, dir), "*.cpp"))
 			{

@@ -1,4 +1,7 @@
 #include "SDAnnouncer.h"
+#include "SDSounds.h"
+
+#include "SDScreenWidget.h"
 #include "SDLettering.h"
 #include "SDPreload.h"
 
@@ -11,23 +14,26 @@ namespace
 	constexpr float kFadeIn = 0.35f;   // seconds a word takes to fade in
 	constexpr float kFadeOut = 0.4f;   // and to fade away, at the end of its time
 	constexpr float kLand = 0.25f;     // FIGHT: seconds it takes to come in, then it goes off
-	constexpr float kNameIn = 0.8f;    // a fighter's name: seconds it takes to fade in (slowly, behind the face)
-	constexpr float kFateWidest = 0.92f;   // EXECUTION: of the screen's width at most
+	constexpr float kNameIn = 0.35f;   // a fighter's name: seconds it takes to slide in ...
+	constexpr float kNameEdge = 130.f; // ... this far from its side of the screen ...
+	constexpr float kNameY = 0.86f;    // ... standing this far down it
+	constexpr int32 kNameText = 60;
+	constexpr float kFateWidest = 0.93f;   // EXECUTION fills the screen: this share of its width and of its height
+	constexpr float kFateHighest = 0.88f;
+	constexpr float kFateGap = 0.043f;     // ... its tall letters close together
 	constexpr float kSlam = 0.11f;         // seconds it takes to come down on the picture, from so many times its size
 	constexpr float kSlamFrom = 3.2f;
+	constexpr float kHeartAfter = 0.5f;    // ... and till a heart begins to beat in it: every so often, two thumps
+	constexpr float kHeartEvery = 1.15f;
+	constexpr float kHeartSecond = 0.27f;
 	constexpr float kSlamShake = 0.7f;     // ... and to stop shaking after it
 	constexpr int32 kStains = 150;         // the drops it throws out as it lands
 	constexpr int32 kRuns = 34;            // the blood running down from its letters
 	const FLinearColor kGore(0.2f, 0.f, 0.004f);
 	const TCHAR* const kVoices = TEXT("/Game/SD/Sounds/Announcer/");
-	// the win plate (Plate), in the 1920 x 1080 frame, as MK1 has it
-	constexpr float kPlateW = 656.f;
-	constexpr float kPlateH = 150.f;
-	constexpr float kPlateY = 0.856f;      // its middle, this far down the screen
-	constexpr float kPlateIn = 0.12f;      // seconds it takes to come on
-	constexpr int32 kPlateText = 37;       // the words' size (their capitals about 33 pixels tall; MK1's 35)
-	constexpr float kPlateTextDown = 0.f;  // the words' middle below the plate's
-	constexpr float kPlateRule = 37.f;     // the rule under them, below the plate's middle
+	// who won, beside the winner's picture: the middle of its words across the screen, of its width ...
+	constexpr float kWinnerAcross = 0.68f;   // (when the winner stands on the left; the right one's are mirrored)
+	constexpr float kWinnerWide = 0.52f;     // ... and the name's width at most
 
 	// a fixed scatter in 0..1 for stroke I: the plate's ragged edges are the same every time
 	float Scatter(int32 I)
@@ -58,10 +64,9 @@ void USDAnnouncer::WantAll(FSDPreload& Preload)
 float USDAnnouncer::Heartbeat(float Seconds)
 {
 	// two thumps close together, then nothing: each comes at once and dies away
-	constexpr float kEvery = 1.15f, kSecond = 0.27f;
-	const float T = FMath::Fmod(FMath::Max(0.f, Seconds), kEvery);
+	const float T = FMath::Fmod(FMath::Max(0.f, Seconds), kHeartEvery);
 	const float First = FMath::Exp(-T * 9.f);
-	const float Second = T >= kSecond ? 0.7f * FMath::Exp(-(T - kSecond) * 8.f) : 0.f;
+	const float Second = T >= kHeartSecond ? 0.7f * FMath::Exp(-(T - kHeartSecond) * 8.f) : 0.f;
 	return FMath::Max(First, Second);
 }
 
@@ -70,6 +75,7 @@ void USDAnnouncer::Say(const FSDAnnouncement& InCall)
 	Call = InCall;
 	Total = Left = FMath::Max(0.1f, Call.Seconds);
 	bLanded = false;
+	Beats = -1;
 	Bits.Reset();
 	Jolt = FVector2D::ZeroVector;
 	if (Call.Voice.IsEmpty())
@@ -77,6 +83,11 @@ void USDAnnouncer::Say(const FSDAnnouncement& InCall)
 		return;
 	}
 	const FString Package = kVoices + Call.Voice;
+	// the word's own blow: FIGHT and EXECUTION as they hit the picture
+	const bool bFight = Call.Style == ESDAnnounceStyle::Fight, bFate = Call.Style == ESDAnnounceStyle::Fate;
+	const TCHAR* Struck = bFight ? TEXT("fight") : bFate ? TEXT("execution") : Call.Style == ESDAnnounceStyle::Round ? TEXT("round")
+		: Call.Style == ESDAnnounceStyle::Winner ? TEXT("win") : TEXT("time");
+	USDSounds::Play(this, Struck, 1.f, 1.f, bFight ? kLand : bFate ? kSlam : 0.f);
 	if (FPackageName::DoesPackageExist(Package))
 	{
 		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(Package + TEXT(".") + Call.Voice)))
@@ -110,6 +121,18 @@ void USDAnnouncer::Advance(float DeltaSeconds)
 	const float Shown = Total - Left;
 	const FVector2D Area = GetCachedGeometry().GetLocalSize();
 	const FVector2D Middle = MiddleOf(Area);
+
+	// (EXECUTION: the heart beating in it is heard)
+	if (Call.Style == ESDAnnounceStyle::Fate && Left > 0.f)
+	{
+		const int32 Now = FMath::FloorToInt((Shown - kSlam - kHeartAfter) / kHeartEvery);
+		if (Now >= 0 && Now != Beats)
+		{
+			USDSounds::Play(this, TEXT("heart"));
+			USDSounds::Play(this, TEXT("heart"), 0.6f, 0.94f, kHeartSecond);
+		}
+		Beats = Now;
+	}
 
 	// FIGHT hits: the effects go off, and the call shakes for a moment
 	Jolt = FVector2D::ZeroVector;
@@ -206,7 +229,7 @@ void USDAnnouncer::DrawGore(const FSDHudCanvas& C, const FVector2D& Centre, cons
 			continue;
 		}
 		const float X = Centre.X + ((i + 0.2f + 0.6f * Scatter(i * 5 + 202)) / kRuns - 0.5f) * Word.X * 0.98f;
-		const float Top = Centre.Y + Word.Y * (0.5f - 0.25f * Scatter(i * 5 + 203));
+		const float Top = Centre.Y + Word.Y * (0.5f - (Word.Y > 500.f ? 0.8f : 0.25f) * Scatter(i * 5 + 203));   // (a tall word: anywhere down it)
 		const float Long = (90.f + 330.f * Scatter(i * 5 + 204)) * (1.f - FMath::Exp(-T * 0.75f));
 		const float Wide = 3.f + 7.f * Scatter(i * 5 + 205);
 		const FLinearColor Red(kGore.R * 1.25f, 0.f, kGore.B, 0.95f * Alpha);
@@ -218,7 +241,8 @@ void USDAnnouncer::DrawGore(const FSDHudCanvas& C, const FVector2D& Centre, cons
 
 bool USDAnnouncer::DrawLettered(const FSDHudCanvas& C, const FVector2D& Middle) const
 {
-	const FSDLettering& Set = FSDLettering::Get();
+	const bool bTall = Call.Style == ESDAnnounceStyle::Fate && FSDLettering::Tall().Has(Call.Big);
+	const FSDLettering& Set = bTall ? FSDLettering::Tall() : FSDLettering::Get();
 	const FString Line = Call.Style == ESDAnnounceStyle::Round ? Call.Small + TEXT(" ") + Call.Big : Call.Big;
 	if (!Set.Has(Line))
 	{
@@ -235,10 +259,22 @@ bool USDAnnouncer::DrawLettered(const FSDHudCanvas& C, const FVector2D& Middle) 
 	{
 	case ESDAnnounceStyle::Round:
 		// MK11's: one small pale line, spread wide and closing up, a thin rule through each side
-		Height = 46.f;
+		// (over the stage, not on black: large, on a dark band that is softest at its edges)
+		Height = Call.Note.IsEmpty() ? 46.f : 150.f;
 		Gap = FMath::Lerp(0.8f, 0.3f, EaseOut(Shown / 0.6f));
 		At.Y = Screen.Y * 0.47f;
 		Colours = FSDLetterColours::Pale();
+		if (!Call.Note.IsEmpty())
+		{
+			constexpr int32 kStrips = 48;
+			constexpr float kBand = 380.f, kDarkest = 0.8f;
+			for (int32 i = 0; i < kStrips; ++i)
+			{
+				const float Off = (i + 0.5f) / kStrips * 2.f - 1.f;
+				C.Box(FVector2D(-40.f, At.Y + (float(i) / kStrips - 0.5f) * kBand), FVector2D(Screen.X + 80.f, kBand / kStrips),
+					FLinearColor(0.f, 0.f, 0.f, kDarkest * FMath::Square(1.f - Off * Off) * Alpha), 0);
+			}
+		}
 		DrawRule(C, At, Set.WidthOf(Line, Height, Gap) / 2.f + 30.f, 260.f * EaseOut(Shown / 0.5f), Alpha);
 		break;
 	case ESDAnnounceStyle::Fight:
@@ -266,16 +302,22 @@ bool USDAnnouncer::DrawLettered(const FSDHudCanvas& C, const FVector2D& Middle) 
 		// it hangs there trembling, a heart beating in it, closing in, the blood running down from its letters
 		const float In = FMath::Clamp(Shown / kSlam, 0.f, 1.f);
 		const float After = Shown - kSlam;
-		const float Beat = After > 0.5f ? Heartbeat(After - 0.5f) : 0.f;
+		const float Beat = After > kHeartAfter ? Heartbeat(After - kHeartAfter) : 0.f;
 		const float Hot = FMath::Clamp(1.f - After / 0.4f, 0.f, 1.f);
-		Height = Fitted(330.f, kFateWidest) * FMath::Lerp(kSlamFrom, 1.f, In * In) * (0.94f + 0.08f * FMath::Clamp(Shown / 5.f, 0.f, 1.f) + 0.035f * Beat);
+		if (bTall)
+		{
+			Gap = kFateGap;
+			At.Y = Screen.Y / 2.f;
+		}
+		const float Full = bTall ? FMath::Min(Screen.Y * kFateHighest, Screen.X * kFateWidest / Set.WidthOf(Line, 1.f, Gap)) : Fitted(330.f, kFateWidest);
+		Height = Full * FMath::Lerp(kSlamFrom, 1.f, In * In) * (0.94f + 0.08f * FMath::Clamp(Shown / 5.f, 0.f, 1.f) + 0.035f * Beat);
 		Alpha = FMath::Clamp(Left / kFadeOut, 0.f, 1.f) * In;
 		Colours = FSDLetterColours::Blood();
 		Colours.Edge = FMath::Lerp(Colours.Edge * (1.f + 0.8f * Beat), FLinearColor(1.f, 0.85f, 0.75f), Hot);
 		Colours.Body = FMath::Lerp(Colours.Body, FLinearColor(1.f, 0.12f, 0.05f, 1.f), Hot);
 		Colours.Edge.A = Colours.Body.A = 1.f;
 		Colours.Glow.A = FMath::Clamp(0.45f + 0.55f * FMath::Max(Beat, Hot), 0.f, 1.f);
-		const FVector2D Word(Set.WidthOf(Line, Height), Height);
+		const FVector2D Word(Set.WidthOf(Line, Height, Gap), Height);
 		if (After >= 0.f)
 		{
 			DrawGore(C, At, Word, After, Alpha);
@@ -286,33 +328,25 @@ bool USDAnnouncer::DrawLettered(const FSDHudCanvas& C, const FVector2D& Middle) 
 			for (int32 i = 0; i < 2; ++i)
 			{
 				const FVector2D Off(FMath::Sin(Time * (43.f + 18.f * i) + i), FMath::Sin(Time * (57.f - 11.f * i)));
-				Set.Draw(C, Line, At + Off * (5.f + 12.f * Beat + 40.f * Hot), Height, Colours, Alpha * 0.22f);
+				Set.Draw(C, Line, At + Off * (5.f + 12.f * Beat + 40.f * Hot), Height, Colours, Alpha * 0.22f, Gap);
 			}
 		}
 		break;
 	}
 	case ESDAnnounceStyle::Winner:
 	{
-		// the name big, WINS spread out under it and closing up, then the note between two rules, each in its turn
-		Height = Fitted(170.f, 0.8f);
-		At.Y -= 45.f;
-		const float WinsGap = FMath::Lerp(1.1f, 0.5f, EaseOut((Shown - 0.25f) / 0.5f));
-		Set.Draw(C, Call.Small, FVector2D(At.X, At.Y + Height / 2.f + 62.f), 70.f, Colours, Faded(0.25f), WinsGap);
+		// beside its picture: the name big, WINS spread out under it and closing up, then the note, each in its turn
+		Height = Fitted(190.f, kWinnerWide) * (1.f + 0.12f * (1.f - EaseOut(Shown / 0.3f)));
+		At = FVector2D(Screen.X * (Call.Small == TEXT("RIGHT") ? 1.f - kWinnerAcross : kWinnerAcross), Screen.Y * 0.5f);
+		Colours = FSDLetterColours::Pale();
+		const float WinsGap = FMath::Lerp(1.3f, 0.7f, EaseOut((Shown - 0.25f) / 0.6f));
+		Set.Draw(C, TEXT("WINS"), FVector2D(At.X, At.Y + Height / 2.f + 75.f), 58.f, FSDLetterColours::Blood(), Faded(0.25f), WinsGap);
 		if (!Call.Note.IsEmpty())
 		{
-			constexpr float kNote = 34.f, kNoteGap = 0.3f;
-			const FVector2D NoteAt(At.X, At.Y + Height / 2.f + 145.f);
-			Set.Draw(C, Call.Note, NoteAt, kNote, FSDLetterColours::Pale(), Faded(0.55f), kNoteGap);
-			DrawRule(C, NoteAt, Set.WidthOf(Call.Note, kNote, kNoteGap) / 2.f + 26.f, 140.f * EaseOut((Shown - 0.55f) / 0.4f), Faded(0.55f));
+			Set.Draw(C, Call.Note, FVector2D(At.X, At.Y + Height / 2.f + 165.f), 32.f, Colours, Faded(0.55f), 0.3f);
 		}
 		break;
 	}
-	case ESDAnnounceStyle::Name:
-		// huge, behind the face
-		Height = Fitted(470.f, 0.94f);
-		At.Y = Screen.Y * 0.43f;
-		Colours = FSDLetterColours::Blood();
-		break;
 	default:
 		Height = Fitted(200.f, 0.9f);
 		break;
@@ -344,9 +378,9 @@ void USDAnnouncer::Draw(const FSDHudCanvas& C) const
 		return;
 	}
 	const float Shown = Total - Left;
-	if (Call.Style == ESDAnnounceStyle::Plate)
+	if (Call.Style == ESDAnnounceStyle::Name)
 	{
-		DrawPlate(C, Shown);
+		DrawName(C, Shown);
 	}
 	else if (!DrawLettered(C, MiddleOf(Screen)))   // (a letter the set has not got)
 	{
@@ -354,64 +388,18 @@ void USDAnnouncer::Draw(const FSDHudCanvas& C) const
 	}
 }
 
-void USDAnnouncer::DrawPlate(const FSDHudCanvas& C, float Shown) const
+void USDAnnouncer::DrawName(const FSDHudCanvas& C, float Shown) const
 {
+	// slides in from its own side over a red rule that draws itself out under it
 	const FVector2D Screen = C.Size();
-	// MK1's: a dark plate painted with a dry brush, low in the middle; the words narrow and spaced, pale
-	// gold, a copper rule under them turning up at its ends. On at once; it stays (the screen cuts away)
-	const float A = FMath::SmoothStep(0.f, 1.f, Shown / kPlateIn);
-	const FVector2D Centre(FMath::RoundToFloat(Screen.X / 2.f), FMath::RoundToFloat(Screen.Y * kPlateY));
-	const float Left = Centre.X - kPlateW / 2.f;
-	const float Top = Centre.Y - kPlateH / 2.f;
-	constexpr float kEnd = 16.f;   // the ragged part at each end
-	const FLinearColor Ink = Srgb(16, 10, 8, 0.9f * A);
-	C.Box(FVector2D(Left + kEnd, Top), FVector2D(kPlateW - 2.f * kEnd, kPlateH), Ink);
-	// each end in strokes of the brush, each reaching out its own way, some fainter
-	constexpr int32 kStrokes = 25;
-	const float Row = kPlateH / kStrokes;
-	for (int32 i = 0; i < kStrokes; ++i)
-	{
-		for (int32 s = 0; s < 2; ++s)
-		{
-			const float Reach = kEnd * (0.25f + 1.1f * Scatter(i * 2 + s));
-			const FLinearColor Stroke = Srgb(16, 10, 8, 0.9f * A * (0.6f + 0.4f * Scatter(i * 2 + s + 100)));
-			const float X = s == 0 ? Left + kEnd - Reach : Left + kPlateW - kEnd;
-			C.Box(FVector2D(X, Top + i * Row), FVector2D(Reach, Row), Stroke);
-		}
-	}
-	// its long edges a little rough
-	constexpr int32 kBits = 14;
-	const float Bit = (kPlateW - 2.f * kEnd) / kBits;
-	for (int32 i = 0; i < kBits; ++i)
-	{
-		for (int32 s = 0; s < 2; ++s)
-		{
-			const float H = 3.f * Scatter(i * 2 + s + 200);
-			C.Box(FVector2D(Left + kEnd + i * Bit, s == 0 ? Top - H : Top + kPlateH), FVector2D(Bit, H), Ink);
-		}
-	}
-	// the words
-	const FString Line = Call.Small.IsEmpty() ? Call.Big : Call.Big + TEXT(" ") + Call.Small;
-	FSlateFontInfo LineFont = Font(kPlateText);
-	LineFont.LetterSpacing = 160;
-	C.Text(Line, LineFont, FVector2D(Centre.X, Centre.Y + kPlateTextDown), Srgb(236, 204, 150, A), FVector2D(0.5f, 0.5f));
-	// the rule under them, its ends bending up
-	const FLinearColor Copper = Srgb(181, 101, 58, A);
-	const float RuleY = Centre.Y + kPlateRule;
-	constexpr float kRuleHalf = 276.f;
-	constexpr float kBend = 9.f;
-	C.Box(FVector2D(Centre.X - kRuleHalf + kBend, RuleY - 1.f), FVector2D(2.f * (kRuleHalf - kBend), 2.f), Copper, 1);
-	for (int32 s = 0; s < 2; ++s)
-	{
-		const float Dir = s == 0 ? -1.f : 1.f;
-		const FVector2D Turn(Centre.X + Dir * (kRuleHalf - kBend), RuleY - kBend);   // the bend's middle
-		for (int32 k = 0; k <= 10; ++k)
-		{
-			const float Th = HALF_PI * k / 10.f;
-			C.Box(Turn + FVector2D(Dir * kBend * FMath::Sin(Th), kBend * FMath::Cos(Th)) - FVector2D(1.f, 1.f), FVector2D(2.f, 2.f), Copper, 1);
-		}
-		C.Box(FVector2D(Turn.X + Dir * kBend - 1.f, Turn.Y - 4.f), FVector2D(2.f, 4.f), Copper, 1);
-	}
-	WordAt = Centre;
-	WordSize = FVector2D(kPlateW, kPlateH);
+	const bool bRight = Call.Small == TEXT("RIGHT");
+	const float In = EaseOut(Shown / kNameIn);
+	const float Alpha = Faded(0.f);
+	const float Edge = bRight ? Screen.X - kNameEdge : kNameEdge;
+	const float Inwards = bRight ? -1.f : 1.f;
+	const FVector2D Foot(Edge - Inwards * 60.f * (1.f - In), Screen.Y * kNameY);
+	const FSlateFontInfo Look = USDScreenWidget::MenuFont(kNameText, true, 120);
+	C.ShadowText(Call.Big, Look, Foot, FLinearColor(0.96f, 0.96f, 0.96f, Alpha), FVector2D(bRight ? 1.f : 0.f, 1.f));
+	const float Long = (float(FSDHudCanvas::Measure(Call.Big, Look).X) + 60.f) * In;
+	C.Box(FVector2D(bRight ? Edge - Long : Edge, Foot.Y + 8.f), FVector2D(Long, 4.f), FLinearColor(0.9f, 0.1f, 0.08f, Alpha), 1);
 }

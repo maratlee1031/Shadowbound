@@ -9,8 +9,10 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "SDBloodBurst.h"
+#include "SDBlood.h"
+#include "SDCutscene.h"
 #include "SDFiles.h"
+#include "SDGameInstance.h"
 #include "SDPreload.h"
 #include "UObject/ICookInfo.h"
 
@@ -31,9 +33,17 @@ FSDCookList::FSDCookList()
 {
 	AddCharacters();
 	AddFromSource();
-	FSDPreload Blood;
-	ASDBloodBurst::WantAll(Blood);
-	for (const FSoftObjectPath& Path : Blood.AllWanted())
+	for (const std::string& File : sd::sound::SoundBook::parse(FSDFiles::Text(TEXT("sounds.json"))).allFiles())
+	{
+		Add(UTF8_TO_TCHAR(File.c_str()));
+	}
+	FSDPreload Shown;
+	ASDBlood::WantAll(Shown);
+	for (const FString& Film : ASDCutscene::Names())
+	{
+		ASDCutscene::WantAll(Shown, Film, GetMutableDefault<USDGameInstance>()->GetRoster());
+	}
+	for (const FSoftObjectPath& Path : Shown.AllWanted())
 	{
 		Add(Path.ToString());
 	}
@@ -143,7 +153,7 @@ void FSDCookList::AddFromSource()
 	{
 		FString Text;
 		FFileHelper::LoadFileToString(Text, *(Dir / File));
-		FRegexMatcher Paths(FRegexPattern(TEXT("\"(/Game/[A-Za-z0-9_/.]*[A-Za-z0-9_])\"")), Text);
+		FRegexMatcher Paths(FRegexPattern(TEXT("\"(/(?:Game|Engine)/[A-Za-z0-9_/.]*[A-Za-z0-9_])\"")), Text);
 		while (Paths.FindNext())
 		{
 			Add(Paths.GetCaptureGroup(1));

@@ -25,6 +25,8 @@ class FSDLettering
 {
 public:
 	static const FSDLettering& Get();
+	// the letters of EXECUTION three times as tall for their width, to fill the screen with
+	static const FSDLettering& Tall();
 	bool IsThere() const { return Letters.Num() > 0; }
 	// every letter of the line is in the set
 	bool Has(const FString& Line) const;
@@ -36,7 +38,7 @@ public:
 	static constexpr float kGap = 0.13f;
 
 private:
-	FSDLettering();
+	explicit FSDLettering(const TCHAR* Folder);
 	enum { Body, Glow, Edge, Sheets };
 	struct FLetter { FSlateBrush Brush[Sheets]; float Width = 0.f; };   // its width, as a share of a capital's height
 

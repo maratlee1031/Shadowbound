@@ -26,13 +26,19 @@ FSDLetterColours FSDLetterColours::Pale()
 
 const FSDLettering& FSDLettering::Get()
 {
-	static const FSDLettering Set;
+	static const FSDLettering Set(TEXT("ui/lettering"));
 	return Set;
 }
 
-FSDLettering::FSDLettering()
+const FSDLettering& FSDLettering::Tall()
 {
-	const FString Dir = FSDFiles::At(TEXT("ui/lettering"));
+	static const FSDLettering Set(TEXT("ui/lettering/tall"));
+	return Set;
+}
+
+FSDLettering::FSDLettering(const TCHAR* Folder)
+{
+	const FString Dir = FSDFiles::At(Folder);
 	FString Text;
 	TSharedPtr<FJsonObject> Json;
 	const TSharedPtr<FJsonObject>* List = nullptr;

@@ -1,4 +1,5 @@
 #include "SDTitleWidget.h"
+#include "SDSounds.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -15,6 +16,9 @@
 #include "SDSettings.h"
 #include "SDSettingsPage.h"
 #include "SDSidesPage.h"
+#include "SDOnlinePage.h"
+#include "SDPadsPage.h"
+#include "SDStoryPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleMenuPage.h"
 
@@ -64,7 +68,11 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
 	BuildClock(Root);
 	ControlsPage = AddPage<USDControlsPage>(Root);
 	SettingsPage = AddPage<USDSettingsPage>(Root);
+	PadsPage = AddPage<USDPadsPage>(Root);
 	SidesPage = AddPage<USDSidesPage>(Root);
+	StoryPage = AddPage<USDStoryPage>(Root);
+	EndlessPage = AddPage<USDEndlessPage>(Root);
+	OnlinePage = AddPage<USDOnlinePage>(Root);
 	AskPage = AddPage<USDAskPage>(Root);
 	BuildHints(Root);
 	OpenPage(MenuPage);
@@ -113,9 +121,29 @@ void USDTitleWidget::OpenSettings()
 	OpenPage(SettingsPage);
 }
 
+void USDTitleWidget::OpenPads()
+{
+	OpenPage(PadsPage);
+}
+
 void USDTitleWidget::OpenSides()
 {
 	OpenPage(SidesPage);
+}
+
+void USDTitleWidget::OpenStory()
+{
+	OpenPage(StoryPage);
+}
+
+void USDTitleWidget::OpenOnline()
+{
+	OpenPage(OnlinePage);
+}
+
+void USDTitleWidget::OpenEndless()
+{
+	OpenPage(EndlessPage);
 }
 
 void USDTitleWidget::AskToQuit()
@@ -153,9 +181,25 @@ void USDTitleWidget::OpenPageForTest(const FString& Name)
 	{
 		OpenSettings();
 	}
+	else if (Name == TEXT("pads"))
+	{
+		OpenPads();
+	}
 	else if (Name == TEXT("sides"))
 	{
 		OpenSides();
+	}
+	else if (Name == TEXT("story"))
+	{
+		OpenStory();
+	}
+	else if (Name == TEXT("online"))
+	{
+		OpenOnline();
+	}
+	else if (Name == TEXT("endless"))
+	{
+		OpenEndless();
 	}
 	else if (Name == TEXT("quit"))
 	{
@@ -170,13 +214,9 @@ void USDTitleWidget::OpenPageForTest(const FString& Name)
 bool USDTitleWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 {
 	// the press screen takes no menu buttons (any key leaves it: ASDTitleGameMode), nor does the menu as it fades in
-	if (bPress || MenuShown < 0.6f)
+	if (bPress || MenuShown < 0.6f || Time < 0.4f)
 	{
-		return true;
-	}
-	if (Time < 0.4f)
-	{
-		return false;
+		return false;   // (not there yet)
 	}
 	return Current && Current->OnMenuInput(Player, Input);
 }
@@ -197,6 +237,7 @@ void USDTitleWidget::LeavePressScreen(float MenuDelay)
 {
 	bPress = false;
 	MenuWait = MenuDelay;
+	USDSounds::Play(this, TEXT("ui_pick"));
 	if (!FSDSettings::Get().HasOfferedTutorial())
 	{
 		OfferTutorial();   // (the very first start)
@@ -244,7 +285,8 @@ void USDTitleWidget::UpdateClock()
 
 void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 {
-	// the buttons, as round pad buttons (A, B) and key caps (LB / RB), each with what it does
+	// the buttons, as round pad buttons (A, B) and key caps (LB / RB), each with what it does. All of them filled: a brush's
+	// outline does not fade with the panels it lies in, and two empty rings stood on the black screen on the way to the menu
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row);
 	RowSlot->SetAnchors(FAnchors(0.f, 1.f));
@@ -254,22 +296,14 @@ void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 	auto Button = [this, Row](const TCHAR* Name, bool bRound)
 	{
 		UBorder* Cap = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		if (bRound)
-		{
-			Cap->SetBrush(FSlateRoundedBoxBrush(FLinearColor::Transparent, 13.f, FLinearColor(0.85f, 0.85f, 0.87f), 1.5f));
-			Cap->SetPadding(FMargin(0.f));
-		}
-		else
-		{
-			Cap->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.7f, 0.7f, 0.72f), 3.f));
-			Cap->SetPadding(FMargin(6.f, 1.f));
-		}
+		Cap->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.7f, 0.7f, 0.72f), bRound ? 13.f : 3.f));
+		Cap->SetPadding(bRound ? FMargin(8.f, 0.f) : FMargin(6.f, 1.f));
 		Cap->SetHorizontalAlignment(HAlign_Center);
 		Cap->SetVerticalAlignment(VAlign_Center);
 		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		T->SetText(FText::FromString(Name));
 		T->SetFont(MenuFont(bRound ? 13 : 11, true));
-		T->SetColorAndOpacity(FSlateColor(bRound ? FLinearColor(0.85f, 0.85f, 0.87f) : FLinearColor(0.05f, 0.05f, 0.06f)));
+		T->SetColorAndOpacity(FSlateColor(FLinearColor(0.05f, 0.05f, 0.06f)));
 		Cap->SetContent(T);
 		AddHint(T, Name);
 		UWidget* Shown = Cap;
@@ -329,7 +363,6 @@ void USDTitleWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	{
 		const float Ease = FMath::SmoothStep(0.f, 1.f, MenuShown);
 		MenuLayer->SetRenderOpacity(Ease);
-		// (hidden outright while it cannot be seen: the round outlines of the buttons' pictures ignore the fade)
 		MenuLayer->SetVisibility(Ease > 0.01f ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Hidden);
 		PressLayer->SetRenderOpacity(1.f - FMath::SmoothStep(0.f, 1.f, PressGone));
 		if (PressLayer->GetVisibility() != ESlateVisibility::Collapsed && PressGone >= 1.f)

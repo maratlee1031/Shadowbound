@@ -22,7 +22,8 @@ class USDFateStage : public UObject
 public:
 	// bFightersToo: the fighters are hidden as well
 	// bLamps: its own lights on the fighters (else none: someone else lights them)
-	void Begin(UWorld* InWorld, bool bFightersToo = false, bool bLamps = true);
+	// Strength: how much stronger they are on this stage (ISDFightHost::StageLamps)
+	void Begin(UWorld* InWorld, bool bFightersToo = false, bool bLamps = true, float Strength = 1.f);
 	void Tick(float DeltaSeconds);
 	void End();
 	bool IsOn() const { return bOn; }
@@ -54,4 +55,5 @@ private:
 	TWeakObjectPtr<UWorld> World;
 	bool bOn = false;
 	float Time = 0.f;
+	float Strength = 1.f;
 };

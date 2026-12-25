@@ -10,9 +10,12 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "SDBlade.h"
 #include "SDFighterActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "SDCoreIncludes.h"
+#include "SDPictures.h"
+#include "SDSounds.h"
 #include "UnrealClient.h"
 
 void FSDScriptedRun::Read(const TCHAR* CommandLine)
@@ -62,13 +65,21 @@ void FSDScriptedRun::AfterFightFrame()
 	{
 		// (-sdshotsui: with the HUD on them)
 		static const bool bWithUi = FParse::Param(FCommandLine::Get(), TEXT("sdshotsui"));
-		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/f%04d.png"), *ShotDir, FramesRun), bWithUi, false);
+		if (USDSounds* Sounds = USDSounds::Get(GWorld))
+		{
+			Sounds->NotePicture(FramesRun);
+		}
+		FSDPictures::Take(FString::Printf(TEXT("%s/f%04d.png"), *ShotDir, FramesRun), bWithUi);
 	}
 	if (++FramesRun >= MaxFrames)
 	{
 		if (bBones)
 		{
 			FFileHelper::SaveStringToFile(BoneLines, *(ShotDir / TEXT("bones.txt")));
+		}
+		if (USDSounds* Sounds = USDSounds::Get(GWorld))
+		{
+			Sounds->EndRecording();
 		}
 		FPlatformMisc::RequestExit(false, TEXT("SD script done"));
 	}
@@ -112,7 +123,7 @@ bool FSDScriptedRun::StepGrip(ASDFighterActor* Body, FVector& OutLoc, FRotator& 
 	}
 	if (FramesRun % kSettle == kSettle - 2)
 	{
-		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/g%03d_%s_%s_%d.png"), *ShotDir, View, *Name, *Hand.ToString(), View % kViews), false, false);
+		FSDPictures::Take(FString::Printf(TEXT("%s/g%03d_%s_%s_%d.png"), *ShotDir, View, *Name, *Hand.ToString(), View % kViews), false);
 	}
 	++FramesRun;
 	return true;
@@ -145,7 +156,7 @@ void FSDScriptedRun::AfterPreviewFrame()
 {
 	if (ShotEvery > 0 && FramesRun % ShotEvery == 0)
 	{
-		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s/p%02d_%03d.png"), *ShotDir, PreviewIndex, PreviewFrame), false, false);
+		FSDPictures::Take(FString::Printf(TEXT("%s/p%02d_%03d.png"), *ShotDir, PreviewIndex, PreviewFrame), false);
 	}
 	++FramesRun;
 }
@@ -176,7 +187,7 @@ void FSDScriptedRun::LogBones(const TArray<TObjectPtr<ASDFighterActor>>& Bodies,
 		const sd::fight::AttackData* A = F.currentAttack();
 		FString Line = FString::Printf(TEXT("%d %d %.2f %d %d %s %.4f %s"), FramesRun - 1, i, F.x(), F.facing(), F.health(),
 			UTF8_TO_TCHAR(F.anim().clip.c_str()), F.anim().time, A ? UTF8_TO_TCHAR(A->id.c_str()) : TEXT("-"));
-		USkeletalMeshComponent* M = Bodies[i]->Mesh;
+		USkeletalMeshComponent* M = Bodies[i]->Shown();
 		for (const TCHAR* N : Names)
 		{
 			const FVector P = M->GetBoneIndex(N) != INDEX_NONE ? M->GetBoneLocation(N) : FVector::ZeroVector;
@@ -190,11 +201,11 @@ void FSDScriptedRun::LogBones(const TArray<TObjectPtr<ASDFighterActor>>& Bodies,
 			{
 				continue;
 			}
-			const FBoxSphereBounds B = Part->CalcBounds(FTransform::Identity);
-			const FVector E = B.BoxExtent;
-			const FVector Axis = E.X >= E.Y && E.X >= E.Z ? FVector(E.X, 0, 0) : E.Y >= E.Z ? FVector(0, E.Y, 0) : FVector(0, 0, E.Z);
-			const FTransform T = Part->GetComponentTransform();
-			const FVector P0 = T.TransformPosition(B.Origin - Axis), P1 = T.TransformPosition(B.Origin + Axis);
+			if (!FSDBlade::Is(Part)) continue;
+			FVector P0, P1;   // (its hilt and its tip)
+			FSDBlade::Ends(Part, P0, P1);
+			P0 = Part->GetComponentTransform().TransformPosition(P0);
+			P1 = Part->GetComponentTransform().TransformPosition(P1);
 			Line += FString::Printf(TEXT(" %s=%.1f,%.1f,%.1f;%.1f,%.1f,%.1f"), *Part->GetAttachSocketName().ToString(),
 				P0.X, P0.Y, P0.Z, P1.X, P1.Y, P1.Z);
 		}

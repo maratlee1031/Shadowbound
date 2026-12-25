@@ -21,11 +21,23 @@ add_library(sd_core
   src/fight/Fight.cpp
   src/fight/CpuController.cpp
   src/fight/MoveGuide.cpp
+  src/story/StoryBook.cpp
+  src/story/MatchTally.cpp
+  src/story/Endless.cpp
+  src/story/StoryProgress.cpp
+  src/story/Cutscene.cpp
+  src/story/FilmTask.cpp
+  src/story/Speech.cpp
+  src/story/Voices.cpp
+  src/sound/SoundBook.cpp
+  src/net/Wire.cpp
+  src/net/Lockstep.cpp
+  src/net/Session.cpp
 )
 target_include_directories(sd_core PUBLIC src)
 
 enable_testing()
-add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp tests/test_move_guide.cpp)
+add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp tests/test_move_guide.cpp tests/test_story.cpp tests/test_net.cpp tests/test_sound.cpp tests/test_cutscene.cpp tests/test_speech.cpp)
 target_link_libraries(core_tests PRIVATE sd_core)
 target_compile_definitions(core_tests PRIVATE SD_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(NAME core_tests COMMAND core_tests)

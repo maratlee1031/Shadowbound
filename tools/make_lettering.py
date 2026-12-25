@@ -1,7 +1,8 @@
 """Draws the announcer's big letters (ROUND, FIGHT, EXECUTION, the fighters' names): tall slab capitals with
 flared stems and cut corners, a bright edge, a fine line running inside it and a dark body.
 Writes data/ui/lettering/: edge.png, body.png and glow.png (white, the shape in the alpha; the game gives the
-colours) and letters.json (where each letter stands in them). Needs numpy, scipy and Pillow."""
+colours) and letters.json (where each letter stands in them), and the same in data/ui/lettering/tall/ for the
+letters of EXECUTION, drawn as tall as the screen. Needs numpy, scipy and Pillow."""
 import json
 import os
 
@@ -14,6 +15,8 @@ CAP = 256          # pixels from the top of a capital to its foot
 PAD = 44           # empty room round each letter, for the glow
 OVER = 4           # drawn this many times as large, then shrunk
 STEM = 17.0        # a stem's width (a capital is 100 tall)
+TALL = 300.0       # a tall letter's height, as wide as it was
+TALL_CAP = 800     # ... in pixels
 
 
 def stem(x, y0=0.0, y1=100.0, w=STEM, flare=4.5, top=True, foot=True):
@@ -97,9 +100,16 @@ LETTERS = {
 }
 
 
-def shape(parts, width):
-    u = CAP * OVER / 100.0
-    size = (int(width * u) + 2 * PAD * OVER, (CAP + 2 * PAD) * OVER)
+def drawn_out(y):
+    """how far down a tall letter this height is: its bars and corners as they were, only the uprights between longer"""
+    more = (TALL - 100.0) / 24.0
+    return y + more * (min(max(y - 26, 0), 12) + min(max(y - 62, 0), 12))
+
+
+def shape(parts, width, cap=CAP, high=100.0):
+    u = cap * OVER / high
+    size = (int(width * u) + 2 * PAD * OVER, (cap + 2 * PAD) * OVER)
+    at = drawn_out if high > 100.0 else float
     img = Image.new('L', size, 0)
     d = ImageDraw.Draw(img)
     on = 255
@@ -107,7 +117,7 @@ def shape(parts, width):
         if isinstance(p, str):
             on = 255 if p == '+' else 0
         else:
-            d.polygon([(x * u + PAD * OVER, y * u + PAD * OVER) for x, y in p], fill=on)
+            d.polygon([(x * u + PAD * OVER, at(y) * u + PAD * OVER) for x, y in p], fill=on)
     return np.asarray(img) > 127
 
 
@@ -116,20 +126,21 @@ def small(a):
     return a[:h * OVER, :w * OVER].reshape(h, OVER, w, OVER).mean(axis=(1, 3))
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    u = CAP * OVER / 100.0
+def make(out, letters, cap, high, wide):
+    os.makedirs(out, exist_ok=True)
+    u = cap * OVER / high
     drawn = {}
-    for c, (w, parts) in LETTERS.items():
-        mask = shape(parts, w)
+    for c in letters:
+        w, parts = LETTERS[c]
+        mask = shape(parts, w, cap, high)
         deep = ndimage.distance_transform_edt(mask) / u   # how far inside the letter, of its 100
         edge = mask & (deep < 2.7)
         fine = (np.abs(deep - 5.6) < 0.45) * 0.75
         tall = np.linspace(1.0, 0.72, mask.shape[0])[:, None]   # the edge a little duller towards the foot
         line = small(np.maximum(edge, fine) * tall)
         drawn[c] = (line, small(mask.astype(float)), ndimage.gaussian_filter(small(edge.astype(float)), 11) * 2.2)
-    rows, x, y, wide = {}, 0, 0, 2048
-    high = CAP + 2 * PAD
+    rows, x, y = {}, 0, 0
+    high = cap + 2 * PAD
     for c, (line, _, _) in drawn.items():
         if x + line.shape[1] > wide:
             x, y = 0, y + high
@@ -140,11 +151,16 @@ def main():
         for c, (cx, cy, cw) in rows.items():
             sheet[cy:cy + high, cx:cx + cw] = drawn[c][k]
         a = (np.clip(sheet, 0, 1) * 255).astype(np.uint8)
-        Image.fromarray(np.dstack([np.full_like(a, 255)] * 3 + [a]), 'RGBA').save(os.path.join(OUT, name + '.png'), optimize=True)
-    with open(os.path.join(OUT, 'letters.json'), 'w', newline='\n') as f:
-        json.dump({'cap': CAP, 'pad': PAD, 'width': wide, 'height': y + high,
+        Image.fromarray(np.dstack([np.full_like(a, 255)] * 3 + [a]), 'RGBA').save(os.path.join(out, name + '.png'), optimize=True)
+    with open(os.path.join(out, 'letters.json'), 'w', newline='\n') as f:
+        json.dump({'cap': cap, 'pad': PAD, 'width': wide, 'height': y + high,
                    'letters': {c: list(r) for c, r in rows.items()}}, f, indent=1)
         f.write('\n')
+
+
+def main():
+    make(OUT, LETTERS, CAP, 100.0, 2048)
+    make(os.path.join(OUT, 'tall'), 'EXCUTION', TALL_CAP, TALL, 2048)
 
 
 if __name__ == '__main__':

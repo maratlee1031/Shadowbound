@@ -18,6 +18,7 @@ namespace
 {
 	constexpr float kRepeatAfter = 0.4f;   // a step held down moves again after this ...
 	constexpr float kRepeatEvery = 0.09f;  // ... and then this often
+	constexpr float kSkipAll = 0.9f;       // seconds the skip button is held to be through with the course
 	constexpr float kStepStays = 1.1f;     // a step of the course that is done, before the next one comes
 }
 
@@ -154,7 +155,6 @@ void USDMoveCoach::Tick(float DeltaSeconds)
 	Playback.advance(DeltaSeconds);
 	const PressMoment* Now = Playback.moment();
 	Pad->ShowPress(Now ? OnScreen(Now->dir, Now->held, Facing) : FSDPadPress(), Now ? Now->part : -1);
-	Pad->SetPace(Playback.slowPass());
 	// the player did it: a cheer, once each time
 	const bool bDoing = L->doneBy(F);
 	const bool bJustDone = bDoing && !bWasDoing && !bCourseOver;
@@ -216,10 +216,23 @@ void USDMoveCoach::CountCourse(float DeltaSeconds, bool bJustDone)
 	if (Leave > 0.f && (Leave -= DeltaSeconds) <= 0.f)
 	{
 		NextStep();
+		return;
 	}
-	else if (Controls.PadPressed(0, ESDPadButton::View) || (PC && PC->WasInputKeyJustPressed(EKeys::Tab)))
+	// the skip button: a tap is over with this step (as it is let go), held it is over with them all
+	if (Controls.PadDown(0, ESDPadButton::View) || (PC && PC->IsInputKeyDown(EKeys::Tab)))
 	{
-		NextStep();   // (skipped)
+		SkipHeld += DeltaSeconds;
+		Pad->SetSkipping(FMath::Clamp(SkipHeld / kSkipAll, 0.f, 1.f));
+		if (SkipHeld >= kSkipAll)
+		{
+			EndCourse();
+		}
+	}
+	else if (SkipHeld > 0.f)
+	{
+		SkipHeld = 0.f;
+		Pad->SetSkipping(0.f);
+		NextStep();
 	}
 }
 
@@ -231,6 +244,11 @@ void USDMoveCoach::NextStep()
 		Choose(Lesson + 1);
 		return;
 	}
+	EndCourse();
+}
+
+void USDMoveCoach::EndCourse()
+{
 	bCourseOver = true;
 	if (ASDFightGameMode* M = Mode.Get())
 	{

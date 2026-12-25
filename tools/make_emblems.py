@@ -1,6 +1,7 @@
-# Makes the select screen's weapon emblems in data/ui/emblems/: a forged plaque per character (by its id) and one
-# with a die for the random slot, their shapes from the icons in tools/emblem_icons/ (game-icons.net, CC BY 3.0: credited in README.md), and
-# draws the pieces of their shine (a soft glow, a diagonal light sweep, a sparkle).
+# Makes the select screen's tiles in data/ui/emblems/: each fighter's face (tools/portraits/, photographed in the game
+# with -sdportraits: SDPhotoGameMode) in a thin edge, one with a die for an empty slot (its icon in tools/emblem_icons/
+# is from game-icons.net, CC BY 3.0: credited in README.md), and the pieces of their shine (a soft glow, a diagonal
+# light sweep, a sparkle).
 #   python tools/make_emblems.py
 import json
 import math
@@ -14,18 +15,15 @@ SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'emblem_icons
 SIZE = 256     # the shine pieces
 TILE = 232     # a whole plaque's size: twice what the screen shows at 1080p
 WORK = 3       # drawn this many times bigger, then made smaller
-ICONS = {'knight': 'lorc_swords-emblem', 'oni': 'delapouite_katana', 'cyborg': 'lorc_plain-dagger',
-         'twinblast': 'lorc_crossed-swords', 'murdock': 'lorc_fist', 'monk': 'skoll_open-palm',
-         'random': 'delapouite_perspective-dice-six-faces-random'}
+ICONS = {'random': 'delapouite_perspective-dice-six-faces-random'}
+PORTRAITS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'portraits')
+# each fighter's face in its photograph: its middle, how wide the cut is, how bright
+FACES = {'cyborg': ((0.52, 0.40), 0.86, 1.25), 'knight': ((0.48, 0.38), 0.90, 0.95), 'monk': ((0.50, 0.36), 0.80, 1.25),
+         'murdock': ((0.50, 0.44), 0.88, 1.3), 'oni': ((0.56, 0.42), 0.88, 1.15), 'twinblast': ((0.48, 0.42), 0.84, 1.05)}
 # the ramps the metals are coloured by, from their darkest to the brightest glint
 STEEL = [(0.0, (14, 16, 20)), (0.3, (70, 76, 86)), (0.55, (150, 157, 168)), (0.78, (214, 219, 226)), (1.0, (255, 255, 255))]
 GOLD = [(0.0, (26, 13, 4)), (0.3, (98, 58, 20)), (0.55, (178, 122, 50)), (0.78, (236, 194, 112)), (1.0, (255, 246, 214))]
 IRON = [(0.0, (3, 3, 4)), (0.5, (21, 22, 25)), (1.0, (58, 60, 66))]
-
-
-def upright(shape):
-    """the open hand with its fingers up: a palm strike"""
-    return shape.rotate(90, expand=True)
 
 
 def ramp(value, stops):
@@ -60,17 +58,38 @@ def grain(n, seed, along):
 
 
 def plaque_shape(n, inset):
-    """a square with its corners cut off"""
+    """a square: how far each point is inside it"""
     y, x = np.mgrid[0:n, 0:n] + 0.5
-    cut = 0.13 * n
-    d = np.minimum.reduce([x, y, n - x, n - y, (x + y - cut) / 2 ** .5, (n - x + y - cut) / 2 ** .5,
-                           (x + n - y - cut) / 2 ** .5, (2 * n - x - y - cut) / 2 ** .5])
-    return d - inset
+    return np.minimum.reduce([x, y, n - x, n - y]) - inset
+
+
+def framed(picture, edge):
+    """a thin dark edge round a tile, and a finer light one inside it"""
+    dark = np.clip(1 - (edge - 1.6 * WORK) / WORK, 0, 1)[..., None]
+    light = np.exp(-((edge - 3.4 * WORK) / (0.6 * WORK)) ** 2)[..., None]
+    return picture * (1 - 0.92 * dark) + (255 - picture) * 0.16 * light
+
+
+def portrait(name, middle, wide, light=1.0):
+    """a fighter's tile: its face (tools/portraits/<name>.jpg, photographed in the game: -sdportraits) in a thin
+    dark edge. middle, wide: the square cut out of the photograph (shares of it); light: how bright it is kept"""
+    n = TILE * WORK
+    photo = Image.open(os.path.join(PORTRAITS, name + '.jpg')).convert('RGB')
+    w = photo.width
+    x, y = (min(max(m * w - wide * w / 2, 0), w - wide * w) for m in middle)
+    face = np.asarray(photo.crop((round(x), round(y), round(x + wide * w), round(y + wide * w))).resize((n, n), Image.LANCZOS), float) / 255
+    picture = face ** (1 / light) * 255
+    edge = plaque_shape(n, 0)
+    picture = framed(picture, edge)
+    out = np.dstack([np.clip(picture, 0, 255), np.clip(edge / WORK + 0.5, 0, 1) * 255]).astype('uint8')
+    out = Image.fromarray(out).resize((TILE, TILE), Image.LANCZOS)
+    out.save(os.path.join(OUT, name + '.png'))
+    return out
 
 
 def plaque(name, source, light):
-    """a fighter's tile: its weapon forged in steel on a plate of black iron, a gold edge round it, and the
-    fighter's own light (0..1, 0..1, 0..1) behind the weapon"""
+    """a slot without a fighter: a sign forged in steel on a plate of black iron, a thin edge round it, and the
+    light (0..1, 0..1, 0..1) behind it"""
     n = TILE * WORK
     edge = plaque_shape(n, 0)
     y, x = (np.mgrid[0:n, 0:n] + 0.5) / n - 0.5
@@ -84,20 +103,9 @@ def plaque(name, source, light):
     picture = ramp(plate, IRON)
     glow_ = np.exp(-(r / 0.27) ** 2)[..., None] * np.array(light) * 255
     picture = picture + glow_ * 0.42
-    # the gold edge: a ridge, then a fine line inside it
-    band, wide = 0.0, 7.2 * WORK
-    t = np.clip(edge / wide, 0, 1)
-    ridge = wide * 0.5 * np.sin(t * math.pi) ** 0.8
-    gold = ramp(lit(gaussian_filter(ridge, 1.2), 1.15) + 0.02 * grain(n, 9, 8), GOLD)
-    picture = np.where(((edge >= 0) & (edge < wide))[..., None], gold, picture)
-    inner = np.exp(-((edge - wide - 4.2 * WORK) / (0.75 * WORK)) ** 2)[..., None]
-    picture = picture * (1 - 0.75 * inner) + 0.75 * inner * np.array([176, 124, 56])
-    shade = np.clip((edge - wide) / (7 * WORK), 0, 1)[..., None]
-    picture = np.where((edge >= wide)[..., None], picture * (0.35 + 0.65 * shade), picture)
+    picture = framed(picture, edge)
     # the weapon
     shape = Image.open(os.path.join(SOURCES, source + '.png')).convert('RGBA').getchannel('A')
-    if name in CHANGES:
-        shape = CHANGES[name](shape)
     shape = shape.crop(shape.getbbox())
     k = SHARE.get(name, 0.68) * n / max(shape.size)
     shape = shape.resize((round(shape.width * k), round(shape.height * k)), Image.LANCZOS)
@@ -138,8 +146,7 @@ def light_of(name):
     return tuple(int(colour[i:i + 2], 16) / 255 for i in (0, 2, 4)) if len(colour) >= 6 else (0.2, 0.2, 0.22)
 
 
-CHANGES = {'monk': upright}
-SHARE = {'murdock': 0.52, 'monk': 0.64, 'random': 0.5}
+SHARE = {'random': 0.5}
 
 
 def glow():
@@ -179,7 +186,8 @@ def sparkle():
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    icons = [plaque(name, source, light_of(name)) for name, source in ICONS.items()]
+    icons = [portrait(name, *cut) for name, cut in FACES.items()]
+    icons += [plaque(name, source, light_of(name)) for name, source in ICONS.items()]
     blank()
     glow()
     sweep()

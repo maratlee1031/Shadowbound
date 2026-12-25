@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+struct FCompactPose;
 struct FPoseContext;
 
 // Keeps the left hand on the grip of a weapon held in both hands. The weapon hangs from the right hand, and a clip
@@ -15,8 +16,11 @@ public:
 	// the grip's two ends as the right hand's bone has them: the pommel's, and the guard's
 	FSDHandGrip(const FVector& InPommel, const FVector& InGuard) : Pommel(InPommel), Guard(InGuard), bHeld(true) {}
 
-	// changes the left arm of `Pose`; Most: no more than this share of the way (0: the clip's own)
-	double Apply(FPoseContext& Pose, double Most = 1.0) const;   // (how far it went: 0..1)
+	// changes the left arm of `Pose`; Most: no more than this share of the way (0: the clip's own); Reach:
+	// it finds the grip from so many times further away
+	double Apply(FPoseContext& Pose, double Most = 1.0, double Reach = 1.0) const;   // (how far it went: 0..1)
+	// a hand's fingers (Side: 'l' or 'r') as another clip has them; Share: how far, 0..1
+	static void Close(FPoseContext& Pose, const FCompactPose& Held, TCHAR Side, double Share);
 
 private:
 	// where a fist is and which way it holds a thing (from the little finger to the first)

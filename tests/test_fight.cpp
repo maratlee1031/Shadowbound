@@ -481,7 +481,7 @@ TEST("fight: a body knocked away can't be hit till it is up again") {
     s.press("D4");   // swept off its feet: not a launch
     untilUp(s);
     CHECK(s.fight.fighter(1).untouchable());
-    CHECK(mashTillUp(s));
+    CHECK(mashTillUp(s, 9, true));
     CHECK_EQ(s.landed(), 1);
 }
 
@@ -512,7 +512,7 @@ TEST("fight: a perfect block: pressed just before the blow lands it pushes nobod
     const AttackData& jab = *lib.character("murdock").attack("jab");
     auto blocked = [&](int early, bool mashed, Sim& s) {   // block goes down `early` frames before the blow lands
         const int lands = jab.startup + 1;
-        for (int f = 1; f <= lands; ++f) {
+        for (int f = std::min(1, lands - early); f <= lands; ++f) {
             FrameInput in;
             if (f == 1) in.held = kButton1;
             const bool tap = mashed && f == lands - early - 3;
@@ -524,7 +524,7 @@ TEST("fight: a perfect block: pressed just before the blow lands it pushes nobod
     };
     Sim late(kClose), soon(kClose), mash(kClose);
     CHECK(blocked(2, false, late));
-    CHECK(!blocked(lib.rules().perfectBlock + 1, false, soon));
+    CHECK(!blocked(lib.character("murdock").perfectBlock + 1, false, soon));
     CHECK(!blocked(1, true, mash));
     auto freeAfter = [](Sim& s) {
         const double x = s.fight.fighter(1).x();
@@ -613,12 +613,17 @@ TEST("fight: a character with a base borrows the base's moves in its own body") 
     // his model is made on other bones: the mesh that plays his clips is posed unseen, the model through a retargeter
     CHECK(!knight.model.empty() && !knight.retargeter.empty() && knight.model != knight.mesh);
     CHECK(murdock.model.empty() && murdock.retargeter.empty());
-    // the monk's body is sold in pieces: her bamboo hat and her beads are worn over it
+    // the monk's rifle is left out of his model: he fights with bare hands
     const CharacterData& monk = kombat().character("monk");
-    CHECK(monk.wear.front().find("BambooHat") != std::string::npos);
-    CHECK_EQ(monk.wear.size(), std::size_t(2));
-    // the cyborg wears his hood up
-    CHECK(kombat().character("cyborg").wear.front().find("HoodCloth") != std::string::npos);
+    CHECK(monk.model.empty() && (monk.hideMaterials == std::vector<std::string>{"M03_weapon"}));
+    CHECK(monk.wear.empty());
+    // the oni carries his sword and wears his mask, both hung on his own bones
+    const CharacterData& oni = kombat().character("oni");
+    CHECK_EQ(oni.props.size(), std::size_t(3));
+    CHECK(oni.model.empty());
+    // the cyborg's dagger takes the place of her own two swords
+    CHECK((kombat().character("cyborg").hideMaterials == std::vector<std::string>{"M03_Swords"}));
+    CHECK_EQ(kombat().character("cyborg").props.size(), std::size_t(1));
     CHECK(murdock.selectable && monk.selectable && !twin.selectable);
     Fight f(lib, "double", "double", 200);   // fights like Murdock against Murdock
     for (int i = 0; i < 30; ++i) f.step(FrameInput{}, FrameInput{});
@@ -671,6 +676,39 @@ TEST("fight: EXECUTION waits 1.5 s, then X alone executes, from anywhere") {
     CHECK(far.fight.fighter(1).finished());
     for (const FightEvent& e : far.events)
         if (e.type == FightEvent::Type::Fatality) CHECK(e.frames > 60);
+}
+
+TEST("fight: an execution plays in the middle of the stage, even from a corner") {
+    ExecutionSim s(1300.0, "oni");   // each with its back to a wall
+    s.finish();
+    s.pressX(Fighter::kExecutionDelay + 5);
+    CHECK(s.fight.fighter(1).finished());
+    double lo = 1e9, hi = -1e9;
+    for (int i = 0; i < 900 && s.fight.fighter(0).paired(); ++i) {
+        s.fight.step({}, {});
+        for (int k = 0; k < 2; ++k) {
+            lo = std::min(lo, s.fight.fighter(k).x());
+            hi = std::max(hi, s.fight.fighter(k).x());
+        }
+    }
+    CHECK(std::abs((lo + hi) / 2) < 40.0);
+}
+
+TEST("fight: the third attack in a row leaves the fighter stiff, but not one whose string goes on") {
+    auto busy = [](int count) {   // how long the last of `count` kicks at nobody takes, one after the other
+        Sim s(1300.0);
+        int frames = 0;
+        for (int i = 0; i < count; ++i) {
+            for (int k = 0; k < 200 && !s.fight.fighter(0).canAct(); ++k) s.wait(1);
+            s.press("4");
+            for (frames = 0; frames < 200 && !s.fight.fighter(0).canAct(); ++frames) s.wait(1);
+        }
+        return frames;
+    };
+    const int stiff = kombat().rules().stiffAfterThree;
+    CHECK(stiff > 0);
+    CHECK(busy(2) == busy(1));
+    CHECK(busy(3) == busy(1) + stiff);
 }
 
 TEST("fight: blows do not touch a fighter waiting for its EXECUTION") {

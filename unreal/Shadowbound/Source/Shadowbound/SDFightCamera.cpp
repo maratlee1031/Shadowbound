@@ -1,4 +1,5 @@
 #include "SDFightCamera.h"
+#include "SDHeroShot.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -9,14 +10,17 @@
 #include "Misc/Parse.h"
 #include "SDFighterActor.h"
 #include "SDIntroShot.h"
+#include "SDStoryMode.h"
+#include "SDWinShot.h"
 
 using namespace sd::fight;
 
-void USDFightCamera::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro)
+void USDFightCamera::Begin(UWorld* World, const TArray<TObjectPtr<ASDFighterActor>>& InFighters, USDIntroShot* InIntro, USDWinShot* InWin)
 {
 	USDFightPart::Begin(InFighters);
 	bStageShot = false;
 	Intro = InIntro;
+	Win = InWin;
 	Camera = World->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetFieldOfView(kBaseFov);
 	Camera->GetCameraComponent()->bConstrainAspectRatio = false;
@@ -75,6 +79,13 @@ void USDFightCamera::CountFrame()
 
 void USDFightCamera::StopFilm()
 {
+	for (ASDFighterActor* A : Fighters)
+	{
+		if (A)
+		{
+			A->SetPosed(false);
+		}
+	}
 	Film.Stop();
 	Focused(0.f, 0.f);
 	FSDKillFilm::Undress(*Camera->GetCameraComponent());
@@ -112,7 +123,8 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 	{
 		FilmKiller = E.attacker;
 		Focused(0.f, 0.f);
-		Film.Start(UTF8_TO_TCHAR(Fight->fighter(E.attacker).anim().clip.c_str()));
+		const USDStoryMode* Solo = USDStoryMode::Get(this);
+		Film.Start(UTF8_TO_TCHAR(Fight->fighter(E.attacker).anim().clip.c_str()), Solo && Solo->IsOn() && E.attacker == 1);
 		ZoomFrames = 0;
 		return;
 	}
@@ -229,6 +241,50 @@ void USDFightCamera::Focused(float In, float Away)
 	Lens.VignetteIntensity = FMath::Lerp(kEdges, kEdgesClose, In);
 }
 
+void USDFightCamera::Dim(float Lit)
+{
+	FPostProcessSettings& Look = Camera->GetCameraComponent()->PostProcessSettings;
+	if (Lit < 1.f || bDimmed)
+	{
+		bDimmed = Lit < 1.f;
+		Look.bOverride_SceneColorTint = bDimmed;
+		Look.SceneColorTint = FLinearColor(Lit, Lit, Lit);
+		Look.bOverride_ColorSaturation = bDimmed;
+		Look.ColorSaturation = FVector4(1.f, 1.f, 1.f, FMath::Lerp(0.6f, 1.05f, Lit));
+		for (ASDFighterActor* A : Fighters)
+		{
+			if (A)
+			{
+				A->ShowInLight(Lit);
+			}
+		}
+	}
+}
+
+#if !UE_BUILD_SHIPPING
+// -sdthrowcam=Yaw,Pitch,Far,Fov (testing): a move for two from close by, wherever that is (yaw 0: from the side, as the
+// fight; 90: from behind the one who does it)
+void USDFightCamera::TestThrowView(FVector& Loc, FRotator& Rot, float& Fov) const
+{
+	static TArray<FString> V;
+	FString Text;
+	if (V.IsEmpty() && FParse::Value(FCommandLine::Get(), TEXT("sdthrowcam="), Text, false)) Text.ParseIntoArray(V, TEXT(","));
+	if (V.Num() < 4 || Fighters.Num() < 2) return;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (!Fight->fighter(i).pairedVictim()) continue;
+		const FVector Mid = 0.5 * (Fighters[i]->Mesh->GetBoneLocation(TEXT("spine_03")) + Fighters[1 - i]->Mesh->GetBoneLocation(TEXT("spine_03")));
+		Rot = FRotator(FCString::Atof(*V[1]), -90.0 + Fight->fighter(1 - i).facing() * FCString::Atof(*V[0]), 0.0);
+		Loc = Mid - Rot.Vector() * FCString::Atof(*V[2]);
+		Fov = FCString::Atof(*V[3]);
+		FPostProcessSettings& Lens = Camera->GetCameraComponent()->PostProcessSettings;   // (all of it sharp, and as bright as it is)
+		Lens.bOverride_DepthOfFieldFocalDistance = true;
+		Lens.DepthOfFieldFocalDistance = 0.f;
+		Lens.SceneColorTint = FLinearColor::White;
+	}
+}
+#endif
+
 void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 {
 	if (!Camera || !Fight)
@@ -239,6 +295,27 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 	{
 		Camera->GetCameraComponent()->SetFieldOfView(StandFov);
 		MoveTo(StandLoc, StandRot);
+		return;
+	}
+	if (Win && Win->IsOn())
+	{
+		if (Film.IsOn())
+		{
+			Calm();
+		}
+		FVector Loc;
+		FRotator Rot;
+		float Lens = kBaseFov, Sharp = 300.f;
+		Win->Frame(Loc, Rot, Lens, Sharp);
+		if (Intro)   // (a story fight's talk comes straight out of the black)
+		{
+			Intro->UpdateFade(UGameplayStatics::GetPlayerCameraManager(this, 0));
+		}
+		Focused(1.f, Sharp);
+		Camera->GetCameraComponent()->PostProcessSettings.DepthOfFieldSensorWidth = USDWinShot::kSensor;
+		Dim(FSDHeroShot::kDim);
+		Camera->GetCameraComponent()->SetFieldOfView(Lens);
+		MoveTo(Loc, Rot);
 		return;
 	}
 	const double A = Fight->fighter(0).x(), B = Fight->fighter(1).x();
@@ -309,8 +386,19 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 			}
 		}
 		Film.Advance(DeltaSeconds, Killer.anim().time);
+		for (int32 i = 0; i < 2 && Film.IsStaged(); ++i)   // (the shot it is in now: no picture has the last one's pose)
+		{
+			const FString& Does = Film.PoseOf(i == FilmKiller);
+			Fighters[i]->SetPosed(true);
+			Fighters[i]->HoldExtra(Does, float(FMath::Min(Film.PoseTimeOf(i == FilmKiller), double(Fighters[i]->ClipLength(Does)))), 0, kReadyPart);
+		}
 		Film.View(*Fighters[FilmKiller], *Fighters[1 - FilmKiller], Killer.facing(), DeltaSeconds, Loc, Rot);
 		Film.Dress(*Camera->GetCameraComponent());
+#if !UE_BUILD_SHIPPING
+		float Lens = Camera->GetCameraComponent()->FieldOfView;
+		TestThrowView(Loc, Rot, Lens);
+		Camera->GetCameraComponent()->SetFieldOfView(Lens);
+#endif
 		MoveTo(Loc, Rot);
 		return;
 	}
@@ -378,7 +466,8 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 	// the round's opening shot frames the picture while it plays
 	if (Intro)
 	{
-		Intro->Frame(A, B, Loc, Rot, Fov);
+		Intro->Frame(Loc, Rot, Fov);
+		Dim(Intro->StageLight());
 	}
 	if (Kick > 0.01f)
 	{
@@ -394,6 +483,9 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		Camera->GetCameraComponent()->PostProcessSettings.MotionBlurAmount = NoBlurFrames > 0 ? 0.f : BlurBase * FMath::Lerp(1.f, kSwingBlur, Swing);
 	}
 	NoBlurFrames = FMath::Max(0, NoBlurFrames - 1);
+#if !UE_BUILD_SHIPPING
+	TestThrowView(Loc, Rot, Fov);
+#endif
 	LastLoc = Loc;
 	LastRot = Rot.Quaternion();
 	LastFov = Fov;

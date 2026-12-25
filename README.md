@@ -72,7 +72,7 @@ perfect block; each round ends with an **execution**, presented shot by shot as 
 | ![The title screen](docs/media/title.jpg) | ![Choosing a fighter](docs/media/select.jpg) |
 | **Title.** Any button opens the main menu; the camera circles the statue of the DOJO. | **Select.** Six fighters, grouped by the weapon they carry. |
 | ![Choosing the difficulty](docs/media/difficulty.jpg) | ![Choosing the stage](docs/media/stage.jpg) |
-| **Difficulty.** Easy, normal or hard. | **Stage.** The DOJO, or the TEMPLE at night. |
+| **Difficulty.** Easy, normal or hard. | **Stage.** The DOJO, the BONE CRYPT, the DROWNED GATE in its cold mist, or the BLOOD MOON GARDEN. |
 | ![The fight and its HUD](docs/media/hud.jpg) | ![How to Play](docs/media/lesson.jpg) |
 | **Fight.** Health, meter, clock, rounds, combo counter and live portraits. | **How to Play.** An on-screen pad shows the inputs; the lesson completes when the move is performed. |
 
@@ -84,7 +84,7 @@ perfect block; each round ends with an **execution**, presented shot by shot as 
 |---|---|---|---|
 | **Gauntlet** | fists | boxing and kicks | `murdock` |
 | **Vajra** | fists | kung fu and Muay Thai | `monk` |
-| **Oni** | katana | one long sword, held in both hands | `oni` |
+| **Shura** | katana | one sword, held in both hands | `oni` |
 | **Aegis** | sword and shield | can catch a blow on the shield and strike back | `knight` |
 | **Gemini** | two blades | fast, a blade in each hand | `twinblast` |
 | **Stiletto** | dagger | short reach, quick feet | `cyborg` |
@@ -279,7 +279,8 @@ Smaller objects, each with a single responsibility, handle the details:
 
 | | |
 |---|---|
-| ![DOJO](data/ui/stages/dojo.jpg) | ![TEMPLE](data/ui/stages/temple.jpg) |
+| ![DOJO](data/ui/stages/dojo.jpg) | ![BONE CRYPT](data/ui/stages/dungeon.jpg) |
+| ![DROWNED GATE](data/ui/stages/canal.jpg) | ![BLOOD MOON GARDEN](data/ui/stages/lotus.jpg) |
 
 `FSDFightStage::Make(world, id)` returns an `FSDPlaceFightStage` (a place in a bought map) or an `FSDArenaStage` (the plain
 one, when the map is not there). The GameMode only calls `HalfWidth`, `GetShot` and `Follow`. **A new stage is one line in a
@@ -455,4 +456,9 @@ Who owns which file, and how the interfaces between them work: [docs/TEAM.md](do
 - Characters, animations, effects and maps: packs from Fab and Epic's Paragon, used under their licences.
 - The select screen's weapon icons: Lorc, Delapouite and Skoll, https://game-icons.net,
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recoloured by `tools/make_emblems.py`.
+- How the wireless Switch 2 controllers speak: [joycon2cpp](https://github.com/TheFrano/joycon2cpp) by TheFrano and
+  [joycon2-connector](https://github.com/Misaka10571/joycon2-connector) by Misaka10571, MIT licence, Copyright (c) 2025 Frano.
+- Music in the fights: "Incantation", "Desperation" and "Penumbra" by Scott Buckley, https://www.scottbuckley.com.au,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), slowed down, darkened and with a drum beat of our own; the temple
+  stage's from https://opengameart.org (CC0). What is said over an execution: voices made with https://elevenlabs.io.
 - The big words (ROUND, FIGHT, the names) are our own letters, drawn by `tools/make_lettering.py`.

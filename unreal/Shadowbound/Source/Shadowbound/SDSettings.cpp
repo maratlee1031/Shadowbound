@@ -1,9 +1,12 @@
 #include "SDSettings.h"
 
 #include "GameFramework/GameUserSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 #include "Scalability.h"
 
 namespace
@@ -12,6 +15,7 @@ namespace
 	const TCHAR* kQualities[] = {TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Epic")};
 	const float kFrameRates[] = {30.f, 60.f, 120.f, 144.f, 0.f};   // (0: no limit)
 	constexpr float kUsualFrameRate = 60.f;                        // the fight itself goes on 60 times a second
+	constexpr int32 kFilmed = 2;                                   // the quality of a filmed run
 	const EWindowMode::Type kWindows[] = {EWindowMode::WindowedFullscreen, EWindowMode::Fullscreen, EWindowMode::Windowed};
 	const TCHAR* kWindowNames[] = {TEXT("Borderless"), TEXT("Fullscreen"), TEXT("Window")};
 
@@ -25,6 +29,24 @@ namespace
 		Scalability::SetQualityLevels(Levels, true);
 	}
 
+	// What stands before and behind a close shot is out of focus at every quality (the engine's two lower ones leave that
+	// out). A fight's own view has no such focus: there it costs nothing
+	void KeepFocus()
+	{
+		const TPair<const TCHAR*, float> Lens[] = {
+			{TEXT("r.DepthOfFieldQuality"), 2.f}, {TEXT("r.DOF.Gather.ResolutionDivisor"), 2.f}, {TEXT("r.DOF.Gather.AccumulatorQuality"), 1.f},
+			{TEXT("r.DOF.Gather.PostfilterMethod"), 1.f}, {TEXT("r.DOF.Gather.RingCount"), 4.f}, {TEXT("r.DOF.Scatter.ForegroundCompositing"), 1.f},
+			{TEXT("r.DOF.Scatter.BackgroundCompositing"), 2.f}, {TEXT("r.DOF.Recombine.Quality"), 1.f}, {TEXT("r.DOF.TemporalAAQuality"), 1.f},
+			{TEXT("r.DOF.Kernel.MaxForegroundRadius"), 0.025f}, {TEXT("r.DOF.Kernel.MaxBackgroundRadius"), 0.025f}};
+		for (const auto& One : Lens)
+		{
+			if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(One.Key))
+			{
+				Var->Set(One.Value, ECVF_SetByCode);
+			}
+		}
+	}
+
 	int32 Around(int32 Value, int32 Step, int32 Count) { return ((Value + Step) % Count + Count) % Count; }
 }
 
@@ -32,6 +54,13 @@ FSDSettings& FSDSettings::Get()
 {
 	static FSDSettings Instance;
 	return Instance;
+}
+
+bool FSDSettings::IsFilmed()
+{
+	// (-sdfilmed: one with its sound, which the engine leaves out of its own benchmark mode)
+	static const bool bFilmed = FApp::IsBenchmarking() || FParse::Param(FCommandLine::Get(), TEXT("sdfilmed"));
+	return bFilmed;
 }
 
 UGameUserSettings* FSDSettings::Engine() { return UGameUserSettings::GetGameUserSettings(); }
@@ -45,9 +74,25 @@ void FSDSettings::Begin()
 		GConfig->GetBool(kSection, TEXT("Rumble"), bRumble, GGameUserSettingsIni);
 		GConfig->GetBool(kSection, TEXT("TutorialOffered"), bTutorialOffered, GGameUserSettingsIni);
 		GConfig->GetInt(kSection, TEXT("CpuLevel"), LastCpuLevel, GGameUserSettingsIni);
+		GConfig->GetInt(kSection, TEXT("Music"), Music, GGameUserSettingsIni);
+		GConfig->GetInt(kSection, TEXT("Sound"), Sound, GGameUserSettingsIni);
+	}
+	KeepFocus();
+	const bool bFilmed = IsFilmed();
+	if (bFilmed || FParse::Param(FCommandLine::Get(), TEXT("sdnosave")))
+	{
+		// a filmed run or a test leaves the player's settings file as it is (the engine writes the picture's levels by itself)
+		if (FConfigFile* File = GConfig ? GConfig->FindConfigFile(GGameUserSettingsIni) : nullptr)
+		{
+			File->NoSave = true;
+		}
+	}
+	if (bFilmed && Engine())
+	{
+		UseQuality(Engine(), kFilmed);
 	}
 	// (a filmed run keeps its own size, pace and full quality)
-	if (Version > 0 || FApp::IsBenchmarking() || !Engine())
+	if (Version > 0 || IsFilmed() || !Engine())
 	{
 		return;
 	}
@@ -75,7 +120,7 @@ void FSDSettings::PickQuality()
 const TCHAR* FSDSettings::NameOf(ERow Row)
 {
 	static const TCHAR* const Names[] = {TEXT("Picture quality"), TEXT("Resolution"), TEXT("Display"), TEXT("Frame rate limit"),
-		TEXT("Vertical sync"), TEXT("Controller vibration")};
+		TEXT("Vertical sync"), TEXT("Controller vibration"), TEXT("Music volume"), TEXT("Sound volume")};
 	return Names[int32(Row)];
 }
 
@@ -115,6 +160,8 @@ FString FSDSettings::ValueOf(ERow Row) const
 	case ERow::FrameRate: return E->GetFrameRateLimit() > 0.f ? FString::FromInt(FMath::RoundToInt(E->GetFrameRateLimit())) : FString(TEXT("No limit"));
 	case ERow::VSync: return E->IsVSyncEnabled() ? TEXT("On") : TEXT("Off");
 	case ERow::Rumble: return bRumble ? TEXT("On") : TEXT("Off");
+	case ERow::Music: return Music > 0 ? FString::FromInt(Music) : FString(TEXT("Off"));
+	case ERow::Sound: return Sound > 0 ? FString::FromInt(Sound) : FString(TEXT("Off"));
 	default: return FString();
 	}
 }
@@ -167,6 +214,14 @@ void FSDSettings::Change(ERow Row, int32 Step)
 	}
 	case ERow::VSync: E->SetVSyncEnabled(!E->IsVSyncEnabled()); break;
 	case ERow::Rumble: bRumble = !bRumble; break;
+	case ERow::Music:
+	case ERow::Sound:
+	{
+		int32& Volume = Row == ERow::Music ? Music : Sound;
+		Volume = FMath::Clamp(Volume + Step, 0, kLoudest);
+		Save();
+		return;   // (nothing of the picture's)
+	}
 	default: return;
 	}
 	E->ApplySettings(false);
@@ -180,6 +235,7 @@ void FSDSettings::ResetToDefault()
 		Engine()->SetFullscreenMode(EWindowMode::WindowedFullscreen);
 		Engine()->SetScreenResolution(Engine()->GetDesktopResolution());
 		bRumble = true;
+		Music = Sound = kUsualVolume;
 		PickQuality();
 	}
 }
@@ -198,7 +254,7 @@ void FSDSettings::SetCpuLevel(int32 Level)
 
 void FSDSettings::Save() const
 {
-	if (!GConfig || FApp::IsBenchmarking())
+	if (!GConfig || IsFilmed())
 	{
 		return;
 	}
@@ -206,5 +262,7 @@ void FSDSettings::Save() const
 	GConfig->SetBool(kSection, TEXT("Rumble"), bRumble, GGameUserSettingsIni);
 	GConfig->SetBool(kSection, TEXT("TutorialOffered"), bTutorialOffered, GGameUserSettingsIni);
 	GConfig->SetInt(kSection, TEXT("CpuLevel"), LastCpuLevel, GGameUserSettingsIni);
+	GConfig->SetInt(kSection, TEXT("Music"), Music, GGameUserSettingsIni);
+	GConfig->SetInt(kSection, TEXT("Sound"), Sound, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }

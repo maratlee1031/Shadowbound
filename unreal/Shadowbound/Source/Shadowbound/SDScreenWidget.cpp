@@ -12,6 +12,9 @@
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Fonts/CompositeFont.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
@@ -76,9 +79,39 @@ FSlateFontInfo USDScreenWidget::MenuFont(int32 Size, bool bBold, int32 Spacing)
 	static const TSharedPtr<const FCompositeFont> Condensed[2] = {
 		[]() -> TSharedPtr<const FCompositeFont> { return LoadWindowsFont(TEXT("bahnschrift.ttf"), 12 << 16); }(),
 		[]() -> TSharedPtr<const FCompositeFont> { return LoadWindowsFont(TEXT("bahnschrift.ttf"), 14 << 16); }()};
+	OpenQuietly(Condensed);
 	FSlateFontInfo Font = Condensed[bBold] ? FSlateFontInfo(Condensed[bBold], Size) : FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
 	Font.LetterSpacing = Spacing;
 	return Font;
+}
+
+void USDScreenWidget::OpenQuietly(const TSharedPtr<const FCompositeFont> (&Fonts)[2])
+{
+	// the engine does not expect named styles: opening such a font works, but it writes a report about it, and
+	// the game stands still for seconds. So both are opened here once, with reports off for that moment.
+	static bool bDone = false;
+	if (bDone || !FSlateApplication::IsInitialized() || !IsInGameThread())
+	{
+		return;
+	}
+	bDone = true;
+	IConsoleVariable* const Reports[] = {IConsoleManager::Get().FindConsoleVariable(TEXT("core.EnsureState")),
+		IConsoleManager::Get().FindConsoleVariable(TEXT("core.EnsureAlwaysEnabled"))};
+	int32 Before[2] = {};
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (!Reports[i]) continue;
+		Before[i] = Reports[i]->GetInt();
+		Reports[i]->Set(0, ECVF_SetByCode);
+	}
+	for (const TSharedPtr<const FCompositeFont>& Font : Fonts)
+	{
+		if (Font) FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(TEXT("A"), FSlateFontInfo(Font, 20));
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (Reports[i]) Reports[i]->Set(Before[i], ECVF_SetByCode);
+	}
 }
 
 TSharedPtr<const FCompositeFont> USDScreenWidget::LoadWindowsFont(const TCHAR* File, int32 SubFace)

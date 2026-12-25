@@ -32,6 +32,7 @@ protected:
 
 private:
 	int32 Bars = 2;
+	bool bNone = false;     // this fighter has no meter: nothing is drawn
 	float Filled = 0.f;     // 0..Bars: how many bars are full, and how far the next one is
 	float Shown = 0.f;      // Filled, eased (the bar grows smoothly)
 	float Glow[4] = {0.f, 0.f, 0.f, 0.f};   // 0..1 per bar: flares up the moment it fills

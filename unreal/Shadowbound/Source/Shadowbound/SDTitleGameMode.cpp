@@ -18,8 +18,11 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "SDControls.h"
+#include "SDCutscene.h"
 #include "SDGameInstance.h"
+#include "SDPlaceStage.h"
 #include "SDShowcaseFighter.h"
+#include "SDSounds.h"
 #include "SDTitleWidget.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
@@ -104,10 +107,22 @@ void ASDTitleGameMode::BeginPlay()
 	}
 	// -sdpage=controls / -sdpage=controlskeys (testing): opens the Controls page
 	FString Page;
-	const bool bPage = FParse::Value(FCommandLine::Get(), TEXT("sdpage="), Page);
+	bool bPage = FParse::Value(FCommandLine::Get(), TEXT("sdpage="), Page);
+	// (back from a story fight: the Story page)
+	if (USDGameInstance* Back = USDGameInstance::Get(this); Back && !Back->TitlePage.IsEmpty())
+	{
+		Page = Back->TitlePage;
+		Back->TitlePage.Empty();
+		bPage = true;
+	}
 	if (bPage)
 	{
 		TitleScreen->OpenPageForTest(Page);
+	}
+	// -sdfilm=opening (testing): that film at once (-sdfilmonly: then the game closes)
+	if (FString Test; FParse::Value(FCommandLine::Get(), TEXT("sdfilm="), Test))
+	{
+		PlayFilm(Test);
 	}
 	// PRESS ANY BUTTON first, the first time only (not on coming back from a fight; -sdnopress for testing)
 	USDGameInstance* GI = USDGameInstance::Get(this);
@@ -264,7 +279,47 @@ void ASDTitleGameMode::Tick(float DeltaSeconds)
 				: 1.f - FMath::SmoothStep(kCut, kCut + kClear, PushTime));
 		}
 	}
-	UpdateCamera(DeltaSeconds);
+	if (Film && Film->IsDone())
+	{
+		Film->Close();
+		Camera->GetCameraComponent()->PostProcessSettings = FPostProcessSettings();   // (the film's look goes with it)
+		Film = nullptr;
+		TitleScreen->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		if (USDSounds* Sounds = USDSounds::Get(this))
+		{
+			Sounds->Music(TEXT("menu"));
+		}
+#if !UE_BUILD_SHIPPING
+		if (FParse::Param(FCommandLine::Get(), TEXT("sdfilmonly")))
+		{
+			FPlatformMisc::RequestExit(false, TEXT("SD film done"));
+		}
+#endif
+	}
+	if (!Film)
+	{
+		UpdateCamera(DeltaSeconds);
+	}
+}
+
+void ASDTitleGameMode::PlayFilm(const FString& Name)
+{
+	const FSDPlace* Place = Backdrop.IsLoaded() ? FSDPlace::Find(FSDPlace::Main) : nullptr;
+	Film = Film || !TitleScreen ? Film.Get() : ASDCutscene::Play(GetWorld(), Name, Centre, Camera, Place ? Place->Aperture : 2.8f, Place ? Place->Lamps : 1.f);
+	if (Film)
+	{
+		TitleScreen->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void ASDTitleGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
+{
+	if (Film)
+	{
+		Film->OnMenuInput(Input);
+		return;
+	}
+	Super::OnMenuInput(Player, Input);
 }
 
 void ASDTitleGameMode::MenuView(FVector& Pos, FRotator& Rot, float& Fov) const
@@ -376,6 +431,7 @@ void ASDTitleGameMode::StartTutorial()
 		Setup.Characters[0] = TEXT("oni");
 		Setup.Characters[1] = TEXT("murdock");
 		Setup.bVersusCpu = Setup.bPractice = Setup.bTutorial = true;
+		Setup.bSolo = Setup.bOnline = false;
 		GI->SetMatchSetup(Setup);
 		GI->OpenScreen(ESDScreen::Fight);
 	}

@@ -1,4 +1,5 @@
 #include "SDAnimInstance.h"
+#include "SDShoulderPlate.h"
 
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
@@ -112,6 +113,11 @@ double USDAnimInstance::DrawnTime() const
 	return Step >= 0.f && Step < 0.25f ? FMath::Lerp(StepPrevTime, CurrentTime, RenderAlpha) : CurrentTime;
 }
 
+FString USDAnimInstance::ClipShown() const
+{
+	return Current ? Current->GetName() : FString();
+}
+
 void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 {
 	FAnimInstanceProxy::PreUpdate(InAnimInstance, DeltaSeconds);
@@ -138,10 +144,14 @@ void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	Pace = Step >= 0.f && Step < 0.25f ? Step * 60.f : 1.f;
 	Stance = I->Stance;
 	Grip = I->Grip;
+	Face = I->Face;
 	HeldAs = I->HeldAs;
 	HeldIn = I->HeldIn;
 	Scabbard = I->Scabbard;
 	Play = I->CurrentPlay;
+	Pair = I->Pair;
+	Stabs[0] = I->Stabs[0];
+	Stabs[1] = I->Stabs[1];
 }
 
 namespace
@@ -158,29 +168,6 @@ void SamplePose(UAnimSequence* Seq, float Time, FPoseContext& Ctx)
 		FVector Place = Root.GetTranslation();
 		Place.Z = Seq->ExtractRootTrackTransform(At, nullptr).GetTranslation().Z;
 		Root.SetTranslation(Place);
-	}
-}
-
-// a hand's fingers as another clip has them (Share: how far, 0..1)
-void CloseHand(FPoseContext& Pose, const FCompactPose& Held, TCHAR Side, double Share)
-{
-	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
-	const FString End = FString(TEXT("_")) + Side;
-	for (FCompactPoseBoneIndex I : Pose.Pose.ForEachBoneIndex())
-	{
-		const FString Name = Bones.GetReferenceSkeleton().GetBoneName(Bones.MakeMeshPoseIndex(I).GetInt()).ToString();
-		if (!Name.EndsWith(End))
-		{
-			continue;
-		}
-		for (const TCHAR* Finger : {TEXT("thumb_"), TEXT("index_"), TEXT("middle_"), TEXT("ring_"), TEXT("pinky_")})
-		{
-			if (Name.StartsWith(Finger))
-			{
-				Pose.Pose[I].SetRotation(FQuat::Slerp(Pose.Pose[I].GetRotation(), Held[I].GetRotation(), Share));
-				break;
-			}
-		}
 	}
 }
 
@@ -505,6 +492,11 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 		return true;
 	}
 	SamplePose(Current, CurrentTime, Output);
+	static const bool bNoFit = FParse::Param(FCommandLine::Get(), TEXT("sdnofit"));
+	if (Pair != ESDPair::None && !bNoFit)
+	{
+		FSDPairFit::Apply(Output, *Current, CurrentTime, Pair == ESDPair::Doer);
+	}
 	WatchFeet(Output);
 	OverlayUpper(Output, Upper, UpperTime);
 	if (Serial != BlendSerial)
@@ -517,6 +509,8 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 	}
 	AddOffsets(Output);
 	Remember(Output);
+	Stabs[0].Apply(Output, TEXT('r'));
+	Stabs[1].Apply(Output, TEXT('l'));
 	static const bool bNoAim = FParse::Param(FCommandLine::Get(), TEXT("sdnoaim"));
 	if (!bNoAim)
 	{
@@ -540,18 +534,20 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 			SamplePose(HeldAs, 0.f, Held);
 			for (const TCHAR Side : HeldIn)
 			{
-				CloseHand(Output, Held.Pose, Side, 1.0);
+				FSDHandGrip::Close(Output, Held.Pose, Side, 1.0);
 			}
 			if (OnGrip > 0.0)
 			{
-				CloseHand(Output, Held.Pose, TEXT('l'), OnGrip);
+				FSDHandGrip::Close(Output, Held.Pose, TEXT('l'), OnGrip);
 			}
 		}
 		Scabbard.Apply(Output, Play, CurrentTime);
+		FSDShoulderPlate::Apply(Output);
 		if (!bNoSnap)
 		{
 			SnapIkBones(Output);
 		}
+		FSDFace::Apply(Output, Face);
 	}
 	return true;
 }

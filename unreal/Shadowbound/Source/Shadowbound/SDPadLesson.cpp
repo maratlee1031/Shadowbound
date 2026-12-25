@@ -99,9 +99,9 @@ void USDPadLesson::EndCourse()
 void USDPadLesson::DrawCourse(const FSDHudCanvas& Canvas) const
 {
 	const float Middle = float(Canvas.Size().X) / 2.f;
-	constexpr float Top = 205.f;
+	constexpr float Top = 142.f;
 	constexpr float Width = 1000.f;
-	Canvas.Box(FVector2D(Middle - Width / 2.f, Top), FVector2D(Width, bCourseOver ? 176.f : 150.f), FLinearColor(0.02f, 0.02f, 0.025f, 0.78f));
+	Canvas.Box(FVector2D(Middle - Width / 2.f, Top), FVector2D(Width, bCourseOver ? 176.f : 196.f), FLinearColor(0.02f, 0.02f, 0.025f, 0.78f));
 	Canvas.Box(FVector2D(Middle - Width / 2.f, Top), FVector2D(Width, 3.f), kRed);
 	const FVector2D Centred(0.5f, 0.5f);
 	if (bCourseOver)
@@ -122,8 +122,40 @@ void USDPadLesson::DrawCourse(const FSDHudCanvas& Canvas) const
 		const float X = Middle + (float(i) - 0.5f * float(Times - 1)) * PipStep;
 		Canvas.Circle(FVector2D(X, Top + 136.f), Pip, i < TimesDone ? kRed : FLinearColor(1.f, 1.f, 1.f, 0.25f), 1);
 	}
-	const FString Skip = FSDControls::Get().OnKeyboard(0) ? FString(TEXT("Tab")) : SDPadLook::NameOf(ESDPadButton::View, Kind);
-	Canvas.Text(FString::Printf(TEXT("%s   Skip this step"), *Skip), USDScreenWidget::MenuFont(16), FVector2D(Middle + Width / 2.f - 20.f, Top + 24.f), kGrey, FVector2D(1.f, 0.5f));
+	DrawSkips(Canvas, FVector2D(Middle, Top + 170.f));
+}
+
+void USDPadLesson::DrawSkips(const FSDHudCanvas& Canvas, const FVector2D& Middle) const
+{
+	const FSlateFontInfo Words = USDScreenWidget::MenuFont(17, true);
+	// (the Xbox pad has a sign on it and no name: two windows)
+	const bool bSign = !bKeys && Kind == ESDPadKind::Xbox;
+	const FString Name = bKeys ? FString(TEXT("Tab")) : bSign ? FString(TEXT("\xE7C4")) : SDPadLook::NameOf(ESDPadButton::View, Kind);
+	const FSlateFontInfo NameLook = bSign ? USDScreenWidget::IconFont(15) : Words;
+	const float Cap = FMath::Max(46.f, float(FSDHudCanvas::Measure(Name, NameLook).X) + 24.f);
+	constexpr float High = 30.f, Gap = 10.f, Between = 70.f;
+	struct FSkip { const TCHAR* Before; const TCHAR* After; float Filled; };
+	const FSkip Skips[] = {{TEXT("Press"), TEXT("Skip this step"), 0.f}, {TEXT("Hold"), TEXT("Skip the whole tutorial"), Skipping}};
+	float Width = Between;
+	for (const FSkip& S : Skips)
+	{
+		Width += float(FSDHudCanvas::Measure(S.Before, Words).X + FSDHudCanvas::Measure(S.After, Words).X) + Cap + 2.f * Gap;
+	}
+	float X = float(Middle.X) - Width / 2.f;
+	for (const FSkip& S : Skips)
+	{
+		Canvas.Text(S.Before, Words, FVector2D(X, Middle.Y), kGrey, FVector2D(0.f, 0.5f));
+		X += float(FSDHudCanvas::Measure(S.Before, Words).X) + Gap;
+		Canvas.Box(FVector2D(X, Middle.Y - High / 2.f), FVector2D(Cap, High), kWhite, 1);
+		if (S.Filled > 0.f)
+		{
+			Canvas.Box(FVector2D(X, Middle.Y - High / 2.f), FVector2D(Cap * S.Filled, High), kRed, 2);
+		}
+		Canvas.Text(Name, NameLook, FVector2D(X + Cap / 2.f, Middle.Y), kDark, FVector2D(0.5f, 0.5f));
+		X += Cap + Gap;
+		Canvas.Text(S.After, Words, FVector2D(X, Middle.Y), kWhite, FVector2D(0.f, 0.5f));
+		X += float(FSDHudCanvas::Measure(S.After, Words).X) + Between;
+	}
 }
 
 void USDPadLesson::Cheer(int32 Count)
@@ -268,8 +300,6 @@ void USDPadLesson::DrawKeys(const FSDHudCanvas& Canvas, float CentreX, float Foo
 void USDPadLesson::DrawRow(const FSDHudCanvas& Canvas, float CentreX, float Y) const
 {
 	const FSlateFontInfo TitleFont = USDScreenWidget::MenuFont(28, true);
-	const FSlateFontInfo PaceFont = USDScreenWidget::MenuFont(14, true, 120);
-	const FString Pace = bSlow ? TEXT("SLOW") : TEXT("FULL SPEED");
 	constexpr float Gap = 30.f;
 	constexpr float PartGap = 16.f;
 	// measure it all first, to centre the row
@@ -279,8 +309,7 @@ void USDPadLesson::DrawRow(const FSDHudCanvas& Canvas, float CentreX, float Y) c
 		Presses += DrawPress(Canvas, Notation[i], FVector2D::ZeroVector, 1.f, false) + (i > 0 ? PartGap : 0.f);
 	}
 	const float TitleWidth = float(FSDHudCanvas::Measure(Title, TitleFont).X);
-	const float PaceWidth = 110.f;
-	const float Width = TitleWidth + Gap + Presses + Gap + PaceWidth;
+	const float Width = TitleWidth + Gap + Presses;
 	float X = CentreX - Width / 2.f;
 	Canvas.Box(FVector2D(X - 22.f, Y - 30.f), FVector2D(Width + 44.f, 60.f), FLinearColor(0.02f, 0.02f, 0.025f, 0.72f));
 	Canvas.Text(Title, TitleFont, FVector2D(X, Y), kWhite, FVector2D(0.f, 0.5f));
@@ -296,8 +325,6 @@ void USDPadLesson::DrawRow(const FSDHudCanvas& Canvas, float CentreX, float Y) c
 		}
 		X += W;
 	}
-	X += Gap;
-	Canvas.Text(Pace, PaceFont, FVector2D(X, Y), bSlow ? kGrey : kWhite, FVector2D(0.f, 0.5f));
 }
 
 float USDPadLesson::DrawPress(const FSDHudCanvas& Canvas, const FSDPadPress& Press, const FVector2D& At, float Alpha, bool bDraw) const

@@ -309,7 +309,7 @@ void FinishHimState::enter(Fighter& f) {
 void FinishHimState::update(Fighter& f) {
     const CharacterData& d = f.data();
     ++frame_;
-    if (frame_ >= kWaitFrames) {   // nobody finished it: it collapses
+    if (frame_ >= (f.terms().mercy ? kMercyFrames : kWaitFrames)) {   // nobody finished it: it collapses
         f.collapse();
         return;
     }
@@ -379,7 +379,16 @@ void AttackState::start(Fighter& f, const AttackData& attack, int blend) {
     f.setState(std::make_unique<AttackState>(attack, std::move(strings), 0, -1.0, blend, 0.0, false, waitForBody(f, attack, -1.0)));
 }
 
+int AttackState::shownFrame() const {
+    if (stiff_ <= 0) return frame_;
+    const int end = attack_->startupFrom(start_) + attack_->active + attack_->recovery;
+    const int slow = std::min(attack_->recovery, 12);
+    const int over = frame_ - (end - slow);
+    return over <= 0 ? frame_ : end - slow + over * slow / (slow + stiff_);
+}
+
 void AttackState::enter(Fighter& f) {
+    if (!attack_->special && f.startNormal() >= 3) stiff_ = f.lib().rules().stiffAfterThree;
     clipTime_ = std::max(attack_->anim.from, attack_->clipTimeAt(0, start_) - coil_ * kCoilRate * kFrameTime);
     // (from another stance it takes the whole wind-up: the feet can't change places in three frames)
     f.play(attack_->anim.clip, clipTime_, blend_, coil_ + attack_->startupFrom(start_) - 1);
@@ -444,7 +453,7 @@ double AttackState::lungeStep(const Fighter& f, int windup) const {
     // (no further than the spot it hits from, what the clip itself still covers till the blow counted in)
     const double own = std::max(0.0, f.lib().hasClip(attack_->anim.clip)
         ? f.lib().clipTravel(attack_->anim, clipTime_, attack_->hit.time) * attack_->travelScale : 0.0);
-    return std::min(f.lib().rules().lunge * share, std::max(0.0, spotAhead(f) + kLungeDeep - own));
+    return std::min(f.data().lunge * share, std::max(0.0, spotAhead(f) + kLungeDeep - own));
 }
 
 double AttackState::followed(const Fighter& f) const {
@@ -567,7 +576,8 @@ void AttackState::update(Fighter& f) {
             f.setFacing(-f.facing());
         }
     }
-    double t = attack_->clipTimeAt(frame_, start_);
+    if (!attack_->special) f.inNormal();
+    double t = attack_->clipTimeAt(shownFrame(), start_);
     // which multi-hit blow is live (for connected())
     hitIndex_ = -1;
     for (std::size_t i = 0; i < attack_->more.size() && i < 32; ++i)
@@ -683,7 +693,7 @@ void AttackState::update(Fighter& f) {
             }
         }
     }
-    if (frame_ >= recoveryStart + attack_->recovery)
+    if (frame_ >= recoveryStart + attack_->recovery + stiff_)
         f.setState(freeState(f, {attack_->anim, t - debt_, attack_->travelScale, backShare(f)}));
 }
 
@@ -1310,14 +1320,15 @@ void KnockdownState::update(Fighter& f) {
 // ---------------------------------------------------------------- PairedStartState
 
 void PairedStartState::enter(Fighter& f) {
-    time_ = p_.start;
-    f.play(p_.attacker.clip, time_, 3);
+    time_ = p_.reach.clip.empty() ? p_.start : p_.reach.from;
+    f.play(p_.reach.clip.empty() ? p_.attacker.clip : p_.reach.clip, time_, 3);
 }
 
 void PairedStartState::update(Fighter& f) {
     ++frame_;
-    double t = p_.start + frame_ * kFrameTime;
-    f.moveForward(f.lib().clipTravel(p_.attacker, time_, t));
+    const AnimRef& own = p_.reach.clip.empty() ? p_.attacker : p_.reach;
+    double t = (p_.reach.clip.empty() ? p_.start : p_.reach.from) + frame_ * kFrameTime;
+    f.moveForward(f.lib().clipTravel(own, time_, t));
     time_ = t;
     f.pose(t);
     if (frame_ == p_.startup) f.requestPaired(kind_);   // Fight looks for the other fighter
@@ -1349,7 +1360,7 @@ void PairedState::update(Fighter& f) {
             const auto& [at, damage] = p_.hits[i];
             if (time_ < at && t >= at)
                 f.outgoingBlows().push_back({damage, i + 1 < p_.hits.size() && p_.hits[i + 1].first - at < kFlurry,
-                                             i + 1 == p_.hits.size()});
+                                             i + 1 == p_.hits.size(), i < p_.cuts.size() && p_.cuts[i]});
         }
     time_ = t;
     f.pose(t);

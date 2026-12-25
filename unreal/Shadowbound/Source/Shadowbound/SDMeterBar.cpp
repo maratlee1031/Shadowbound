@@ -11,6 +11,7 @@ namespace
 
 void USDMeterBar::Show(const FSDFighterStatus& Fighter)
 {
+	bNone = Fighter.MeterBars <= 0;
 	Bars = FMath::Clamp(Fighter.MeterBars, 1, 4);
 	const float Now = float(Fighter.Meter) / float(FMath::Max(1, Fighter.MeterPerBar));
 	for (int32 b = 0; b < Bars; ++b)
@@ -67,6 +68,10 @@ void USDMeterBar::Advance(float DeltaSeconds)
 
 void USDMeterBar::Draw(const FSDHudCanvas& C) const
 {
+	if (bNone)
+	{
+		return;
+	}
 	const float W = float(C.Size().X);
 	const float BarW = (W - kGap * (Bars - 1)) / Bars;
 	// the smoke behind it all: each puff a few soft rings, growing and fading as it rises

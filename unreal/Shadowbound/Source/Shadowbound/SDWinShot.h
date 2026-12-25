@@ -1,0 +1,58 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "SDFaceLight.h"
+#include "SDFightPart.h"
+#include "SDWinShot.generated.h"
+
+class ACameraActor;
+
+// The round's winner (ISDFightHost::PlayWinShot): a cut to it alone, framed and lit as in the match's opening
+// (FSDHeroShot) but on its own side of the picture. The camera creeps in. Who won is written on the other side (USDAnnouncer, Winner).
+// It is up until the next round, or behind the match's result. While it is on it frames the camera's picture
+// (USDFightCamera asks it).
+UCLASS()
+class USDWinShot : public USDFightPart
+{
+	GENERATED_BODY()
+
+public:
+	virtual void Watch(const sd::fight::Fight& InFight) override;
+	// on to this fighter (its lights go on Camera; InLamps: how much stronger they are on this stage)
+	void Play(int32 InWinner, const FString& CharacterId, ACameraActor* Camera, float InLamps);
+	void Stop();
+	// before it: the picture there is goes down into the dark (0: as it is, 1: black). Out of it the winner comes, its
+	// edge first and then its face
+	void Sink(float Share);
+	bool IsOn() const { return Winner >= 0; }
+	// the winner's pose and lights this frame
+	void Advance(float DeltaSeconds);
+	// the picture, and how far off what is sharp in it is (cm)
+	void Frame(FVector& Loc, FRotator& Rot, float& Fov, float& Sharp) const;
+	static constexpr float kSensor = 60.f;        // how far out of focus the stage behind is (the lens's film, mm)
+
+private:
+	int32 Winner = -1;
+	float Time = 0.f;
+	float Sunk = 0.f;                // how far into the dark the picture went before it
+	bool bOutOfDark = false;         // it comes out of that dark
+	FString Pose;
+	float PoseFrom = kPoseFrom, PoseTo = kPoseTo;
+	float Lamps = 1.f;
+	FSDFaceLight Light;
+	bool bLight = false;             // ... is made
+	FVector Aim = FVector::ZeroVector;
+
+	static constexpr double kFrom = 0.72;         // how close the camera is as it begins (FSDHeroShot::Frame) ...
+	static constexpr float kCreep = 5.f;          // ... and the seconds it takes to come all the way
+	static constexpr double kAbove = 7.0;         // cm it looks higher than the opening does: the whole head, with some air over it
+	static constexpr double kAside = 10.5;        // degrees it looks past the fighter: it stands on its own side
+	// the pose: the part of its taunt the opening ends on (seconds of the clip; another part or clip: showcase.json winFrom, winTo, win),
+	// to and fro in so long, like a slow breath
+	static constexpr float kPoseFrom = 0.9f, kPoseTo = 1.4f;
+	static constexpr float kBreath = 9.f;
+	void Fade(float Dark) const;
+	static constexpr float kFadeIn = 0.45f;       // out of the dark: seconds until all of the picture is there ...
+	static constexpr float kRimBy = 0.7f, kKeyFrom = 0.4f, kKeyBy = 1.6f;   // ... and its lights
+	double In() const { return FMath::Lerp(kFrom, 1.0, 1.0 - FMath::Square(1.0 - FMath::Clamp(double(Time) / kCreep, 0.0, 1.0))); }
+};

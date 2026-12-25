@@ -10,7 +10,7 @@ The buttons' names are drawn by the game; where they are is in SDPadPicture.cpp 
 import os
 import xml.etree.ElementTree as ET
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from make_pad_diagram import FILL, LINE, shapes
 
@@ -62,3 +62,9 @@ make("dualshock_4.svg", "pad_playstation.png", 185, 496, 0.915, 130,
 make("switch_joycon.svg", "pad_switch.png", 223, 540, 0.96, 130,
      dict(left_stick=(650, 848), right_stick=(1401, 1113), face=(1401, 848), east=(1401 + 63.5 * 1.4, 848), view=(739, 678), menu=(1312, 678), l=(604, 642), zl=(617, 580)),
      spread=(1401, 848, 1.4, 90))
+
+# small ones for the list of controllers (SDPadsPage): thick lines, as thin ones break up when a big picture is shown that small
+for name in ("pad", "pad_playstation", "pad_switch"):
+    big = Image.open(os.path.join(DIR, name + ".png"))
+    parts = [part.filter(ImageFilter.MaxFilter(13)) for part in big.split()]
+    Image.merge("RGBA", parts).resize((220, H * 220 // W), Image.BOX).save(os.path.join(DIR, name + "_small.png"))

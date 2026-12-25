@@ -4,6 +4,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SDSwitch2Pads.h"
 
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -76,8 +77,8 @@ namespace
 	class FSDDirectPad : public FSDPadDevice
 	{
 	public:
-		FSDDirectPad(IDirectInputDevice8W* InDevice, const FString& InId, const FString& InName, WORD Vendor)
-			: Device(InDevice), Id(InId), Shown(InName)
+		FSDDirectPad(IDirectInputDevice8W* InDevice, const FString& InId, const FString& InName, WORD Vendor, EVia InWay)
+			: Device(InDevice), Id(InId), Shown(InName), Way(InWay)
 		{
 			PadKind = Vendor == 0x054C ? ESDPadKind::PlayStation : Vendor == 0x057E ? ESDPadKind::Switch : ESDPadKind::Other;
 		}
@@ -88,6 +89,7 @@ namespace
 		}
 		virtual ESDPadKind Kind() const override { return PadKind; }
 		virtual FString Name() const override { return Shown; }
+		virtual EVia Via() const override { return Way; }
 		virtual bool IsSame(const FString& Other) const override { return Id == Other; }
 
 		virtual bool Read(FSDPadState& Out) override
@@ -128,6 +130,7 @@ namespace
 		IDirectInputDevice8W* Device;
 		FString Id;
 		FString Shown;
+		EVia Way;
 		ESDPadKind PadKind;
 		int32 Missed = 0;
 	};
@@ -192,6 +195,10 @@ void FSDPadDevices::Scan()
 			Add(MakeUnique<FSDXboxPad>(Slot, Libraries->Get, Libraries->SetState));
 		}
 	}
+	for (const FString& Id : FSDSwitch2Pads::Get().Ids())
+	{
+		if (!Known(Id)) Add(FSDSwitch2Pads::Get().Make(Id));
+	}
 	if (!Libraries->Direct) return;
 	TArray<DIDEVICEINSTANCEW> Found;
 	Libraries->Direct->EnumDevices(DI8DEVCLASS_GAMECTRL, KeepFound, &Found, DIEDFL_ATTACHEDONLY);
@@ -209,7 +216,10 @@ void FSDPadDevices::Scan()
 		Path.diph.dwSize = sizeof(Path);
 		Path.diph.dwHeaderSize = sizeof(DIPROPHEADER);
 		Path.diph.dwHow = DIPH_DEVICE;
-		const bool bXbox = SUCCEEDED(Device->GetProperty(DIPROP_GUIDANDPATH, &Path.diph)) && FString(Path.wszPath).ToUpper().Contains(TEXT("IG_"));
+		const FString Where = SUCCEEDED(Device->GetProperty(DIPROP_GUIDANDPATH, &Path.diph)) ? FString(Path.wszPath).ToUpper() : FString();
+		const bool bXbox = Where.Contains(TEXT("IG_"));
+		// (Bluetooth's two ways to a pad, by the services they are named after in its path)
+		const bool bBlue = Where.Contains(TEXT("{00001124-")) || Where.Contains(TEXT("{00001812-"));
 		if (bXbox || FAILED(Device->SetDataFormat(&c_dfDIJoystick2)))
 		{
 			Device->Release();
@@ -219,7 +229,8 @@ void FSDPadDevices::Scan()
 		Device->SetCooperativeLevel(GetActiveWindow(), DISCL_BACKGROUND | DISCL_NONEXCLUSIVE);
 		Device->EnumObjects(SetRange, Device, DIDFT_AXIS);
 		Device->Acquire();
-		Add(MakeUnique<FSDDirectPad>(Device, Id, FString(F.tszProductName), LOWORD(F.guidProduct.Data1)));
+		Add(MakeUnique<FSDDirectPad>(Device, Id, FString(F.tszProductName), LOWORD(F.guidProduct.Data1),
+			bBlue ? FSDPadDevice::EVia::Bluetooth : Where.IsEmpty() ? FSDPadDevice::EVia::Unknown : FSDPadDevice::EVia::Cable));
 	}
 }
 
@@ -302,7 +313,17 @@ bool FSDPadDevices::ScanTest() { return false; }
 
 #endif
 
-FSDPadDevices::FSDPadDevices() : Libraries(MakeUnique<FLibraries>()) {}
+FSDPadDevices::FSDPadDevices() : Libraries(MakeUnique<FLibraries>())
+{
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("sdswitch2test")))   // (what the Switch 2's controllers say, read right?)
+	{
+		FString Wrong;
+		const bool bRight = FSDSwitch2Pads::SelfTest(Wrong);
+		UE_LOG(LogTemp, Log, TEXT("[SD] switch 2 bytes: %s"), bRight ? TEXT("all right") : *Wrong);
+	}
+#endif
+}
 FSDPadDevices::~FSDPadDevices()
 {
 	Pads.Reset();   // (before the libraries they are read through)

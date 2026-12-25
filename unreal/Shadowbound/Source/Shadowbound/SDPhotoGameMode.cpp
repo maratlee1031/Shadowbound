@@ -18,6 +18,7 @@
 #include "Misc/Paths.h"
 #include "SDFightStage.h"
 #include "SDGameInstance.h"
+#include "SDPictures.h"
 #include "SDShowcaseFighter.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
@@ -51,6 +52,15 @@ namespace
 		{FVector(-230.0, -190.0, 270.0), 34.f, FLinearColor::White},
 		{FVector(230.0, -190.0, 270.0), 34.f, FLinearColor::White},
 	};
+
+	constexpr float kPortraitTurn = 28.f;     // the face, from the camera to the picture's right (its own: id:-20)
+	// a portrait (the select screen's tiles): the face close up on black, half of it in the dark (FSDFaceLight)
+	constexpr double kPortraitAway = 210.0;
+	constexpr float kPortraitFov = 9.6f;
+	constexpr double kPortraitBelow = 3.0;    // the picture's middle, under the head bone
+	constexpr double kPortraitLow = 40.0;     // the camera is this far under that, looking up (under a hat's brim)
+	constexpr float kPortraitSoft = 50.f;     // mm (the sensor)
+	constexpr float kPortraitKey = 34.f, kPortraitEdge = 7.f;   // cd
 }
 
 ASDPhotoGameMode::ASDPhotoGameMode()
@@ -76,6 +86,10 @@ void ASDPhotoGameMode::BeginPlay()
 	else if (FParse::Value(FCommandLine::Get(), TEXT("sdphotoplace="), Place))
 	{
 		AddPlace(Place);
+	}
+	else if (FParse::Value(FCommandLine::Get(), TEXT("sdportraits="), List, false))
+	{
+		AddPortraits(List);
 	}
 	else if (FParse::Value(FCommandLine::Get(), TEXT("sdphoto="), List, false))
 	{
@@ -171,6 +185,66 @@ void ASDPhotoGameMode::AddCharacter(const FString& Entry)
 	}
 }
 
+void ASDPhotoGameMode::AddPortraits(const FString& List)
+{
+	APostProcessVolume* Look = GetWorld()->SpawnActor<APostProcessVolume>();
+	Look->bUnbound = true;
+	FPostProcessSettings& L = Look->Settings;
+	L.bOverride_AutoExposureMethod = L.bOverride_AutoExposureBias = L.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	L.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+	L.AutoExposureBias = 0.f;
+	L.AutoExposureApplyPhysicalCameraExposure = 0;
+	L.bOverride_ColorContrast = L.bOverride_BloomIntensity = L.bOverride_MotionBlurAmount = true;
+	L.ColorContrast = FVector4(1.15f, 1.15f, 1.15f, 1.f);
+	L.bOverride_ColorSaturation = true;
+	L.ColorSaturation = FVector4(0.6f, 0.6f, 0.6f, 1.f);   // (the colours held back)
+	L.BloomIntensity = 0.5f;
+	L.MotionBlurAmount = 0.f;
+	PortraitLight.Make(Camera);
+	PortraitLight.SetStrength(kPortraitKey, kPortraitEdge);
+	FPostProcessSettings& S = Camera->GetCameraComponent()->PostProcessSettings;
+	S.bOverride_DepthOfFieldFocalDistance = S.bOverride_DepthOfFieldSensorWidth = true;
+	S.DepthOfFieldFocalDistance = float(kPortraitAway) - 6.f;   // (the face, a little before the head's bone)
+	S.DepthOfFieldSensorWidth = kPortraitSoft;
+	TArray<FString> Ids;
+	List.ParseIntoArray(Ids, TEXT(","));
+	USDGameInstance* Game = USDGameInstance::Get(this);
+	for (const FString& Entry : Ids)
+	{
+		FString Id = Entry, Turned;
+		Entry.Split(TEXT(":"), &Id, &Turned);
+		const FSDCharacterInfo* Info = Game ? Game->GetRoster().FindByPredicate([&Id](const FSDCharacterInfo& C) { return C.Id == Id; }) : nullptr;
+		if (!Info)
+		{
+			continue;
+		}
+		ASDShowcaseFighter* F = GetWorld()->SpawnActor<ASDShowcaseFighter>();
+		F->SetCharacter(*Info, FLinearColor::White, true);
+		F->SetLitBy(false, true);
+		FShot& Shot = Shots.AddDefaulted_GetRef();
+		Shot.Name = Id;
+		Shot.Sitter = Sitters.Add(F);
+		Shot.bPortrait = true;
+		Shot.Turn = Turned.IsEmpty() ? kPortraitTurn : FCString::Atof(*Turned);
+		Fronts.Add(0.0);
+	}
+}
+
+void ASDPhotoGameMode::SetUpPortrait(ASDShowcaseFighter& F, float Turn)
+{
+	F.SetFacing(Turn > 0.f, FMath::Abs(Turn));
+	// (by where the face looks, not the chest: towards the picture's right, a little past the camera)
+	const double Off = FMath::FindDeltaAngleDegrees(F.FaceFacing().Rotation().Yaw, 90.0 - Turn);
+	F.AddActorWorldRotation(FRotator(0.0, Off, 0.0));
+	const FVector Head = F.HeadLocation();
+	const FVector Middle = Head - FVector(0.0, 0.0, kPortraitBelow);
+	const FVector Eye = Middle + FVector(0.0, kPortraitAway, -kPortraitLow);
+	Camera->SetActorLocationAndRotation(Eye, (Middle - Eye).Rotation());
+	Camera->GetCameraComponent()->SetFieldOfView(kPortraitFov);
+	PortraitLight.SetFighter(F.GetCharacterId());
+	PortraitLight.Aim(Head + FVector(0.0, 0.0, 6.0), 90.0 - Turn, Turn > 0.f ? 1.0 : -1.0);
+}
+
 void ASDPhotoGameMode::AddPlace(const FString& Id)
 {
 	TUniquePtr<FSDFightStage> Stage = FSDFightStage::Make(GetWorld(), Id, 750.0);
@@ -196,7 +270,9 @@ void ASDPhotoGameMode::AddPlace(const FString& Id)
 
 void ASDPhotoGameMode::AddPair(const FString& Pair)
 {
-	FSDFightStage::Make(GetWorld(), TEXT("dojo"), 750.0);
+	FString On = TEXT("dojo");   // (the stage they stand on: -sdstage=)
+	FParse::Value(FCommandLine::Get(), TEXT("sdstage="), On);
+	FSDFightStage::Make(GetWorld(), On, 750.0);
 	USDGameInstance* Game = USDGameInstance::Get(this);
 	TArray<FString> Two;
 	Pair.ParseIntoArray(Two, TEXT(";"));
@@ -270,6 +346,11 @@ void ASDPhotoGameMode::SetUp(const FShot& Shot)
 	if (Sitters.IsValidIndex(Shot.Sitter))
 	{
 		ASDShowcaseFighter* F = Sitters[Shot.Sitter];
+		if (Shot.bPortrait)
+		{
+			SetUpPortrait(*F, Shot.Turn);
+			return;
+		}
 		if (!Shot.Stance.IsEmpty())
 		{
 			F->HoldPose(Shot.Stance, 0.f);
@@ -333,7 +414,7 @@ void ASDPhotoGameMode::Tick(float DeltaSeconds)
 	const float Wait = Current == 0 ? kFirstWait : kWait;
 	if (Before < Wait && Waited >= Wait)
 	{
-		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (Shots[Current].Name + TEXT(".png")), false, false);
+		FSDPictures::Take(FPaths::ProjectSavedDir() / TEXT("Shots") / (Shots[Current].Name + TEXT(".png")), false);
 	}
 	else if (Waited >= Wait + kLeave)
 	{

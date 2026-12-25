@@ -126,25 +126,23 @@ private:
     std::vector<MoveLesson> lessons_;
 };
 
-// Plays a lesson's presses round and round for the picture of the pad: a pass slowed down to read, a
-// pass at the fight's own pace, and so on, each held a moment after its last press and then a rest
+// Plays a lesson's presses round and round for the picture of the pad, always at one pace, slow enough to read (two
+// paces in turn looked like two different moves to a beginner): held a moment after the last press, then a rest
 class LessonPlayback {
 public:
-    static constexpr double kSlow = 0.4;     // the slowed-down pass, times the fight's pace
-    static constexpr int kHold = 10;         // frames (at the pass's pace) after the last press
+    static constexpr double kPace = 0.45;    // times the fight's own
+    static constexpr int kHold = 10;         // frames (at that pace) after the last press
     static constexpr double kRest = 0.6;     // seconds between two passes
 
-    void start(const MoveLesson* lesson);    // from its first, slow pass
+    void start(const MoveLesson* lesson);
     void advance(double seconds);
     const PressMoment* moment() const;       // nullptr in the rest (or with no lesson)
-    bool slowPass() const { return slow_; }
 
 private:
     double passSeconds() const;
 
     const MoveLesson* lesson_ = nullptr;
     double time_ = 0.0;   // seconds into the current pass and its rest
-    bool slow_ = true;
 };
 
 // The other fighter while a guard is taught: walks up to the player and throws the lesson's blow, rests, and again

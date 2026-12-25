@@ -33,8 +33,8 @@ public:
 	void SetMove(const FString& InTitle, const TArray<FSDPadPress>& InNotation, const FString& InNote);
 	// the controls as the lesson plays them now, and the part of the notation they are doing (-1: none)
 	void ShowPress(const FSDPadPress& Press, int32 Part);
-	// the pass being played: slowed down to read, or at the fight's pace
-	void SetPace(bool bInSlow) { bSlow = bInSlow; }
+	// How to Play: how far the button that skips it all is held (0 .. 1)
+	void SetSkipping(float InSkipping) { Skipping = InSkipping; }
 	// How to Play: which step this is, what it is for, and how often it has been done of how often it has to be
 	void SetCourse(int32 Step, int32 Steps, const FString& Why, int32 InTimesDone, int32 InTimes);
 	// ... all of them done: well done, and what next
@@ -52,9 +52,11 @@ private:
 	void DrawPad(const FSDHudCanvas& Canvas, float Left, float Top, float Scale) const;
 	// ... or, for a player without one, the keys
 	void DrawKeys(const FSDHudCanvas& Canvas, float CentreX, float Foot) const;
-	// the name, the notation and the pace in a row centred on CentreX
+	// the name and the notation in a row centred on CentreX
 	void DrawRow(const FSDHudCanvas& Canvas, float CentreX, float Y) const;
 	void DrawCourse(const FSDHudCanvas& Canvas) const;
+	// ... how to skip a step (a tap) or all of it (held), the button drawn as it is on the pad
+	void DrawSkips(const FSDHudCanvas& Canvas, const FVector2D& Middle) const;
 	// one part of the notation from At (its left, centred up and down); returns how wide it is. With
 	// bDraw false it only measures.
 	float DrawPress(const FSDHudCanvas& Canvas, const FSDPadPress& Press, const FVector2D& At, float Alpha, bool bDraw) const;
@@ -72,7 +74,7 @@ private:
 	TArray<FSDPadPress> Notation;
 	FSDPadPress Now;
 	int32 Part = -1;
-	bool bSlow = true;
+	float Skipping = 0.f;
 	int32 Done = 0;
 	int32 CourseStep = 0;   // (0: no course)
 	int32 CourseSteps = 0;

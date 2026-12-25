@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SDCoreIncludes.h"
 #include "GameFramework/Actor.h"
+#include "SDWeaponPlay.h"
 #include "SDFighterActor.generated.h"
 
 class USkeletalMeshComponent;
@@ -53,10 +55,14 @@ public:
 	// its next fight pose is there at once, no blend to it and no light drawn on the way (the picture cuts as well)
 	void CutToFight() { Cut = kCutFrames; }
 	// turned this far round on the spot (degrees), until set back to 0: the opening shot's back to the camera
+	// posed by a staged film: its weapon leaves no trail
+	void SetPosed(bool bOn) { bPosed = bOn; }
 	void SetTurn(double Yaw);
 	// called every rendered frame: draws the fighter part way (A, 0..1) from the fight frame before
 	// to the last one
 	void Present(float A);
+	// its blades go through the other where the move stabs it (FSDStab); after both were presented
+	void StabInto(const ASDFighterActor& Other);
 
 	// the body that plays the clips (every system reads its bones) ...
 	UPROPERTY(VisibleAnywhere)
@@ -72,18 +78,34 @@ public:
 	// after its props: a light of this colour on its weapons or fists (USDWeaponGlow)
 	void AddGlow(const FLinearColor& Colour);
 	void LightWeapons(bool bOn);   // (USDWeaponGlow::SetLit)
+	// somebody's shadow, in the story mode (USDDarkSelf); after its props
+	void TurnIntoShadow();
+	// (what is drawn as a shadow in the custom depth: M_DarkSelf looks for it)
+	static constexpr int32 kShadowMark = 99;
+	// what its face does (FSDFace)
+	void SetFace(const sd::story::Speech::Face& Now);
+	// a body and all it wears in one black material (none: M_Shadow)
+	static void PaintShadow(USkeletalMeshComponent& Body, class UMaterialInterface* Black = nullptr);
 	// called when it turns round (its mirroring changes in one picture)
 	FSimpleMulticastDelegate OnTurned;
-	// the boost's light round the body's outline, in the glow's colour: on while the fighter is boosted
+	// how much of the stage's light the camera leaves in the picture (1: all): a shadow is to be seen as well in a dark close-up
+	void ShowInLight(float Left);
+	// the boost's light round the body's outline, in the glow's colour (a shadow's: black): on while the fighter is boosted
 	void ShowBoost(const sd::fight::Fighter& F);
 	// that light made ahead of the first boost (Side: 0 left, 1 right); off until then
 	void MakeAura(int32 Side);
+	UPROPERTY(Transient)
+	TObjectPtr<class USDDarkSelf> DarkSelf;   // (it is a shadow)
 	// where a clip by that name is (FindClipsIn), as an object path
 	FString PathOf(const FString& Name) const;
 	// where its blade (a long prop held in a hand: a sword, a spear) crosses the upright line at `AtX` on the
 	// fight's plane, as it is drawn now: how high (cm, `OutZ`); of two blades, the one nearer `NearZ`. A blade
 	// that stops short of the line by no more than `Short` cm counts at its tip. False when none gets there
 	bool BladeCrossing(double AtX, double NearZ, double Short, double& OutZ) const;
+	// what it strikes with, as it is drawn now: its fists, its feet, and of each blade in its hands a point near the end
+	void StrikingPoints(TArray<FVector>& Out) const;
+	// the blade whose near-end point is nearest `To`, and that point in the blade's own space (nullptr: none in its hands)
+	class UMeshComponent* NearestBlade(const FVector& To, FVector& OutTip) const;
 	// the same on any character's mesh; the prop may be a static or a skeletal mesh (nullptr: no such asset)
 	static class UMeshComponent* AttachProp(USkeletalMeshComponent* To, const FSDPropInfo& Prop, const TArray<FString>& HideWords);
 	// where on bone `Bone` of `Model` a thing is held (CharacterData::Prop::hold), from the model's own hand in its
@@ -98,7 +120,7 @@ public:
 	// just to show the block
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Shield;
-	void FlashShield(double Height, bool bPerfect = false) { ShieldFlash = 1.f; ShieldHeight = Height; bPerfectShield = bPerfect; }
+	void FlashShield(bool bPerfect = false) { ShieldFlash = 1.f; bPerfectShield = bPerfect; }
 
 private:
 	double Turn = 0.0;   // (SetTurn)
@@ -107,6 +129,7 @@ private:
 	// a move for two as it was recorded: the clip's own way across the stage, which the fight knows nothing of (cm
 	// towards the camera), gone again once the move is over; an execution's victim turned to its killer instead of
 	// mirrored; a shield put away for a two-handed blow
+	void SetPair(const sd::fight::Fighter& F);   // (its part in a two-person move, for the pose)
 	void ShowPaired(const sd::fight::Fighter& F);
 	double Aside = 0.0;
 	bool bTurnedVictim = false;
@@ -139,7 +162,7 @@ private:
 	FVector PrevLoc = FVector::ZeroVector;
 	FVector CurLoc = FVector::ZeroVector;
 	bool bHasLoc = false;
-	double ShieldHeight = 110.0;
+	static constexpr double kLowestShield = 85.0;   // cm off the floor
 	UAnimSequence* Clip(const FString& Name);
 	FString HoldClip;
 
@@ -156,6 +179,7 @@ private:
 	FLinearColor GlowColour = FLinearColor(0.4f, 0.8f, 1.f);
 	UPROPERTY(Transient)
 	TObjectPtr<class USDBoostAura> Aura;   // the boost's glow round the body
+	static constexpr double kStrikesAt = 0.85;   // the point of a blade that cuts, of the way from its hilt to its tip
 	static constexpr double kSwingLead = 0.14;   // seconds of the clip before a blow its swing draws light from
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> Weapon;
@@ -174,6 +198,8 @@ private:
 	TArray<FHeld> InHands;
 	// every blade as the clip has it at the moment drawn: turned over in the hand, or in its scabbard (FSDWeaponPlay)
 	void HandleBlades();
+	bool bPosed = false;
+	FSDSaya Saya;   // (its prop's hold: "scabbard")
 	void ShowAfterFight(USkeletalMeshComponent* Body);   // its pose is worked out once the GameMode has ticked
 	void TintModel(USkeletalMeshComponent* Body) const;   // its colour (the mannequin's materials take one)
 	FLinearColor BodyTint = FLinearColor::White;

@@ -14,20 +14,23 @@ namespace sd::fight {
 CpuProfile CpuProfile::easy() {
     CpuProfile p;
     p.name = "easy";
-    p.reactFrames = 28;
-    p.thinkFrames = 30;
-    p.blockChance = 0.2;
+    p.reactFrames = 24;
+    p.thinkFrames = 22;
+    p.blockChance = 0.35;
     p.readLowChance = 0.1;
     p.perfectChance = 0.0;
-    p.punishChance = 0.15;
+    p.punishChance = 0.25;
     p.antiAirChance = 0.1;
-    p.stringChance = 0.2;
+    p.stringChance = 0.3;
     p.specialChance = 0.05;
     p.throwChance = 0.05;
     p.escapeChance = 0.1;
     p.wakeupChance = 0.05;
     p.fatalityChance = 0.2;
-    p.aggression = 0.35;
+    p.aggression = 0.45;
+    p.guessChance = 0.18;
+    p.coverChance = 0.35;
+    p.learns = 0.2;
     return p;
 }
 
@@ -35,19 +38,22 @@ CpuProfile CpuProfile::normal() {
     CpuProfile p;
     p.name = "normal";
     p.reactFrames = 16;
-    p.thinkFrames = 18;
-    p.blockChance = 0.5;
+    p.thinkFrames = 15;
+    p.blockChance = 0.6;
     p.readLowChance = 0.4;
     p.perfectChance = 0.1;
-    p.punishChance = 0.45;
+    p.punishChance = 0.55;
     p.antiAirChance = 0.35;
-    p.stringChance = 0.55;
+    p.stringChance = 0.65;
     p.specialChance = 0.15;
     p.throwChance = 0.25;
     p.escapeChance = 0.35;
     p.wakeupChance = 0.2;
     p.fatalityChance = 0.6;
-    p.aggression = 0.5;
+    p.aggression = 0.6;
+    p.guessChance = 0.34;
+    p.coverChance = 0.65;
+    p.learns = 0.4;
     return p;
 }
 
@@ -68,6 +74,9 @@ CpuProfile CpuProfile::hard() {
     p.wakeupChance = 0.4;
     p.fatalityChance = 1.0;
     p.aggression = 0.65;
+    p.guessChance = 0.42;
+    p.coverChance = 0.88;
+    p.learns = 0.6;
     return p;
 }
 
@@ -75,6 +84,45 @@ CpuProfile CpuProfile::forLevel(int level) {
     if (level <= 0) return easy();
     if (level == 1) return normal();
     return hard();
+}
+
+CpuProfile CpuProfile::master() {
+    CpuProfile p = hard();
+    p.name = "master";
+    p.reactFrames = 6;
+    p.thinkFrames = 7;
+    p.blockChance = 0.93;
+    p.readLowChance = 0.92;
+    p.perfectChance = 0.5;
+    p.punishChance = 0.95;
+    p.antiAirChance = 0.85;
+    p.stringChance = 0.95;
+    p.throwChance = 0.6;
+    p.escapeChance = 0.8;
+    p.aggression = 0.75;
+    p.coverChance = 0.95;
+    p.learns = 0.85;
+    return p;
+}
+
+CpuProfile CpuProfile::forSkill(double skill) {
+    skill = std::clamp(skill, 0.0, 1.5);
+    const CpuProfile steps[] = {easy(), normal(), hard(), master()};
+    const int at = std::min(2, static_cast<int>(skill * 2.0));
+    const double t = skill * 2.0 - at;
+    const CpuProfile& a = steps[at];
+    const CpuProfile& b = steps[at + 1];
+    CpuProfile p = a;
+    p.name = "skill";
+    const auto between = [t](int x, int y) { return static_cast<int>(std::lround(x + (y - x) * t)); };
+    p.reactFrames = between(a.reactFrames, b.reactFrames);
+    p.thinkFrames = between(a.thinkFrames, b.thinkFrames);
+    for (double CpuProfile::* m : {&CpuProfile::blockChance, &CpuProfile::readLowChance, &CpuProfile::perfectChance, &CpuProfile::punishChance,
+                                   &CpuProfile::antiAirChance, &CpuProfile::stringChance, &CpuProfile::specialChance, &CpuProfile::throwChance,
+                                   &CpuProfile::escapeChance, &CpuProfile::wakeupChance, &CpuProfile::fatalityChance, &CpuProfile::aggression, &CpuProfile::guessChance, &CpuProfile::coverChance,
+                                   &CpuProfile::learns})
+        p.*m = a.*m + (b.*m - a.*m) * t;
+    return p;
 }
 
 // ---------------------------------------------------------------- the moves it knows
@@ -108,7 +156,7 @@ double reachOf(const Fighter& self, const AttackData& a) {
     } catch (const std::exception&) {
         travel = 0.0;   // a clip that wasn't measured: no travel known
     }
-    return a.hit.reach + std::max(0.0, travel) + (a.vanishTo > 0 ? 0.0 : self.lib().rules().lunge);
+    return a.hit.reach + std::max(0.0, travel) + (a.vanishTo > 0 ? 0.0 : self.data().lunge);
 }
 
 }  // namespace
@@ -204,6 +252,13 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
         plan_.clear();
         return {};
     }
+    learn(fight, self);
+    if (reeling_ && !me.inCombo() && !me.lying() && !expects_) {
+        expects_ = roll(profile_.coverChance);
+        expectsLow_ = false;
+    }
+    reeling_ = me.inCombo();
+    if (me.sinceStruck() == 0) guarded_ = !me.inCombo() && me.blocking();
 
     // hit, thrown or dazed: nothing to do till it is free again (whatever was planned is off), but break
     // off a throw that has only just taken hold, once a throw, a moment after the grab. The fighter is
@@ -267,13 +322,64 @@ FrameInput CpuController::nextInput(const Fight& fight, int self) {
     return out;
 }
 
+// a blow that opens a combo on it is remembered; the same one a second time and more, and it expects the next
+void CpuController::learn(const Fight& fight, int self) {
+    const int struck = fight.fighter(self).sinceStruck();
+    const bool now = struck < lastStruck_;
+    lastStruck_ = struck;
+    const AttackData* by = fight.fighter(1 - self).currentAttack();
+    if (!now || profile_.learns <= 0.0 || !by || !fight.fighter(self).inCombo() || fight.combo(1 - self) != 1) return;
+    const int times = ++openedBy_[by->id];
+    expects_ = times > 1 && roll(1.0 - std::pow(1.0 - profile_.learns, times - 1));
+    expectsLow_ = by->hit.height == Height::Low;
+}
+
 // ---------------------------------------------------------------- deciding
 
 void CpuController::decide(const Fight& fight, int self, const CpuView& v) {
+    if (expects_ && !v.lying && !v.dazed && v.distance < 260.0) {
+        FrameInput in;
+        in.held = kBlock;
+        if (expectsLow_) in.y = -1;
+        hold(in, 26);
+        expects_ = soft_ = false;
+        doing_ = "expect";
+        return;
+    }
     if (answer(fight, self, v)) return;
-    if (wait_ > 0) return;
+    // a blow blocked: the other one may have given up its turn (not every time: a string gets to go on now and then)
+    if (guarded_) {
+        guarded_ = false;
+        if (const Option* o = fastest(inReach(v.distance, fight.fighter(1 - self).data().hurt)); o && roll(0.6 * profile_.punishChance)) {
+            attackWith(*o, fight.fighter(self).facing(), "punish");
+            return;
+        }
+    }
+    if (wait_ > 0) {
+        footwork(fight, self, v);
+        return;
+    }
     play(fight, self, v);
     wait_ = profile_.thinkFrames;
+}
+
+// Between two decisions it keeps moving, in and out of the distance its own blows reach, or has its guard up when the other
+// one could strike.
+void CpuController::footwork(const Fight& fight, int self, const CpuView& v) {
+    if (v.lying || v.dazed || v.juggled || v.reeling) return;
+    const double close = fight.fighter(1 - self).data().hurt + 150.0;
+    FrameInput in;
+    if (v.distance < close + 30.0 && roll(profile_.guessChance)) {
+        in.held = kBlock;
+        hold(in, 14);
+        doing_ = "guard";
+    } else {
+        const bool in_ = v.distance > close + 40.0 || (v.distance > close - 50.0 && roll(0.5)) || v.roomBehind < 120.0;
+        in.x = in_ ? v.toward : -v.toward;
+        hold(in, 7 + static_cast<int>(rng_() % 8));
+        doing_ = "step";
+    }
+    soft_ = true;
 }
 
 // What the other fighter just did calls for an answer. Each of its actions is rolled for once.
@@ -297,13 +403,14 @@ bool CpuController::answer(const Fight& fight, int self, const CpuView& v) {
                 return true;
             }
         }
-        if (v.distance <= reach && roll(profile_.blockChance)) {
+        // (with its guard up already, it keeps it up for the rest of the string)
+        if (v.distance <= reach && roll(me.blocking() ? std::max(profile_.blockChance, profile_.coverChance) : profile_.blockChance)) {
             FrameInput in;
             in.held = kBlock;
             if (v.attack->hit.height == Height::Low && roll(profile_.readLowChance)) in.y = -1;
             int frames = v.attack->startup + v.attack->active + v.attack->hit.blockstun / 2;
             // a slow blow seen early: it can wait and press at the last moment
-            const int early = v.attack->startup - profile_.reactFrames - me.lib().rules().perfectBlock / 2;
+            const int early = v.attack->startup - profile_.reactFrames - me.data().perfectBlock / 2;
             if (early > 0 && roll(profile_.perfectChance)) hold({}, early);
             hold(in, std::max(10, frames));
             soft_ = false;

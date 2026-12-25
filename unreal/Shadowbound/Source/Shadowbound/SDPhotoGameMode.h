@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "SDFaceLight.h"
 #include "SDPhotoGameMode.generated.h"
 
 class ACameraActor;
@@ -36,6 +37,7 @@ private:
 		int32 Sitter = -1;
 		float Turn = 0.f;
 		bool bCloseUp = false;
+		bool bPortrait = false;
 		FString Stance;   // in this clip's first pose, side-on as in a fight (empty: as it stood)
 		FVector At = FVector::ZeroVector;
 		FRotator Look = FRotator::ZeroRotator;
@@ -45,6 +47,9 @@ private:
 
 	void BuildStudio();
 	void AddCharacter(const FString& Entry);
+	// -sdportraits=a,b:-20,..: each one's head, turned that far to the picture's right, for the select screen's tiles
+	void AddPortraits(const FString& List);
+	void SetUpPortrait(ASDShowcaseFighter& Fighter, float Turn);
 	void AddPlace(const FString& Id);
 	void AddPair(const FString& Pair);
 	void SetUp(const FShot& Shot);
@@ -62,4 +67,5 @@ private:
 	TArray<double> Fronts;   // each one's own turn that has its chest to the camera
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
+	FSDFaceLight PortraitLight;
 };

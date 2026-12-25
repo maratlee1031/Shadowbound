@@ -1,13 +1,14 @@
 #include "fight/Fighter.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "fight/FighterStates.h"
 
 namespace sd::fight {
 
 Fighter::Fighter(const CharacterData& data, const KombatLibrary& lib, double x, int facing)
-    : data_(data), lib_(lib), x_(x), facing_(facing >= 0 ? 1 : -1), health_(data.health) {
+    : data_(data), lib_(lib), x_(x), facing_(facing >= 0 ? 1 : -1), health_(data.health), maxHealth_(data.health) {
     state_ = std::make_unique<NeutralState>();
     state_->enter(*this);
     applyNext();
@@ -37,12 +38,18 @@ const AttackData* Fighter::liveAttack() const { return state_->liveAttack(); }
 const HitInfo* Fighter::liveHit() const { return state_->liveHit(); }
 int Fighter::attackPhase() const { return state_->attackPhase(); }
 int Fighter::framesToFree() const { return state_->framesToFree(); }
+
+int Fighter::startNormal() {
+    normals_ = sinceNormal_ <= lib_.rules().inARow ? normals_ + 1 : 1;
+    sinceNormal_ = 0;
+    return normals_;
+}
 const Paired* Fighter::paired() const { return state_->paired(); }
 const AttackData* Fighter::currentAttack() const { return state_->currentAttack(); }
 double Fighter::connected(bool landed) { return state_->connected(*this, landed); }
 bool Fighter::opensJuggle() const { return state_->opensJuggle(); }
 const KomboString* Fighter::fullString() const { return state_->fullString(); }
-bool Fighter::outCold() const { return health_ <= 0 && opponent_ && opponent_->data().executions.empty(); }
+bool Fighter::outCold() const { return health_ <= 0 && opponent_ && (terms_.spared || opponent_->data().executions.empty()); }
 bool Fighter::grabbing() const { return state_->grabbing(); }
 bool Fighter::canEscape() const { return state_->framesGrabbed(*this) >= 0; }
 bool Fighter::escapes() const { return canEscape() && sinceThrow_ <= state_->framesGrabbed(*this) + kEscapeEarly; }
@@ -50,7 +57,7 @@ bool Fighter::escapes() const { return canEscape() && sinceThrow_ <= state_->fra
 bool Fighter::blocking() const { return state_->blocking(); }
 double Fighter::guardKnock() const { return state_->guardKnock(); }
 
-bool Fighter::perfectBlock() const { return blocking() && freshBlock_ && sinceBlock_ < lib_.rules().perfectBlock; }
+bool Fighter::perfectBlock() const { return blocking() && freshBlock_ && sinceBlock_ < data_.perfectBlock; }
 
 bool Fighter::blocks(Height h) const {
     if (!state_->blocking()) return false;
@@ -84,7 +91,9 @@ void Fighter::faceTowards(double otherX) {
     else if (otherX < x_ - 1.0) facing_ = -1;
 }
 
-void Fighter::addMeter(int amount) { meter_ = std::clamp(meter_ + amount, 0, kMeterMax); }
+void Fighter::addMeter(int amount) {
+    if (terms_.boosts) meter_ = std::clamp(meter_ + static_cast<int>(std::lround(amount * terms_.meter)), 0, kMeterMax);
+}
 
 bool Fighter::spendMeter(int amount) {
     if (meter_ < amount) return false;
@@ -186,13 +195,43 @@ bool Fighter::startBoost() {
     return true;
 }
 
+void Fighter::standReady(double x) {
+    x_ = x;
+    y_ = 0.0;
+    presses_.clear();
+    outgoing_.clear();
+    clearPairedRequest();
+    setState(std::make_unique<NeutralState>());
+    applyNext();
+}
+
+void Fighter::awaken(double x) {
+    standReady(x);
+    awake_ = true;
+    boost_ = kMaxBoost;
+    boostLeft_ = 60 * 60;
+    ++boostCount_;
+}
+
 double Fighter::boostPower() const { return 1.0 + lib_.rules().boostPower * boost_; }
 
 void Fighter::update() {
     if (sinceStruck_ < 1000) ++sinceStruck_;
+    if (sinceNormal_ < 1000) ++sinceNormal_;
     if (boostLeft_ > 0 && --boostLeft_ == 0) boost_ = 0;
+    if (health_ > 0 && opponent_ && opponent_->health() > 0) {
+        ++fought_;
+        healing_ += ((sinceStruck_ >= FightTerms::kCalm ? terms_.regen : 0.0) - terms_.drain) * kFrameTime;
+        const int whole = static_cast<int>(healing_);
+        healing_ -= whole;
+        health_ = std::clamp(health_ + whole, 1, maxHealth_);
+    }
     state_->update(*this);
     applyNext();
+    if (felled_ && state_->canAct()) {
+        felled_ = false;
+        health_ = maxHealth_;
+    }
     // out of health: once back on its feet it stands there dazed, waiting for the execution (or drops, with
     // nobody to execute it)
     if (health_ <= 0 && finish_ == Finish::Alive && state_->canAct()) {
@@ -212,14 +251,49 @@ void Fighter::collapse() {
                                               data_.knockdown.riseFrames, data_.knockdown.lieFrames));
 }
 
+void Fighter::riseAgain() {
+    collapse();
+    finish_ = Finish::Alive;
+    health_ = 1;
+    felled_ = true;
+}
+
 void Fighter::takeDamage(int damage) {
-    health_ = std::clamp(health_ - damage, 0, data_.health);   // negative: healed (training mode)
+    if (terms_.rises && damage >= health_) felled_ = true;
+    const bool kept = terms_.rises || terms_.awakens > 0.0 || (opponent_ && opponent_->terms().doom > 0.0);
+    health_ = std::clamp(health_ - damage, kept ? 1 : 0, maxHealth_);   // negative: healed (training mode)
     addMeter(std::max(0, damage) / 6);
 }
 
-void Fighter::takeHit(const HitInfo& hit) {
+bool Fighter::wakes() const {
+    return terms_.awakens > 0.0 && !awake_ && finish_ == Finish::Alive
+        && (health_ <= maxHealth_ * terms_.awakens || fought_ >= FightTerms::kAwakenAfter);
+}
+
+void Fighter::heal(int amount) {
+    if (health_ > 0) health_ = std::min(health_ + std::max(0, amount), maxHealth_);
+}
+
+void Fighter::takeChip(int damage) {
+    if (health_ > 0) health_ = std::max(1, health_ - std::max(0, damage));
+}
+
+void Fighter::setTerms(const FightTerms& terms) {
+    terms_ = terms;
+    maxHealth_ = std::max(1, static_cast<int>(std::lround(data_.health * terms.health)));
+    health_ = std::clamp(static_cast<int>(std::lround(maxHealth_ * terms.startHealth)), 1, maxHealth_);
+    meter_ = terms.boosts ? std::clamp(std::max(meter_, terms.startMeter), 0, kMeterMax) : 0;
+}
+
+double Fighter::power() const {
+    return boostPower() * terms_.deals * (1.0 + terms_.grows * fought_ * kFrameTime) * (health_ < maxHealth_ * FightTerms::kLow ? terms_.lastStand : 1.0);
+}
+
+void Fighter::takeHit(const HitInfo& blow) {
     sinceStruck_ = 0;
-    takeDamage(hit.damage);
+    takeDamage(blow.damage);
+    HitInfo hit = blow;
+    if (felled_ && hit.launch <= 0.0) hit.reaction = "knockdown";   // (whatever struck it)
     if (!state_->takeHit(*this, hit)) {
         if (state_->airborne()) {
             // hit out of a jump: knocked out of the air
@@ -244,7 +318,7 @@ void Fighter::takeBlock(const HitInfo& hit, bool perfect) {
     sinceStruck_ = 0;
     addMeter(perfect ? 10 : 4);
     if (perfect) freshBlock_ = false;   // (one press, one perfect block)
-    setState(std::make_unique<BlockstunState>(perfect ? kPerfectStun : hit.blockstun, perfect ? 0.0 : hit.pushBlock, state_->crouching()));
+    setState(std::make_unique<BlockstunState>(perfect ? kPerfectStun : std::max(kPerfectStun, hit.blockstun - data_.guardQuick), perfect ? 0.0 : hit.pushBlock * data_.guardPush, state_->crouching()));
     applyNext();
 }
 

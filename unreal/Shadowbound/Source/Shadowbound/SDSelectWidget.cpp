@@ -15,59 +15,63 @@ namespace
 	const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	const FLinearColor kGrey(0.6f, 0.6f, 0.62f);
 
-	// the tiles: down the middle of the 1920 x 1080 frame, between the two fighters; one column, or
-	// two once the roster is longer than one column holds
-	constexpr int32 kMinRows = 5;
-	constexpr double kTile = 132.0;
+	// the portraits: a row along the foot of the 1920 x 1080 frame, the names over it
+	constexpr double kTile = 146.0;
 	constexpr double kGap = 14.0;
-	constexpr double kTitleY = 140.0;   // "SELECT YOUR FIGHTER"
-	constexpr double kGridTop = 210.0;
-	constexpr double kNamesY = -80.0;   // from the bottom
+	constexpr double kTitleY = 62.0;    // "SELECT YOUR FIGHTER"
+	constexpr double kRowFoot = 74.0;   // from the bottom
+	constexpr double kNamesY = -258.0;
+	constexpr int32 kLeast = 6;         // tiles in the row (a slot without a fighter shows a die)
 }
 
 int32 USDSelectWidget::GetColumns() const
 {
-	return Roster.Num() > kMinRows ? 2 : 1;
+	return FMath::Max(Roster.Num(), kLeast);
 }
 
-void USDSelectWidget::Init(const TArray<FSDCharacterInfo>& InRoster, bool bVersusCpu)
+void USDSelectWidget::Init(const TArray<FSDCharacterInfo>& InRoster, bool bVersusCpu, bool bInAlone)
 {
 	Roster = InRoster;
 	bCpu = bVersusCpu;
+	bAlone = bInAlone;
 }
 
 void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 {
-	// first (so behind everything): the two halves of the screen, each side's camera's picture
-	for (int32 s = 0; s < 2; ++s)
+	// (behind everything) the picture darker towards its foot, so the names and the portraits stand out
+	constexpr int32 kShades = 64;
+	for (int32 k = 0; k < kShades; ++k)
 	{
-		Halves[s] = AddImage(Root, nullptr, FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D(1.0, 1.0), FVector2D::ZeroVector);
-		UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(Halves[s]->Slot);
-		Slot->SetAnchors(FAnchors(s * 0.5f, 0.f, 0.5f + s * 0.5f, 1.f));
-		Slot->SetOffsets(FMargin(0.f));
+		constexpr double Step = 6.0;
+		AddBox(Root, FLinearColor(0.f, 0.f, 0.f, 0.85f * (1.f - float(k) / kShades)), FVector2D(0.5, 1.0), FVector2D(0.0, -k * Step), FVector2D(8000.0, Step), FVector2D(0.5, 1.0));
 	}
 	AddText(Root, TEXT("SELECT YOUR FIGHTER"), MenuFont(20, true, 200), kGrey, FVector2D(0.5, 0.0), FVector2D(0.0, kTitleY));
 
 	const int32 kColumns = GetColumns();
-	// at least a column's worth of tiles, and whole rows
-	const int32 Count = FMath::DivideAndRoundUp(FMath::Max(Roster.Num(), kMinRows), kColumns) * kColumns;
-	TArray<FString> IconNames;   // each fighter's emblem is named after it
-	for (int32 i = 0; i < Count; ++i)
+	TArray<FString> IconNames;   // each fighter's portrait is named after it
+	for (int32 i = 0; i < kColumns; ++i)
 	{
 		IconNames.Add(Roster.IsValidIndex(i) && Roster[i].IsPlayable() ? Roster[i].Id : FString());
 	}
 	Emblems = WidgetTree->ConstructWidget<USDEmblemColumn>(USDEmblemColumn::StaticClass());
 	Emblems->Init(IconNames, kColumns, kTile, kGap);
 	UCanvasPanelSlot* EmblemSlot = Root->AddChildToCanvas(Emblems);
-	EmblemSlot->SetAnchors(FAnchors(0.5f, 0.f));
-	EmblemSlot->SetAlignment(FVector2D(0.5, 0.0));
-	EmblemSlot->SetPosition(FVector2D(0.0, kGridTop - USDEmblemColumn::Margin));
+	EmblemSlot->SetAnchors(FAnchors(0.5f, 1.f));
+	EmblemSlot->SetAlignment(FVector2D(0.5, 1.0));
+	EmblemSlot->SetPosition(FVector2D(0.0, USDEmblemColumn::Margin - kRowFoot));
 	EmblemSlot->SetSize(Emblems->GetFullSize());
 
-	// FRANK  VS  BLADE
-	Names[0] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(-60.0, kNamesY), FVector2D(1.0, 0.5));
-	Names[1] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(60.0, kNamesY), FVector2D(0.0, 0.5));
-	Versus = AddText(Root, TEXT("VS"), MenuFont(26, true, 40), kWhite, FVector2D(0.5, 1.0), FVector2D(0.0, kNamesY));
+	// FRANK  VS  BLADE (or, with nobody to choose for the other side, one name in the middle)
+	if (bAlone)
+	{
+		Names[0] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(0.0, kNamesY));
+	}
+	else
+	{
+		Names[0] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(-60.0, kNamesY), FVector2D(1.0, 0.5));
+		Names[1] = AddText(Root, TEXT(""), MenuFont(38, true, 80), kGrey, FVector2D(0.5, 1.0), FVector2D(60.0, kNamesY), FVector2D(0.0, 0.5));
+		Versus = AddText(Root, TEXT("VS"), MenuFont(26, true, 40), kWhite, FVector2D(0.5, 1.0), FVector2D(0.0, kNamesY));
+	}
 
 	for (int32 s = 0; s < 2 && !bCpu; ++s)
 	{
@@ -104,7 +108,8 @@ void USDSelectWidget::ShowStrip(USDSelectStrip* Strip, int32 Index)
 	Strip->ShowChoice(Index);
 	const bool bStrip = Index >= 0;
 	Strip->SetVisibility(bStrip ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
-	// the strip takes the bottom of the screen: the names and buttons under it go meanwhile
+	// the strip takes the bottom of the screen: the portraits, names and buttons under it go meanwhile
+	Emblems->SetShown(bStrip ? 0.f : 1.f);
 	for (UWidget* Under : TArray<UWidget*>{Names[0], Names[1], Versus, Hints, Holding[0], Holding[1]})
 	{
 		if (Under)
@@ -114,22 +119,10 @@ void USDSelectWidget::ShowStrip(USDSelectStrip* Strip, int32 Index)
 	}
 }
 
-void USDSelectWidget::SetHalves(UTexture* Left, UTexture* Right)
-{
-	UTexture* Pictures[2] = {Left, Right};
-	for (int32 s = 0; s < 2; ++s)
-	{
-		if (Halves[s] && Pictures[s])
-		{
-			Halves[s]->SetBrushResourceObject(Pictures[s]);
-		}
-	}
-}
-
 void USDSelectWidget::Refresh()
 {
 	// in a game against the computer the computer's cursor shows only once the player has chosen
-	const bool bShowRight = !bCpu || bLocked[0];
+	const bool bShowRight = !bAlone && (!bCpu || bLocked[0]);
 	if (Emblems)
 	{
 		Emblems->ShowCursors(Cursor[0], bShowRight ? Cursor[1] : -1);
@@ -187,7 +180,7 @@ void USDSelectWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 			Strip->Advance(DeltaTime);   // (sliding to the choice)
 		}
 	}
-	if (bVersus)
+	if (bVersus && Versus)
 	{
 		// both have chosen: "VS" swells once
 		VersusTime += DeltaTime;

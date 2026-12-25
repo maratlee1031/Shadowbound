@@ -55,6 +55,23 @@ void FSDHudCanvas::Circle(const FVector2D& Centre, float Diameter, const FLinear
 		&Round, ESlateDrawEffect::None, C);
 }
 
+void FSDHudCanvas::Ring(const FVector2D& Centre, float Radius, float From, float To, float Thick, const FLinearColor& Color, int32 LayerUp) const
+{
+	if (To <= From)
+	{
+		return;
+	}
+	const int32 Pieces = FMath::Max(2, FMath::CeilToInt(96.f * (To - From)));
+	TArray<FVector2f> Points;
+	for (int32 i = 0; i <= Pieces; ++i)
+	{
+		const float Angle = FMath::Lerp(From, To, i / float(Pieces)) * UE_TWO_PI;
+		Points.Add(FVector2f(Centre + Shift) + Radius * FVector2f(FMath::Sin(Angle), -FMath::Cos(Angle)));
+	}
+	FSlateDrawElement::MakeLines(Out, Layer + LayerUp, Geometry.ToPaintGeometry(), MoveTemp(Points), ESlateDrawEffect::None,
+		Color.CopyWithNewOpacity(Color.A * Opacity), true, Thick);
+}
+
 void FSDHudCanvas::Wedge(const FVector2D& At, float Height, float Length, bool bPointRight, const FLinearColor& Color, int32 LayerUp) const
 {
 	// one pixel row at a time, each as long as the wedge is wide there

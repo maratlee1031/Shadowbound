@@ -3,7 +3,9 @@
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/TextBlock.h"
+#include "SDGameInstance.h"
 #include "SDPauseMenu.h"
+#include "SDStoryMode.h"
 
 namespace
 {
@@ -21,8 +23,8 @@ namespace
 	constexpr double kChoiceStep = 58.0;
 	constexpr float kFadeIn = 0.18f;    // seconds (the world is stopped: the widget's own clock)
 
-	const TCHAR* kChoices[] = {TEXT("Resume"), TEXT("Restart Match"), TEXT("Character Select"), TEXT("Main Menu")};
-	constexpr int32 kChoiceCount = UE_ARRAY_COUNT(kChoices);
+	enum EChoice : int32 { Resume, Again, Leave, Title };
+	const TCHAR* const kChoices[] = {TEXT("Resume"), TEXT("Restart Match"), TEXT("Character Select"), TEXT("Main Menu")};
 }
 
 void USDPauseWidget::Init(ASDPauseMenu* InMenu, const FString& InWho)
@@ -40,14 +42,23 @@ void USDPauseWidget::BuildLayout(UCanvasPanel* Root)
 	AddBox(Root, kRed, kTopLeft, FVector2D(kColumn, kTitleY + 66.0), FVector2D(70.0, 4.0), kLeft);
 	AddText(Root, Who, MenuFont(18, true, 300), kGrey, kTopLeft, FVector2D(kColumn, kTitleY + 108.0), kLeft);
 
-	for (int32 i = 0; i < kChoiceCount; ++i)
+	const USDStoryMode* Solo = USDStoryMode::Get(this);
+	const bool bStory = Solo && Solo->IsOn();
+	for (int32 i = 0; i < int32(UE_ARRAY_COUNT(kChoices)); ++i)
+	{
+		if (i != Again || !bStory || !Solo->IsLost())   // (what is lost is lost: it is not begun again)
+		{
+			There.Add(i);
+		}
+	}
+	for (int32 i = 0; i < There.Num(); ++i)
 	{
 		const double Y = kChoicesTop + i * kChoiceStep;
 		ChoiceBars.Add(AddBox(Root, kRed, kTopLeft, FVector2D(kColumn, Y), FVector2D(5.0, 30.0), kLeft));
-		Choices.Add(AddText(Root, kChoices[i], MenuFont(28, true, 60), kWhite, kTopLeft, FVector2D(kColumn + 24.0, Y), kLeft));
+		Choices.Add(AddText(Root, There[i] == Leave && bStory ? TEXT("Back to the Story") : kChoices[There[i]], MenuFont(28, true, 60), kWhite, kTopLeft, FVector2D(kColumn + 24.0, Y), kLeft));
 	}
 	Ask = AddText(Root, TEXT(""), MenuFont(17, true, 200), kRed, kTopLeft,
-		FVector2D(kColumn + 24.0, kChoicesTop + kChoiceCount * kChoiceStep + 14.0), kLeft);
+		FVector2D(kColumn + 24.0, kChoicesTop + There.Num() * kChoiceStep + 14.0), kLeft);
 
 	AddHint(AddText(Root, TEXT(""), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0), FVector2D(80.0, -36.0), FVector2D(0.0, 0.5)),
 		TEXT("UP DOWN   CHOOSE          {A}   CONFIRM          {B}   RESUME"));
@@ -94,10 +105,18 @@ void USDPauseWidget::Choose()
 		Refresh();
 		return;
 	}
-	switch (Choice)
+	switch (There[Choice])
 	{
-	case 1: M->Restart(); break;
-	case 2: M->CharacterSelect(); break;
+	case Again: M->Restart(); break;
+	case Leave:
+		if (const USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn())
+		{
+			USDGameInstance::Get(this)->TitlePage = TEXT("story");
+			M->MainMenu();
+			break;
+		}
+		M->CharacterSelect();
+		break;
 	default: M->MainMenu(); break;
 	}
 }
@@ -106,8 +125,8 @@ bool USDPauseWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 {
 	switch (Input)
 	{
-	case ESDMenuInput::Up: Choice = (Choice + kChoiceCount - 1) % kChoiceCount; Armed = -1; break;
-	case ESDMenuInput::Down: Choice = (Choice + 1) % kChoiceCount; Armed = -1; break;
+	case ESDMenuInput::Up: Choice = (Choice + There.Num() - 1) % There.Num(); Armed = -1; break;
+	case ESDMenuInput::Down: Choice = (Choice + 1) % There.Num(); Armed = -1; break;
 	case ESDMenuInput::Confirm: Choose(); return true;
 	case ESDMenuInput::Back:
 		if (ASDPauseMenu* M = Menu.Get())

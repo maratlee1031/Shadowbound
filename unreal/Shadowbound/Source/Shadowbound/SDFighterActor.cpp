@@ -16,15 +16,20 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
+#include "Engine/Texture2D.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/GameModeBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "SDAnimInstance.h"
 #include "SDBlade.h"
 #include "SDCoreIncludes.h"
+#include "SDDarkSelf.h"
+#include "SDFace.h"
 #include "SDGameInstance.h"
 #include "SDShowcaseFighter.h"
+#include "SDStab.h"
 #include "SDWeaponGlow.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -212,6 +217,11 @@ void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& Hi
 		const FTransform Own = Held->GetRelativeTransform();
 		Anim->SetGrip(FSDHandGrip(Own.TransformPosition(Prop.Pommel), Own.TransformPosition(Prop.Guard)));
 	}
+	if (Held && Prop.Hold == TEXT("scabbard"))
+	{
+		Saya.Hang(Held, Prop.Socket);
+		return;
+	}
 	if (Held && !Prop.bWorn && FSDBlade::Is(Held))
 	{
 		Blades.Add(Held);
@@ -231,10 +241,12 @@ void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& Hi
 
 void ASDFighterActor::AddGlow(const FLinearColor& Colour)
 {
-	GlowColour = Colour;
+	// its weapon's light, the band of a swing and the boost's glow are all this one colour. Every character's looks as
+	// bright as another's: the eye sees a blue or a red darker than a green
+	GlowColour = Colour * FMath::Clamp(0.42f / FMath::Max(Colour.GetLuminance(), 0.01f), 0.7f, 2.2f);
 	Glow = NewObject<USDWeaponGlow>(this);
 	Glow->RegisterComponent();
-	Glow->Light(Shown(), Blades, Colour);
+	Glow->Light(Shown(), Blades, GlowColour);
 }
 
 void ASDFighterActor::LightWeapons(bool bOn)
@@ -296,6 +308,48 @@ bool ASDFighterActor::HoldFrame(const USkeletalMeshComponent* Model, FName Bone,
 	}
 	Out = Frame.GetRelativeTransform(On);
 	return true;
+}
+
+void ASDFighterActor::StrikingPoints(TArray<FVector>& Out) const
+{
+	Out.Reset();
+	for (const TCHAR* Bone : {TEXT("hand_l"), TEXT("hand_r"), TEXT("foot_l"), TEXT("foot_r")})
+	{
+		Out.Add(Mesh->GetBoneLocation(Bone));
+	}
+	for (const UMeshComponent* Blade : Blades)
+	{
+		if (Blade)
+		{
+			FVector Hilt, Tip;
+			FSDBlade::Ends(Blade, Hilt, Tip);
+			Out.Add(Blade->GetComponentTransform().TransformPosition(FMath::Lerp(Hilt, Tip, kStrikesAt)));
+		}
+	}
+}
+
+UMeshComponent* ASDFighterActor::NearestBlade(const FVector& To, FVector& OutTip) const
+{
+	UMeshComponent* Best = nullptr;
+	double Nearest = TNumericLimits<double>::Max();
+	for (UMeshComponent* Blade : Blades)
+	{
+		if (!Blade || !Blade->IsVisible())
+		{
+			continue;
+		}
+		FVector Hilt, Tip;
+		FSDBlade::Ends(Blade, Hilt, Tip);
+		const FVector At = FMath::Lerp(Hilt, Tip, kStrikesAt);
+		const double Away = FVector::Dist(To, Blade->GetComponentTransform().TransformPosition(At));
+		if (Away < Nearest)
+		{
+			Nearest = Away;
+			Best = Blade;
+			OutTip = At;
+		}
+	}
+	return Best;
 }
 
 bool ASDFighterActor::BladeCrossing(double AtX, double NearZ, double Short, double& OutZ) const
@@ -434,7 +488,10 @@ UAnimSequence* ASDFighterActor::Clip(const FString& Name)
 void ASDFighterActor::Place(const FVector& Loc)
 {
 	SetActorRotation(FRotator(0.0, Turn - 90.0, 0.0));   // (the mesh, with its own -90 yaw, is the root)
-	SetActorLocation(Loc);
+	if (!bPosed)   // (a staged film puts it where it wants it)
+	{
+		SetActorLocation(Loc);
+	}
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
 		Anim->SetStance({float(Loc.X), float(Loc.Z), float(Facing), float(BodyScale), bOnFeet, bReeling, Thrown, bAtEase, bGuarding, bChoreo, Aim + Knock});
@@ -465,6 +522,29 @@ void ASDFighterActor::Present(float A)
 	HandleBlades();
 }
 
+void ASDFighterActor::StabInto(const ASDFighterActor& Other)
+{
+	USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance());
+	if (!Anim)
+	{
+		return;
+	}
+	const FString Shows = Anim->ClipShown();
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const TCHAR Side = i == 0 ? TEXT('r') : TEXT('l');
+		const FSDStab* Stab = FSDStab::Of(Shows, Side, Anim->DrawnTime());
+		const FHeld* Has = InHands.FindByPredicate([Side](const FHeld& H) { return H.Blade.IsValid() && H.Hand.ToString().EndsWith(FString::Chr(Side)); });
+		if (!Stab || !Has || !FSDBlade::Is(Has->Blade.Get()))
+		{
+			Anim->Stab(i).Rest();
+			continue;
+		}
+		const FVector At = Other.Shown()->GetBoneLocation(Stab->Bone) + FVector(Stab->Off.X * Facing, Stab->Off.Y, Stab->Off.Z);
+		Anim->Stab(i).Follow(*Mesh, *Has->Blade, At, Stab->Deep, Stab->Share(Anim->DrawnTime()));
+	}
+}
+
 void ASDFighterActor::ShowClip(const FString& ClipName, float Time, uint32 Serial)
 {
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
@@ -486,6 +566,11 @@ void ASDFighterActor::HandleBlades()
 		UMeshComponent* Blade = H.Blade.Get();
 		if (!Blade)
 		{
+			continue;
+		}
+		if (Saya.IsOn())
+		{
+			Saya.Follow(*Shown(), *Blade, H.Hand, H.Held, H.Fist, H.bSheathed, Play, Time);
 			continue;
 		}
 		const bool bIn = Play && Play->IsSheathed(Time) && Shown()->GetBoneIndex(FSDScabbard::Bone) != INDEX_NONE;
@@ -582,17 +667,70 @@ namespace
 	constexpr int32 kBackBlend = 12;               // rendered frames to blend from it back to the fight's pose
 }
 
+void ASDFighterActor::SetFace(const sd::story::Speech::Face& Now)
+{
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		Anim->SetFace(FSDFace::Of(Mesh, Now));
+	}
+}
+
+void ASDFighterActor::TurnIntoShadow()
+{
+	DarkSelf = NewObject<USDDarkSelf>(this);
+	DarkSelf->RegisterComponent();
+	DarkSelf->Begin(Shown(), Shield);   // (the guard's light stays as it is)
+}
+
+void ASDFighterActor::ShowInLight(float Left)
+{
+	if (DarkSelf)
+	{
+		DarkSelf->UnderTint(Left);
+	}
+}
+
+void ASDFighterActor::PaintShadow(USkeletalMeshComponent& Body, UMaterialInterface* Black)
+{
+	Black = Black ? Black : LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SD/Materials/M_Shadow.M_Shadow"));
+	TArray<USceneComponent*> Worn;
+	Body.GetChildrenComponents(true, Worn);
+	Worn.Add(&Body);
+	for (USceneComponent* Part : Worn)
+	{
+		UMeshComponent* Drawn = Cast<UMeshComponent>(Part);
+		if (!Black || !Drawn || !(Drawn->IsA<USkeletalMeshComponent>() || Drawn->IsA<UStaticMeshComponent>()))
+		{
+			continue;
+		}
+		for (int32 i = 0; i < Drawn->GetNumMaterials(); ++i)
+		{
+			Drawn->SetMaterial(i, Black);
+		}
+	}
+}
+
 void ASDFighterActor::HoldExtra(const FString& ClipName, float Time, int32 Blend, int32 Part)
 {
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
 		Anim->SetPose(Clip(ClipName), Time, kExtraSerial + uint32(Part), Blend, 0.f);
+		Anim->SetPair(ESDPair::None);
 	}
 	HandleBlades();
 }
 
+void ASDFighterActor::SetPair(const sd::fight::Fighter& F)
+{
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		Anim->SetPair(F.pairedVictim() ? ESDPair::Done : F.opponent() && F.opponent()->pairedVictim() ? ESDPair::Doer : ESDPair::None);
+	}
+}
+
 void ASDFighterActor::BackToFight(const sd::fight::Fighter& F)
 {
+	SetPair(F);
 	const sd::fight::AnimFrame& A = F.anim();
 	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
 	{
@@ -627,11 +765,10 @@ void ASDFighterActor::ShowBoost(const sd::fight::Fighter& F)
 	}
 	if (Aura)
 	{
-		// stronger with the second bar, breathing, and fading over its last second
-		const float Pulse = 0.5f + 0.5f * FMath::Sin(float(GetWorld()->GetTimeSeconds()) * 5.f);
+		// stronger with the second bar, and fading over its last second
 		const float Fade = FMath::Min(1.f, F.boostLeft() / 60.f);
-		const bool bOn = F.boostStacks() > 0 && !F.hidden();
-		Aura->SetStrength(bOn ? (F.boostStacks() >= 2 ? 1.f : 0.6f) * (0.8f + 0.2f * Pulse) * Fade : 0.f);
+		const float On = F.boostStacks() > 0 && !F.hidden() ? (F.boostStacks() >= 2 ? 1.f : 0.6f) * Fade : 0.f;
+		Aura->SetStrength(On * (0.9f + 0.1f * FMath::Sin(float(GetWorld()->GetTimeSeconds()) * 5.f)));   // it breathes
 	}
 }
 
@@ -681,6 +818,7 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	bOnFeet = !F.airborne() && !F.lying() && !F.pairedVictim() && !F.hidden() && F.y() < 1.0;
 	// (a two-person move's feet are both its clips' own: the one doing it is not held to the floor either)
 	bChoreo = F.opponent() && F.opponent()->pairedVictim();
+	SetPair(F);
 	const FString State(F.stateName());
 	bReeling = State == TEXT("hitstun") || State == TEXT("blockstun") || State == TEXT("knockdown") || State == TEXT("juggle");
 	Thrown = State == TEXT("hitstun") ? float(F.travelAhead()) : 0.f;
@@ -699,7 +837,7 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	if (Glow)
 	{
 		const bool bIntoBlow = Doing && F.attackPhase() == 1 && F.anim().time > Doing->hit.time - kSwingLead;
-		Glow->SetSwinging(Cut <= 0 && (bChoreo || bIntoBlow || F.attackPhase() == 2));
+		Glow->SetSwinging(Cut <= 0 && !bPosed && (bChoreo || bIntoBlow || F.attackPhase() == 2));
 	}
 	// a blocked blow knocks the guard back, the guard held up all the while (MK1)
 	Knock = float(F.guardKnock()) * kKnockLean;
@@ -750,15 +888,16 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	Shield->SetVisibility(bShow);
 	if (bShow)
 	{
-		const double Z = F.crouching() ? FMath::Min(ShieldHeight, 75.0) : ShieldHeight;
-		Shield->SetWorldLocation(FVector(F.x() + F.facing() * 38.0, 35.0, F.y() + Z));   // on the camera side of the body
+		// before the upper chest, wherever the blow came (standing or crouching), on the camera side of the body
+		const double Z = FMath::Max(Mesh->GetBoneLocation(TEXT("spine_03")).Z, F.y() + kLowestShield);
+		Shield->SetWorldLocation(FVector(F.x() + F.facing() * 38.0, 35.0, Z));
 		// its face to the blow (along the fight line), turned a little towards the camera
 		Shield->SetWorldRotation(FRotator(0.0, F.facing() * kFlashTurn, 0.0));
 		const float Pop = 0.75f + 0.25f * FMath::Min(1.f, (1.f - ShieldFlash) * 4.f);   // grows in the first frames
 		Shield->SetWorldScale3D(FVector(0.06, 0.38, 0.42) * Pop * (bPerfectShield ? 1.2 : 1.0));
 		if (ShieldMaterial)
 		{
-			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), (bPerfectShield ? 0.35f : 0.9f) * ShieldFlash);
+			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), (bPerfectShield ? 0.42f : 0.28f) * ShieldFlash);
 			const FLinearColor Shade = bPerfectShield ? FLinearColor(1.f, 0.5f, 0.06f) : FLinearColor(0.25f, 0.65f, 1.f);
 			const FLinearColor Bright = bPerfectShield ? FLinearColor(1.f, 0.7f, 0.25f) : FLinearColor(0.8f, 0.95f, 1.f);
 			ShieldMaterial->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Shade, Bright, ShieldFlash * 0.5f));

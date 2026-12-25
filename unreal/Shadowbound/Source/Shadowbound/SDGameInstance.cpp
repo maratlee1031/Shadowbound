@@ -3,9 +3,15 @@
 #include "SDLoadingScreen.h"
 #include "SDSettings.h"
 
+#include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SDCoreIncludes.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "UObject/UObjectGlobals.h"
+#include "UObject/UObjectIterator.h"
 
 TArray<FSDPropInfo> FSDPropInfo::Of(const sd::fight::CharacterData& Character)
 {
@@ -105,10 +111,59 @@ void USDGameInstance::Init()
 	Setup.CpuLevel = FSDSettings::Get().CpuLevel();
 	Loading = MakeShared<FSDLoadingScreen>();
 	Loading->Start(this);
+	BeforeCleaning = FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddUObject(this, &USDGameInstance::KeepSharedLooks);
+#if !UE_BUILD_SHIPPING
+	// (testing, whatever screen it is on: -sdquitafter=S closes the game properly after S seconds, so no run is ever left
+	// waiting; -sdagain=S goes back to the select screen every S seconds, as leaving a match does)
+	float QuitAfter = 0.f, Again = 0.f;
+	FParse::Value(FCommandLine::Get(), TEXT("sdquitafter="), QuitAfter);
+	FParse::Value(FCommandLine::Get(), TEXT("sdagain="), Again);
+	if (QuitAfter > 0.f)
+	{
+		TestTickers.Add(FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
+		{
+			FPlatformMisc::RequestExit(false, TEXT("SD time is up"));
+			return false;
+		}), QuitAfter));
+	}
+	if (Again > 0.f)
+	{
+		TestTickers.Add(FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
+		{
+			OpenScreen(ESDScreen::Select);
+			return true;
+		}), Again));
+	}
+#endif
+}
+
+void USDGameInstance::KeepSharedLooks()
+{
+#if !UE_BUILD_SHIPPING
+	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("sdloselooks"));   // (testing: as it was before)
+	if (bOff)
+	{
+		return;
+	}
+#endif
+	for (TObjectIterator<UMaterialParameterCollection> It; It; ++It)
+	{
+		if (!It->IsTemplate() && !SharedLooks.Contains(*It))
+		{
+			SharedLooks.Add(*It);
+			UE_LOG(LogTemp, Log, TEXT("[SD] kept: %s (id %s)"), *It->GetPathName(), *It->StateId.ToString());
+		}
+	}
 }
 
 void USDGameInstance::Shutdown()
 {
+	FCoreUObjectDelegates::GetPreGarbageCollectDelegate().Remove(BeforeCleaning);
+	for (const FTSTicker::FDelegateHandle& Ticker : TestTickers)
+	{
+		FTSTicker::RemoveTicker(Ticker);
+	}
+	TestTickers.Reset();
 	if (Loading)
 	{
 		Loading->Stop();

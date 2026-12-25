@@ -16,8 +16,8 @@ Fight::Fight(const KombatLibrary& lib, const std::string& left, const std::strin
 
 void Fight::step(const FrameInput& left, const FrameInput& right) {
     events_.clear();
-    at(0).readInput(left, hitstop_ == 0);
-    at(1).readInput(right, hitstop_ == 0);
+    at(0).readInput(awake_[1] < 0 ? left : FrameInput{}, hitstop_ == 0);
+    at(1).readInput(awake_[0] < 0 ? right : FrameInput{}, hitstop_ == 0);
     ++frame_;
     if (hitstop_ > 0) {   // frozen on a blow: presses are remembered, nothing moves
         --hitstop_;
@@ -25,6 +25,9 @@ void Fight::step(const FrameInput& left, const FrameInput& right) {
     }
     for (int i = 0; i < 2; ++i)
         if (at(i).linking()) at(1 - i).keepReeling();   // a kombo goes on: the body waits for its next blow
+    for (int i = 0; i < 2; ++i)   // one that is not to be executed: the blow only sends it down to get up again
+        if (at(1 - i).terms().mercy && at(1 - i).executionOpen() && at(i).pressed(kAttackButtons)) at(1 - i).riseAgain();
+    resolveDoom();
     at(0).update();
     at(1).update();
     resolvePaired();
@@ -42,6 +45,7 @@ void Fight::step(const FrameInput& left, const FrameInput& right) {
     for (int i = 0; i < 2; ++i) {
         std::size_t k = static_cast<std::size_t>(i);
         Finish now = at(i).finish();
+        if (now != lastFinish_[k] && now == Finish::Alive) lastFinish_[k] = now;   // (Fighter::riseAgain)
         if (now != lastFinish_[k]) {
             FightEvent e;
             e.attacker = 1 - i;
@@ -54,6 +58,23 @@ void Fight::step(const FrameInput& left, const FrameInput& right) {
             lastFinish_[k] = now;
         }
     }
+}
+
+std::uint32_t Fight::checksum() const {
+    std::uint32_t h = 2166136261u;
+    const auto add = [&h](std::int64_t v) {
+        for (int i = 0; i < 8; ++i) h = (h ^ static_cast<std::uint8_t>(v >> (8 * i))) * 16777619u;
+    };
+    add(hitstop_);
+    for (const auto& f : fighters_) {
+        add(std::llround(f->x() * 1000.0));
+        add(std::llround(f->y() * 1000.0));
+        add(f->facing());
+        add(f->health());
+        add(f->meter());
+        for (const char* c = f->stateName(); *c; ++c) add(*c);
+    }
+    return h;
 }
 
 int Fight::winner() const {
@@ -213,8 +234,8 @@ void Fight::resolvePaired() {
             continue;
         }
         if (kind == PairedKind::Fatality) {
-            d.setFinished();
-            a.setExecutionsDone(a.executionsDone() + 1);
+            execute(i, *p);
+            continue;
         }
         const double t = p->behindAt >= 0.0 ? std::max(0.0, p->behindAt - p->vanish * kFrameTime)
                                             : p->start + p->startup * kFrameTime;
@@ -222,8 +243,53 @@ void Fight::resolvePaired() {
     }
 }
 
+// The one last kill, from wherever the two stand
+void Fight::execute(int attacker, const Paired& p) {
+    at(1 - attacker).setFinished();
+    at(attacker).setExecutionsDone(at(attacker).executionsDone() + 1);
+    const double t = p.behindAt >= 0.0 ? std::max(0.0, p.behindAt - p.vanish * kFrameTime) : p.start + p.startup * kFrameTime;
+    takeHold(attacker, p, PairedKind::Fatality, t, "");
+}
+
+void Fight::awaken(int who) {
+    Fighter& a = at(who);
+    Fighter& d = at(1 - who);
+    const double side = a.x() <= d.x() ? -1.0 : 1.0;
+    a.awaken(side * kAwakeApart / 2);
+    d.standReady(-side * kAwakeApart / 2);
+    a.faceTowards(d.x());
+    d.faceTowards(a.x());
+    lastX_ = {at(0).x(), at(1).x()};
+    hitstop_ = 0;
+    ender_ = {};
+    awake_[static_cast<std::size_t>(who)] = 0;
+}
+
+// An execution nobody was dazed for (FightTerms::doom, awakens): as soon as the one who does it has its hands free and
+// both are on the floor
+void Fight::resolveDoom() {
+    for (int i = 0; i < 2; ++i) {
+        Fighter& a = at(i);
+        Fighter& d = at(1 - i);
+        int& since = awake_[static_cast<std::size_t>(i)];
+        if (a.finish() != Finish::Alive || d.finish() != Finish::Alive || a.pairedVictim() || d.pairedVictim()) continue;
+        bool now = a.terms().doom > 0.0 && (d.health() <= d.maxHealth() * a.terms().doom || d.fought() >= FightTerms::kDoomAfter);
+        if (since >= 0) {
+            since = a.pressed(kAttackButtons) ? kPatience : since + 1;
+            now |= since >= kPatience;
+        }
+        const Paired* p = now ? a.pairedMove(PairedKind::Fatality) : nullptr;
+        if (p && a.canAct() && !a.airborne() && !d.airborne()) {
+            execute(i, *p);
+            return;
+        }
+    }
+}
+
 // How far both are moved along the stage for the move to have room between the walls, from clip time t till `last`
-double Fight::roomFor(const Paired& p, double t, double last, double origin, int facing, double width) const {
+// (`stand`: and for the attacker to stand that far on its own side of the victim afterwards. Without that room it would step
+// over the body on the floor, back to the side it came from)
+double Fight::roomFor(const Paired& p, double t, double last, double origin, int facing, double width, bool centred, double stand) const {
     const double edge = stageHalf_ - width;
     double lo = 1e9, hi = -1e9;
     auto within = [&](double x) { lo = std::min(lo, x); hi = std::max(hi, x); };
@@ -235,7 +301,8 @@ double Fight::roomFor(const Paired& p, double t, double last, double origin, int
         if (at >= last) break;
         victim += (p.fromBehind ? 1 : -1) * p.flung(at) * lib_.clipTravel(p.victim, std::min(at, p.victim.to), std::min(at + kLook, p.victim.to));
     }
-    if (hi - lo > 2 * edge) return -(hi + lo) / 2;   // (too long for the stage: in the middle of it)
+    if (stand > 0.0) within(origin + facing * (victim - stand));
+    if (centred || hi - lo > 2 * edge) return -(hi + lo) / 2;   // (an execution, or too long for the stage: in the middle of it)
     return lo < -edge ? -edge - lo : hi > edge ? edge - hi : 0.0;
 }
 
@@ -252,10 +319,11 @@ void Fight::takeHold(int attacker, const Paired& p, PairedKind kind, double t, c
     // are moved out of it, the victim pushed off the wall so that there is room behind its back)
     const double origin = behind ? d.x() - a.facing() * ahead : a.x() - a.facing() * come;
     const double place = origin + a.facing() * ahead;
-    // an execution, which cuts to its own camera, has the room it needs at once. A throw is seen to begin where they
+    // an execution, which cuts to its own camera, is in the middle of the stage at once. A throw is seen to begin where they
     // stood: only what its first picture needs, and the rest little by little until its last blow
     const double end = std::max(p.attacker.to, p.victim.to);
-    const double whole = roomFor(p, t, end, origin, a.facing(), d.data().width);
+    const double whole = roomFor(p, t, end, origin, a.facing(), d.data().width, kind == PairedKind::Fatality,
+        kind == PairedKind::Fatality ? 0.0 : a.data().width + d.data().width + 8.0);
     const double back = kind == PairedKind::Fatality ? whole : roomFor(p, t, t, origin, a.facing(), d.data().width);
     const int settle = kind == PairedKind::Fatality ? 0 : kind == PairedKind::Ender ? kEnderSettle : kThrowSettle;
     const double off = place + back - d.x();
@@ -307,9 +375,11 @@ void Fight::breakThrow(int attacker) {
 void Fight::dealPairedDamage() {
     for (int i = 0; i < 2; ++i) {
         std::vector<PairedBlow>& out = at(i).outgoingBlows();
-        for (const auto& [damage, quick, last] : out) {
+        for (const auto& [planned, quick, last, cut] : out) {
             Fighter& d = at(1 - i);
+            const int damage = static_cast<int>(std::lround(planned * at(i).terms().deals * at(i).terms().throws * d.terms().takes));
             d.takeDamage(damage);
+            at(i).heal(static_cast<int>(damage * at(i).terms().leech));
             at(i).addMeter(5);
             std::size_t ai = static_cast<std::size_t>(i);
             combo_[ai] += 1;
@@ -323,6 +393,7 @@ void Fight::dealPairedDamage() {
             e.z = 110.0;
             e.paired = true;
             e.last = last;
+            e.cut = cut;
             e.hitstop = quick ? 2 : 6;   // each blow of a throw lands heavy, but for those of a flurry
             hitstop_ = std::max(hitstop_, e.hitstop);
             emit(e);
@@ -398,6 +469,8 @@ void Fight::checkHits() {
             e.hitstop = e.perfect ? kPerfectStop : std::min(2, hit.hitstop);   // MK: a blocked blow barely stops
             a.addMeter(3);
             d.takeBlock(hit, e.perfect);
+            if (e.perfect) d.heal(d.terms().perfectHeal);
+            else d.takeChip(static_cast<int>(std::lround(hit.damage * a.terms().chip * a.power() * d.terms().takes)));
         } else {
             bool chained = d.inCombo();
             combo_[ai] = chained ? combo_[ai] + 1 : 1;
@@ -408,7 +481,8 @@ void Fight::checkHits() {
             e.punish = !chained && c.phase == 3;
             if (e.counter) scale *= 1.2;
             else if (e.punish) scale *= 1.1;
-            scale *= a.boostPower();
+            if (e.counter || e.punish) scale *= a.terms().counters;
+            scale *= a.power() * d.terms().takes;
             // the last blow of a string that landed whole, or of an enhanced special: a close-up shot every time
             // (a combo that worked), or the string's ender, once a round
             const bool last = c.attack->more.empty() ? c.hit == &c.attack->hit : c.hit == &c.attack->more.back();
@@ -448,6 +522,7 @@ void Fight::checkHits() {
                 dealt.hitstun = std::min(dealt.hitstun, free + a.lib().rules().hitAdvantage);
             if (e.counter) dealt.hitstun += 8;   // a Kounter leaves it reeling longer
             d.takeHit(dealt);
+            a.heal(static_cast<int>(dealt.damage * a.terms().leech));
             a.addMeter(6);
             comboDamage_[ai] += dealt.damage;
             e.type = dealt.launch > 0.0 ? FightEvent::Type::Launch

@@ -1,4 +1,5 @@
-"""Makes /Game/SD/Materials/M_BoostAura: the rim of a body, drawn as light, pushed out of it and wavering (USDBoostAura).
+"""Makes the boost's look (USDBoostAura), drawn on copies of a body pushed out of it and wavering:
+/Game/SD/Materials/M_BoostAura, the rim drawn as light.
 Run it with the editor's -run=pythonscript."""
 import unreal
 

@@ -270,10 +270,7 @@ TEST("systems: throw pressed just after the grab breaks it off, and both stagger
 
 TEST("systems: a throw moves the other one the way the stick is pushed, whichever side it stands on") {
     for (const std::string id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
-        // (these have no recording of a throw to the back yet: theirs go forward as well)
-        const bool noBack = id == "murdock" || id == "knight" || id == "cyborg";
         for (const bool back : {false, true}) {
-            if (back && noBack) continue;
             for (const int thrower : {0, 1}) {   // from the left, and from the right
                 Fight fight(kombat(), thrower == 0 ? id : "murdock", thrower == 0 ? "murdock" : id, kClose);
                 FrameInput in[2];
@@ -285,8 +282,31 @@ TEST("systems: a throw moves the other one the way the stick is pushed, whicheve
                 for (int f = 0; f < 400; ++f) fight.step({}, {});
                 const double a = fight.fighter(thrower).x(), v = fight.fighter(1 - thrower).x();
                 CHECK(fight.fighter(1 - thrower).health() < fight.fighter(1 - thrower).data().health);
-                CHECK((v - stood) * stick > 100.0);   // it was moved that way
+                // it was moved that way (or, held from behind, sinks down about where it stood: only the sides change)
+                if (!(back && (id == "murdock" || id == "cyborg" || id == "knight"))) CHECK((v - stood) * stick > 100.0);
                 CHECK((v - a) * stick > 0.0);         // and is on that side now
+            }
+        }
+    }
+}
+
+TEST("systems: a throw to the back changes the sides against either wall as well") {
+    for (const std::string id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
+        for (const int wall : {-1, 1}) {
+            for (const int thrower : {0, 1}) {
+                Fight fight(kombat(), thrower == 0 ? id : "murdock", thrower == 0 ? "murdock" : id, kClose);
+                FrameInput in[2];
+                in[0].x = in[1].x = wall;
+                for (int f = 0; f < 400; ++f) fight.step(in[0], in[1]);   // both walk to that wall
+                in[0].x = in[1].x = 0;
+                for (int f = 0; f < 10; ++f) fight.step({}, {});
+                const Fighter &a = fight.fighter(thrower), &v = fight.fighter(1 - thrower);
+                const double before = v.x() - a.x();
+                in[thrower].x = before > 0.0 ? -1 : 1;
+                in[thrower].held = kThrow;
+                fight.step(in[0], in[1]);
+                for (int f = 0; f < 400; ++f) fight.step({}, {});
+                if (v.health() < v.data().health) CHECK((v.x() - a.x()) * before < 0.0);   // (one out of its reach stays where it is)
             }
         }
     }
@@ -491,7 +511,7 @@ const KombatLibrary& withEnder() {
         std::string moves = read("/kombat.json");
         const std::string steps = "\"steps\":";
         moves.insert(moves.find(steps, moves.find("\n    \"murdock\": {")),
-            "\"ender\": {\"attacker\": {\"clip\": \"PA_F14\"}, \"victim\": {\"clip\": \"PA_F14_Hit\"}, "
+            "\"ender\": {\"attacker\": {\"clip\": \"PA_F12\"}, \"victim\": {\"clip\": \"PA_F12_Hit\"}, "
             "\"start\": 0.15, \"distance\": 140, \"hits\": [[1.2, 60]]}, ");
         return KombatLibrary::load(sd::JsonValue::parse(moves), sd::JsonValue::parse(read("/kombat_clips.json")));
     }();
@@ -598,10 +618,10 @@ TEST("systems: a throw by the wall moves both off it, so the two stay as far apa
     a.fight.fighter(1).setX(edge);
     a.fight.fighter(0).setX(edge - 90.0);
     a.wait(2);
-    a.pressButtons(kThrow, -1);
+    a.pressButtons(kThrow, 1);
     a.wait(Fight::kThrowSettle + 8);
     CHECK_EQ(a.count(FightEvent::Type::Throw), 1);
-    const Paired& p = a.fight.fighter(0).data().throwBack;
+    const Paired& p = a.fight.fighter(0).data().throwForward;
     const double t = a.fight.fighter(0).anim().time;
     const double want = p.distance - kombat().clipTravel(p.attacker, 0.0, t) - kombat().clipTravel(p.victim, 0.0, t);
     CHECK(std::abs(a.fight.fighter(1).x() - a.fight.fighter(0).x() - want) < 3.0);

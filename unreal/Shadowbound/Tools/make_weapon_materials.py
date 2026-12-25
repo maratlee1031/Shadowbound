@@ -7,6 +7,8 @@
 # - M_Knife: black steel with a hexagon pattern, a ground edge, a knurled grip
 # - M_KnightSword, M_KnightShield: bright steel with an inlaid golden knot, blue enamel
 #   UnrealEditor-Cmd Shadowbound.uproject -run=pythonscript -script=Tools/make_weapon_materials.py -unattended
+import os
+
 import unreal
 
 PATH = '/Game/SD/Materials'
@@ -123,13 +125,13 @@ if (s < 8.4)
     float warp = T.fbm(q + 2.2 * T.noise(q * 0.8));
     float layers = 0.5 + 0.5 * sin(warp * 24.0 + s * 0.6);
     layers = smoothstep(0.25, 0.75, layers);
-    color = lerp(float3(0.075, 0.06, 0.10), float3(0.50, 0.46, 0.58), layers);
+    color = lerp(float3(0.085, 0.07, 0.06), float3(0.54, 0.49, 0.45), layers);
     rough = lerp(0.46, 0.27, layers); high = 0.004 * layers;
     float ground = 1.0 - smoothstep(0.20, 0.23, v);                               // the edge
-    color = lerp(color, float3(0.74, 0.72, 0.80), ground); rough = lerp(rough, 0.20 + 0.1 * T.noise(float3(x * 4.0, 0, s * 30.0)), ground);
+    color = lerp(color, float3(0.78, 0.74, 0.70), ground); rough = lerp(rough, 0.20 + 0.1 * T.noise(float3(x * 4.0, 0, s * 30.0)), ground);
     color = lerp(color, 0.95, T.stroke(v - 0.225, 0.02));
     float groove = T.band(v, 0.76, 0.88, 0.02) * T.band(s, -8.5, 7.0, 0.1);
-    color = lerp(color, float3(0.09, 0.02, 0.17), groove); high -= 0.05 * groove;
+    color = lerp(color, float3(0.20, 0.075, 0.02), groove); high -= 0.05 * groove;
 }
 else if (s < 9.55 || s > 13.75)                                                   // the guard and the grip's end
 {
@@ -141,7 +143,7 @@ else                                                                            
     float turn = s * 1.7 + 0.55 * x * sign(P.y);
     float seam = T.stroke(frac(turn) - 0.5, 0.09);
     float skin = T.fbm(P * float3(9.0, 9.0, 9.0));
-    color = lerp(float3(0.060, 0.030, 0.075) * (0.6 + 0.9 * skin), 0.006, seam); metal = 0.0; rough = 0.55 + 0.2 * skin;
+    color = lerp(float3(0.070, 0.038, 0.022) * (0.6 + 0.9 * skin), 0.006, seam); metal = 0.0; rough = 0.55 + 0.2 * skin;
     high = 0.03 * skin - 0.12 * seam + 0.05 * abs(sin(frac(turn) * 3.14159));
 }
 '''
@@ -156,7 +158,7 @@ if (s < -6.25)
     color = float3(0.045, 0.050, 0.055) + 0.22 * smoothstep(0.35, 0.75, scratches); rough = 0.36 + 0.15 * scratches;
     float cells = T.hex(float2(s, z) * 1.15);
     float lines = (1.0 - smoothstep(0.03, 0.07, cells)) * T.band(v, 0.50, 0.93, 0.02) * T.band(s, -23.0, -7.4, 0.6);
-    color = lerp(color, float3(0.30, 0.42, 0.38), lines); high = -0.05 * lines;
+    color = lerp(color, float3(0.44, 0.35, 0.18), lines); high = -0.05 * lines;
     float ground = 1.0 - smoothstep(0.385, 0.40, v);                              // the edge, ground across
     float across = T.noise(float3(0, s * 14.0, z * 0.6));
     color = lerp(color, 0.50 + 0.25 * across, ground); rough = lerp(rough, 0.24 + 0.12 * across, ground); high = lerp(high, 0.01 * across, ground);
@@ -219,30 +221,31 @@ else                                                                            
 SHIELD = '''
 float r = length(P.xy), a = atan2(P.y, P.x);
 float blows = T.fbm(P * 0.55);
+float3 pale = float3(0.80, 0.80, 0.79) * (0.82 + 0.25 * blows);                   // black and white: silvered steel on black
 if (FRONT)
 {
-    color = float3(0.40, 0.42, 0.46) * (0.65 + 0.6 * blows); rough = 0.30 + 0.15 * blows; high = 0.10 * T.noise(P * 0.9);
-    float field = T.band(r, 8.2, 23.2, 0.08);                                     // blue enamel, eight golden rays on it
+    color = float3(0.10, 0.10, 0.105) * (0.65 + 0.6 * blows); rough = 0.30 + 0.15 * blows; high = 0.10 * T.noise(P * 0.9);
+    float field = T.band(r, 8.2, 23.2, 0.08);                                     // black enamel, eight white rays on it
     float ray = abs(frac(a / 6.2831853 * 8.0) - 0.5) * 2.0;                       // 1 at a ray's middle
     float rays = smoothstep(0.0, 0.05, ray - 0.35 - 0.62 * (r - 8.2) / 15.0);
-    color = lerp(color, float3(0.012, 0.035, 0.12) * (0.7 + 0.7 * blows), field); rough = lerp(rough, 0.26, field); metal = lerp(metal, 0.3, field);
-    color = lerp(color, gold * 1.1, field * rays); metal = lerp(metal, 1.0, field * rays); high += 0.12 * field * rays;
-    float braid = T.knot(a * 14.0, (r - 26.9) / 2.5, 0.24) * T.band(r, 24.0, 29.8, 0.1);   // a golden knot round it
+    color = lerp(color, float3(0.008, 0.008, 0.009) * (0.7 + 0.7 * blows), field); rough = lerp(rough, 0.26, field); metal = lerp(metal, 0.3, field);
+    color = lerp(color, pale * 1.1, field * rays); metal = lerp(metal, 1.0, field * rays); high += 0.12 * field * rays;
+    float braid = T.knot(a * 14.0, (r - 26.9) / 2.5, 0.24) * T.band(r, 24.0, 29.8, 0.1);   // a white knot round it
     float dark = T.band(r, 24.0, 29.8, 0.1);
-    color = lerp(color, lerp(float3(0.05, 0.055, 0.07), gold * 1.2, braid), dark); rough = lerp(rough, lerp(0.5, 0.28, braid), dark);
+    color = lerp(color, lerp(float3(0.012, 0.012, 0.013), pale * 1.2, braid), dark); rough = lerp(rough, lerp(0.5, 0.28, braid), dark);
     high += dark * (0.14 * braid - 0.1);
     float rings = max(max(T.stroke(r - 8.2, 0.35), T.stroke(r - 23.6, 0.3)), T.stroke(r - 30.2, 0.3));
-    color = lerp(color, gold * 1.25, rings); metal = lerp(metal, 1.0, rings); rough = lerp(rough, 0.25, rings); high += 0.15 * rings;
+    color = lerp(color, pale * 1.25, rings); metal = lerp(metal, 1.0, rings); rough = lerp(rough, 0.25, rings); high += 0.15 * rings;
     float star = smoothstep(0.0, 0.05, 0.62 - r / 8.0 + 0.30 * cos(a * 8.0));
-    color = lerp(color, gold, star * step(r, 8.0)); high += 0.1 * star * step(r, 8.0);
+    color = lerp(color, pale, star * step(r, 8.0)); high += 0.1 * star * step(r, 8.0);
     float along = (frac(a / 6.2831853 * 24.0) - 0.5) * 6.2831853 / 24.0 * 32.4;   // rivets round the rim
     float rivet = length(float2(along, r - 32.4));
-    color = lerp(color, gold * 1.2, 1.0 - smoothstep(0.75, 0.85, rivet)); high += 0.5 * sqrt(saturate(1.0 - rivet * rivet / 0.72));
+    color = lerp(color, pale * 1.2, 1.0 - smoothstep(0.75, 0.85, rivet)); high += 0.5 * sqrt(saturate(1.0 - rivet * rivet / 0.72));
 }
 else                                                                              // the back: leather
 {
     float skin = T.fbm(P * 1.6);
-    color = float3(0.06, 0.032, 0.02) * (0.6 + 0.9 * skin); metal = 0.0; rough = 0.65; high = 0.04 * skin;
+    color = float3(0.022, 0.022, 0.023) * (0.6 + 0.9 * skin); metal = 0.0; rough = 0.65; high = 0.04 * skin;
     float iron = smoothstep(30.0, 30.3, r) + step(0.5, P.z - 2.5);
     color = lerp(color, 0.22, saturate(iron)); metal = saturate(iron); rough = lerp(rough, 0.4, saturate(iron));
 }
@@ -292,4 +295,5 @@ def make(name, code):
 
 
 for name, code in (('M_Katana', KATANA), ('M_DualBlade', DUAL), ('M_Knife', KNIFE), ('M_KnightSword', SWORD), ('M_KnightShield', SHIELD)):
-    make(name, code)
+    if os.environ.get('SD_ONLY', name) == name:   # (SD_ONLY=M_KnightShield: only that one)
+        make(name, code)

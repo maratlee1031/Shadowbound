@@ -1,8 +1,8 @@
 {
-  "murdock": {"glow": "2E8BFF", "taunt": "Frank_FS3_Provoke", "idle": "MT_idle01_normal"},
-  "twinblast": {"glow": "A35CFF", "idle": "AS_Idle_Seq", "taunt": "ANIM_equip_equip01"},
-  "oni": {"glow": "FF4426", "closeUpLift": 8, "taunt": "Nodachi_AS_Buff_Seq", "idle": "Frank_RPG_Katana_Stance1_Idle", "hostIdle": "Frank_Sword2_Equip_Idle"},
-  "cyborg": {"glow": "2CFFB0", "taunt": "Dagger_Rogue_taunt1", "idle": "Frank_RPG_Assassin_Equip_Idle"},
-  "monk": {"glow": "FFB020", "closeUpLift": 6, "taunt": "Kungfu_Idle_to_Idle_Combat_Seq", "idle": "Kungfu_Idle_Seq"},
-  "knight": {"glow": "DCE6FF", "taunt": "Frank_RPG_Warrior_Equip", "idle": "Frank_RPG_Warrior_Idle"}
+  "murdock": {"clash": "Boxer_combo_01_3", "clashAt": 0.57, "glow": "4C86D9", "taunt": "Frank_FS3_Provoke", "win": "Boxer_taunt_02", "winFrom": 2.1, "winTo": 2.35, "idle": "MT_idle01_normal"},
+  "twinblast": {"clash": "AS_Combo_Attack_05_01_Seq", "clashAt": 0.367, "glow": "E07A2C", "idle": "AS_Idle_Seq", "taunt": "ANIM_equip_equip01"},
+  "oni": {"clash": "Nodachi_AS_Combo_Attack_02_04_Seq", "clashAt": 0.483, "glow": "D4182A", "closeUpLift": 8, "taunt": "Nodachi_AS_Buff_Seq", "idle": "Frank_RPG_Katana_Stance1_Idle", "hostIdle": "Frank_Sword2_Equip_Idle"},
+  "cyborg": {"clash": "Dagger_Rogue_attack5", "clashAt": 0.417, "glow": "D9A844", "taunt": "Dagger_Rogue_taunt1", "winFrom": 2.0, "winTo": 2.4, "idle": "Frank_RPG_Assassin_Equip_Idle"},
+  "monk": {"clash": "Kungfu_Attack_02_Seq", "clashAt": 0.4, "glow": "5CC6D6", "closeUpLift": 6, "taunt": "Kungfu_Idle_to_Idle_Combat_Seq", "idle": "Kungfu_Idle_Seq"},
+  "knight": {"clash": "Protector_Attack07", "clashAt": 0.583, "glow": "DCE6FF", "taunt": "Frank_RPG_Warrior_Equip", "idle": "Frank_RPG_Warrior_Idle"}
 }

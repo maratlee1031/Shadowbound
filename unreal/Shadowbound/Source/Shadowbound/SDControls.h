@@ -58,6 +58,9 @@ public:
 	bool IsKeys(int32 Device) const { return Device >= Pads.Num(); }
 	ESDPadKind DeviceKind(int32 Device) const { return Devices.All()[Device]->Kind(); }   // (a pad's)
 	FString DeviceName(int32 Device) const;
+	int32 PadCount() const { return Pads.Num(); }
+	const FSDPadDevice& Pad(int32 Device) const { return *Devices.All()[Device]; }   // (a pad's)
+	bool PadHeldNow(int32 Device) const { return !IsKeys(Device) && (Pads[Device].Down != 0 || Pads[Device].Push != 0); }
 	// whose it is: 0 or 1, or -1 for nobody's
 	int32 SideOf(int32 Device) const;
 	// it was pushed left or right just now (-1, 1; 0: neither)

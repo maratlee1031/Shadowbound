@@ -120,7 +120,7 @@ bool USDResultWidget::OnMenuInput(int32 Player, ESDMenuInput Input)
 	// not before the words are there (a button still held from the fight's end)
 	if (Time < kShowAt + kFadeIn * 0.5f)
 	{
-		return true;
+		return false;
 	}
 	switch (Input)
 	{

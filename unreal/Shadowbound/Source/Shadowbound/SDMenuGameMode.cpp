@@ -1,9 +1,11 @@
 #include "SDMenuGameMode.h"
+#include "SDSounds.h"
 
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "SDControls.h"
+#include "SDPictures.h"
 #include "UnrealClient.h"
 
 #include "Camera/CameraActor.h"
@@ -58,6 +60,11 @@ void ASDMenuGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	Screen = CreateScreen();
+	if (USDSounds* Sounds = USDSounds::Get(this))
+	{
+		Sounds->Duck(1.f);
+		Sounds->Music(TEXT("menu"));
+	}
 	// -sdnowarm (testing): no waiting
 	bWarm = FParse::Param(FCommandLine::Get(), TEXT("sdnowarm"));
 	WarmShown = bWarm ? kWarmFade : 0.f;
@@ -126,7 +133,9 @@ void ASDMenuGameMode::Tick(float DeltaSeconds)
 void ASDMenuGameMode::PressForTest()
 {
 	static const TCHAR* const Names[] = {TEXT("up"), TEXT("down"), TEXT("left"), TEXT("right"), TEXT("ok"), TEXT("back"), TEXT("lb"), TEXT("rb")};
-	constexpr int32 kEvery = 45;   // frames
+	int32 Every = 45;   // frames (-sdpressevery=)
+	FParse::Value(FCommandLine::Get(), TEXT("sdpressevery="), Every);
+	Every = FMath::Max(4, Every);
 	FString Text;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("sdpress="), Text, false))
 	{
@@ -134,8 +143,8 @@ void ASDMenuGameMode::PressForTest()
 	}
 	TArray<FString> Presses;
 	Text.ParseIntoArray(Presses, TEXT(","));
-	const int32 At = ++TestFrames / kEvery - 1;
-	const int32 Into = TestFrames % kEvery;
+	const int32 At = ++TestFrames / Every - 1;
+	const int32 Into = TestFrames % Every;
 	if (At > Presses.Num())
 	{
 		FPlatformMisc::RequestExit(false, TEXT("SD presses done"));
@@ -145,11 +154,11 @@ void ASDMenuGameMode::PressForTest()
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); ++i)
 			if (Presses[At] == Names[i]) OnMenuInput(0, ESDMenuInput(i));
 	}
-	else if (Into == kEvery - 3)
+	else if (Into == Every - 3)
 	{
 		FString Folder = FPaths::ProjectSavedDir() / TEXT("Shots");
 		FParse::Value(FCommandLine::Get(), TEXT("sdshotdir="), Folder);
-		FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("m%02d.png"), At + 1), true, false);
+		FSDPictures::Take(Folder / FString::Printf(TEXT("m%02d.png"), At + 1), true);
 	}
 }
 
@@ -166,9 +175,9 @@ void ASDMenuGameMode::ReadPlayer(int32 Player)
 
 void ASDMenuGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 {
-	if (Screen)
+	if (Screen && Screen->OnMenuInput(Player, Input))
 	{
-		Screen->OnMenuInput(Player, Input);
+		USDSounds::Menu(this, Input);
 	}
 }
 

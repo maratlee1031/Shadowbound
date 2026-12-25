@@ -1,4 +1,5 @@
 #include "SDLookAsideAnimInstance.h"
+#include "SDShoulderPlate.h"
 
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
@@ -55,6 +56,7 @@ bool FSDLookAsideProxy::Evaluate(FPoseContext& Output)
 	}
 	FAnimationPoseData Data(Output);
 	Clip->GetAnimationPose(Data, FAnimExtractContext(double(Time), false));
+	FSDShoulderPlate::Apply(Output);
 
 	// the turn, shared by the top of the spine, the neck and the head, about the mesh's up axis (each bone's
 	// share turns it in its parent's frame as the pose stood before any of this)

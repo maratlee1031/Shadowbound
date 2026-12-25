@@ -467,12 +467,11 @@ std::string MoveGuide::titleFor(const std::string& attack, const std::string& in
 void LessonPlayback::start(const MoveLesson* lesson) {
     lesson_ = lesson;
     time_ = 0.0;
-    slow_ = true;
 }
 
 double LessonPlayback::passSeconds() const {
     if (!lesson_) return 0.0;
-    return (lesson_->pressFrames() + kHold) * kFrameTime / (slow_ ? kSlow : 1.0);
+    return (lesson_->pressFrames() + kHold) * kFrameTime / kPace;
 }
 
 void LessonPlayback::advance(double seconds) {
@@ -480,13 +479,12 @@ void LessonPlayback::advance(double seconds) {
     time_ += seconds;
     while (time_ >= passSeconds() + kRest) {
         time_ -= passSeconds() + kRest;
-        slow_ = !slow_;
     }
 }
 
 const PressMoment* LessonPlayback::moment() const {
     if (!lesson_ || time_ >= passSeconds()) return nullptr;
-    const int frame = static_cast<int>(std::floor(time_ / kFrameTime * (slow_ ? kSlow : 1.0)));
+    const int frame = static_cast<int>(std::floor(time_ / kFrameTime * kPace));
     return lesson_->momentAt(frame);
 }
 

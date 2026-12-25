@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
 #include "SDGameInstance.generated.h"
 
@@ -27,6 +28,8 @@ struct FSDMatchSetup
 	bool bVersusCpu = true;    // the right side is played by the computer
 	bool bPractice = false;    // lessons: the right side is a dummy that never runs out of health (a list of the moves, a pad showing how to do each)
 	bool bTutorial = false;    // ... the beginners' course instead of the list
+	bool bSolo = false;        // a Story or Endless fight (USDStoryMode has the rest)
+	bool bOnline = false;      // against someone on another computer (USDOnline has the rest)
 	int32 CpuLevel = 1;        // 0 easy, 1 normal, 2 hard
 	int32 RoundsToWin = 2;     // best of three
 	int32 RoundSeconds = 90;
@@ -103,6 +106,8 @@ public:
 
 	// the title's "press any button" has been passed (it shows only when the game starts, not on coming back)
 	bool bPastPressScreen = false;
+	// the title's page to open on coming back to it ("story"; empty: the menu)
+	FString TitlePage;
 
 	// every character in data/kombat.json the player can pick, in id order (read once, then kept)
 	const TArray<FSDCharacterInfo>& GetRoster();
@@ -119,4 +124,14 @@ private:
 	bool bHasSetup = false;
 	TSharedPtr<FSDLoadingScreen> Loading;   // the black screen over a change of map
 	TArray<FSDCharacterInfo> Roster;
+	TArray<FTSTicker::FDelegateHandle> TestTickers;
+
+	// Every character pack brings its own copy of one small file of numbers its materials read (the light round a
+	// body's edge, the flash of a hit), and all the copies carry the same id. The engine finds them by that id: when
+	// the copy of a fighter who isn't in the match is thrown away, the ones still in use lose their numbers with it,
+	// the clothes change colour and flash, and the game crashes. So a copy once read is never thrown away.
+	void KeepSharedLooks();
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<class UMaterialParameterCollection>> SharedLooks;
+	FDelegateHandle BeforeCleaning;
 };

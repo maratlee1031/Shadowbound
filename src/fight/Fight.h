@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <set>
 #include <string>
@@ -29,6 +30,7 @@ struct FightEvent {
     bool heavy = false;       // a heavy blow (HitInfo::heavy): the fight stands still on it longer
     bool paired = false;      // a blow of a move for two (a throw, an ender, a fatality)
     bool last = false;        // ... and the last one of it
+    bool cut = false;         // ... dealt with a blade, the data says so (false: not known)
     int frames = 0;           // Throw, Fatality: how long the two will be in it
 };
 
@@ -63,6 +65,11 @@ public:
     void addListener(FightListener* l) { listeners_.push_back(l); }
     double stageHalfWidth() const { return stageHalf_; }
     void setStageHalfWidth(double half);   // a narrower (or wider) place to fight in; both fighters are kept inside it
+    std::uint32_t checksum() const;   // a number of how the fight stands: two copies of the same fight have the same
+    // whoever is ready for it (Fighter::wakes) has its execution in its hands: the next attack pressed is it, from
+    // wherever they stand; not pressed for kPatience frames, it comes by itself. Both are back on their feet, apart, and
+    // the other one only stands there
+    void awaken(int who);
     int winner() const;   // the fighter who finished the other (0 / 1), or -1 while the fight goes on
 
     static constexpr double kComboScaling = 0.08;   // each hit after the first deals 8% less ...
@@ -80,6 +87,8 @@ public:
     static constexpr int kEnderSettle = 8;          // frames the two take into the ender's first pose ...
     static constexpr int kWallPush = 30;           // frames after a blow that a wall sends its knockback the other way
     static constexpr int kThrowSettle = 4;          // ... and into a throw's
+    static constexpr int kPatience = 300;
+    static constexpr double kAwakeApart = 300.0;   // cm
     static constexpr double kMaxApart = 480.0;      // the picture's edges are walls too: they never part further than it shows (cm)
 
 private:
@@ -88,7 +97,9 @@ private:
     void keepInPicture();
     void resolvePaired();
     void resolveEnders();
-    double roomFor(const Paired& p, double t, double last, double origin, int facing, double width) const;
+    void resolveDoom();
+    void execute(int attacker, const Paired& p);
+    double roomFor(const Paired& p, double t, double last, double origin, int facing, double width, bool centred = false, double stand = 0.0) const;
     void takeHold(int attacker, const Paired& p, PairedKind kind, double t, const std::string& name);
     void resolveEscapes();
     void breakThrow(int attacker);
@@ -109,6 +120,7 @@ private:
     std::vector<FightListener*> listeners_;
     int frame_ = 0;
     int hitstop_ = 0;
+    std::array<int, 2> awake_{-1, -1};          // frames since it awakened (< 0: it has not)
     double stageHalf_ = 750.0;                  // the walls
     std::array<double, 2> lastX_{0.0, 0.0};   // where they stood a frame ago
     std::array<Finish, 2> lastFinish_{Finish::Alive, Finish::Alive};

@@ -1,4 +1,5 @@
 #include "SDFightMenu.h"
+#include "SDSounds.h"
 
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -36,7 +37,10 @@ void ASDFightMenu::ReadPlayer(int32 Player)
 		// (a choice may have closed the menu or left the fight already)
 		if (Widget && !bLeaving && (Controls.Menu(Player, Input) || (Input == ESDMenuInput::Back && Controls.Start(Player))))
 		{
-			Widget->OnMenuInput(Player, Input);
+			if (Widget->OnMenuInput(Player, Input))
+			{
+				USDSounds::Menu(this, Input);
+			}
 			if (Input == ESDMenuInput::Back) return;
 		}
 	}

@@ -1,5 +1,6 @@
 #include "SDFightGameMode.h"
 
+#include "SDStain.h"
 #include "SDControls.h"
 
 #include "Camera/CameraActor.h"
@@ -12,6 +13,7 @@
 #include "Misc/Parse.h"
 #include "SDFightCamera.h"
 #include "SDFightFx.h"
+#include "SDFightSounds.h"
 #include "SDFightStage.h"
 #include "SDFiles.h"
 #include "SDPlaceStage.h"
@@ -21,13 +23,23 @@
 #include "SDHUD.h"
 #include "SDInputSources.h"
 #include "SDIntroShot.h"
+#include "SDWinShot.h"
+#include "SDOnline.h"
+#include "SDOnlineDesk.h"
 #include "SDPauseMenu.h"
 #include "SDResultMenu.h"
 #include "SDShowcaseFighter.h"
+#include "SDStoryMode.h"
+#include "SDStoryResult.h"
 
 #include <set>
 
 using namespace sd::fight;
+
+namespace
+{
+	constexpr double kSeenFor = 0.45;   // the last blow of an execution is seen so long before a story fight cuts away from it
+}
 
 ASDFightGameMode::ASDFightGameMode()
 {
@@ -37,7 +49,9 @@ ASDFightGameMode::ASDFightGameMode()
 	Events.Owner = this;
 	FightCamera = CreateDefaultSubobject<USDFightCamera>(TEXT("FightCamera"));
 	Effects = CreateDefaultSubobject<USDFightFx>(TEXT("Effects"));
+	Sounds = CreateDefaultSubobject<USDFightSounds>(TEXT("Sounds"));
 	IntroShot = CreateDefaultSubobject<USDIntroShot>(TEXT("IntroShot"));
+	WinShot = CreateDefaultSubobject<USDWinShot>(TEXT("WinShot"));
 }
 
 void ASDFightGameMode::BeginPlay()
@@ -57,6 +71,10 @@ void ASDFightGameMode::BeginPlay()
 		UE_LOG(LogTemp, Warning, TEXT("[SD] data: %s"), UTF8_TO_TCHAR(Problem.c_str()));
 	}
 
+	if (USDStoryMode* Solo = USDStoryMode::Get(this))
+	{
+		Solo->ReadCommandLine();
+	}
 	// the two characters: from the select screen when the game came through it (the command line still wins)
 	TUniquePtr<InputSource> Cpu;   // the computer, when it plays the right side
 	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
@@ -75,7 +93,9 @@ void ASDFightGameMode::BeginPlay()
 		if (GI->GetMatchSetup().bVersusCpu && !GI->GetMatchSetup().bPractice)
 		{
 			UE_LOG(LogTemp, Log, TEXT("[SD] the computer plays: %s"), UTF8_TO_TCHAR(CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel).name.c_str()));
-			Cpu = MakeUnique<CpuController>(CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel), static_cast<uint32>(FMath::Rand()));
+			const USDStoryMode* Solo = USDStoryMode::Get(this);
+			Cpu = MakeUnique<CpuController>(Solo && Solo->IsOn() ? CpuProfile::forSkill(Solo->Skill()) : CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel),
+				static_cast<uint32>(FMath::Rand()));
 		}
 	}
 	// -sdcpu=0..2: the computer on the right at that level (easy, normal, hard), from the editor too
@@ -92,7 +112,7 @@ void ASDFightGameMode::BeginPlay()
 		if (Chars.Split(TEXT(","), &L, &R)) { CharacterIds[0] = TCHAR_TO_UTF8(*L); CharacterIds[1] = TCHAR_TO_UTF8(*R); }
 	}
 	// the place (-sdstage=dojo|arena from the command line wins)
-	FString StageId = FSDPlace::Main;
+	StageId = FSDPlace::Main;
 	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
 	{
 		StageId = GI->GetMatchSetup().Stage;
@@ -125,6 +145,14 @@ void ASDFightGameMode::BeginPlay()
 		{
 			A->AddGlow(FLinearColor(FColor::FromHex(Light)));
 		}
+		if (const USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn() && (i == 1 ? Solo->IsShadow() : Solo->IsHeroShadow()))
+		{
+			A->TurnIntoShadow();
+		}
+		if (const USDStoryMode* Solo = i == 0 ? USDStoryMode::Get(this) : nullptr; Solo && Solo->IsOn())
+		{
+			FSDStain::Put(A->Shown(), Solo->Stains());
+		}
 		Fighters.Add(A);
 	}
 	// one thrown or executed plays the attacker's clip for it; and a few clips are shared, in another one's folder
@@ -145,7 +173,13 @@ void ASDFightGameMode::BeginPlay()
 	}
 
 	// the parts that show the fight
-	FightCamera->Begin(GetWorld(), Fighters, IntroShot);
+	FightCamera->Begin(GetWorld(), Fighters, IntroShot, WinShot);
+	FightCamera->SetLamps(StageLamps());
+	float Lift = Stage ? Stage->FilmLift() : 1.f;
+#if !UE_BUILD_SHIPPING
+	FParse::Value(FCommandLine::Get(), TEXT("sdlift="), Lift);
+#endif
+	FightCamera->SetFilmLift(Lift);
 	// a stage with a view of its own is filmed from there (-sdcloseview: the close side view on it, for testing)
 	FSDStageShot Shot;
 	if (Stage && Stage->GetShot(Shot) && !FParse::Param(FCommandLine::Get(), TEXT("sdcloseview")))
@@ -157,7 +191,9 @@ void ASDFightGameMode::BeginPlay()
 		A->OnTurned.AddUObject(FightCamera, &USDFightCamera::NoBlur);
 	}
 	Effects->Begin(GetWorld(), Fighters, FightCamera);
+	Sounds->Begin(Fighters, CharacterId(0), CharacterId(1), Effects, FightCamera);
 	IntroShot->Begin(Fighters);
+	WinShot->Begin(Fighters);
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		PC->SetViewTarget(FightCamera->GetCameraActor());
@@ -200,6 +236,18 @@ void ASDFightGameMode::BeginPlay()
 		TUniquePtr<FSDPadInput> P = MakeUnique<FSDPadInput>(0);
 		Pads[0] = P.Get();
 		Inputs[0] = MoveTemp(P);
+	}
+	// online: this player's buttons go to the side it is on, and both sides' come back from the room (StepFight)
+	if (USDOnline* Room = USDOnline::Get(this); Room && Room->InMatch() && SetupGI && SetupGI->GetMatchSetup().bOnline)
+	{
+		Online = Room;
+		if (Online->IsBot())
+		{
+			Pads[0] = nullptr;
+			Inputs[0] = MakeUnique<sd::fight::CpuController>(sd::fight::CpuProfile::normal(), uint32(FPlatformTime::Cycles()));
+		}
+		bSecondPlayer = false;
+		FSDControls::Get().SetTwoPlayers(false);
 	}
 	FString Script2;   // -sdscript2= (testing): the right side plays a script of its own
 	if (bScripted && FParse::Value(FCommandLine::Get(), TEXT("sdscript2="), Script2, false))
@@ -245,7 +293,11 @@ void ASDFightGameMode::BeginPlay()
 		}
 	}
 	// Start / Esc: the pause menu (not in the scripted or preview runs, which play themselves)
-	if (!bScripted && !Run.IsPreview())
+	if (Online)
+	{
+		Desk = GetWorld()->SpawnActor<ASDOnlineDesk>();
+	}
+	else if (!bScripted && !Run.IsPreview())
 	{
 		PauseMenu = GetWorld()->SpawnActor<ASDPauseMenu>();
 	}
@@ -262,8 +314,18 @@ void ASDFightGameMode::WantAll()
 		{
 			Preload.Want(Fighters[i]->PathOf(UTF8_TO_TCHAR(Clip.c_str())));
 		}
+		// (the opening shot's)
+		for (const TCHAR* Field : {TEXT("taunt"), TEXT("clash"), TEXT("win")})
+		{
+			const FString Shown = ASDShowcaseFighter::TextOf(CharacterId(i), Field);
+			if (!Shown.IsEmpty())
+			{
+				Preload.Want(Fighters[i]->PathOf(Shown));
+			}
+		}
 	}
 	USDFightFx::WantAll(Preload);
+	Sounds->WantAll(Preload);
 	USDAnnouncer::WantAll(Preload);
 	const FVector Seen(0.0, 0.0, 120.0);   // (the middle of the stage, before the fight's camera)
 	Preload.Start([this, Seen] { Effects->Rehearse(Seen); }, [this] { Effects->EndRehearsal(); });
@@ -281,13 +343,20 @@ void ASDFightGameMode::StartFight()
 		Fight->setStageHalfWidth(Stage->HalfWidth(Fight->stageHalfWidth()));
 	}
 	// who hears of the fight's events, in this order: the observers (HUD, rounds, announcer), then the
-	// camera, then the effects
+	// camera, then the effects and the sounds
+	if (USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn())
+	{
+		Solo->BeginRound(*Fight);   // its own rules for each side, and the goals counted
+	}
 	Fight->addListener(&Events);
 	Fight->addListener(FightCamera.Get());
 	Fight->addListener(Effects.Get());
+	Fight->addListener(Sounds.Get());
 	FightCamera->Watch(*Fight);
 	Effects->Watch(*Fight);
+	Sounds->Watch(*Fight);
 	IntroShot->Watch(*Fight);
+	WinShot->Watch(*Fight);
 	for (TUniquePtr<InputSource>& In : Inputs)
 	{
 		if (In)
@@ -336,7 +405,8 @@ void ASDFightGameMode::StartFight()
 		Fight->fighter(0).setExecutionsDone(Execution);
 	}
 	EndFrames = 0;
-	RoundFrame = 0;
+	RoundFrame = RunFrames = 0;
+	bFinishing = bRoundJoined = bRoundOpen = false;
 	ShowFight();
 	const FSDFightStatus Status = GetFightStatus();
 	for (ISDFightObserver* O : TArray<ISDFightObserver*>(Observers))   // (a copy: an observer may sign off meanwhile)
@@ -358,6 +428,7 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 	FSDFightStatus S;
 	S.bPaused = bPaused;
 	S.Frame = RoundFrame;
+	S.RunFrames = RunFrames;
 	if (!Fight)
 	{
 		return S;
@@ -369,11 +440,15 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 		FSDFighterStatus& Out = S.Fighters[i];
 		Out.Id = CharacterId(i);
 		Out.Name = UTF8_TO_TCHAR(F.data().name.c_str());
+		if (const USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn())
+		{
+			Out.Name = i == 1 ? Solo->RivalName(Out.Name) : Solo->HeroName(Out.Name);
+		}
 		Out.Health = F.health();
-		Out.MaxHealth = F.data().health;
+		Out.MaxHealth = F.maxHealth();
 		Out.Meter = F.meter();
 		Out.MeterPerBar = Fighter::kBar;
-		Out.MeterBars = Fighter::kMeterMax / Fighter::kBar;
+		Out.MeterBars = F.hasMeter() ? Fighter::kMeterMax / Fighter::kBar : 0;
 		Out.bDazed = F.dazed();
 		Out.Combo = Fight->combo(i);
 		Out.ComboDamage = Fight->comboDamage(i);
@@ -382,8 +457,11 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 		if (Move && F.opponent() && (F.finished() || F.opponent()->finished()))
 		{
 			S.bExecuting |= F.anim().time < (F.pairedVictim() ? Move->victim.to : Move->attacker.to) - 2.0 / 60.0;
+			S.bStruckDown |= FightCamera->HasFall() ? FightCamera->HasFallen()
+				: Move->hits.empty() || F.anim().time >= Move->hits.back().first + kSeenFor;
 		}
 	}
+	S.bWakes = Fight->fighter(0).wakes();
 	return S;
 }
 
@@ -416,11 +494,46 @@ void ASDFightGameMode::StartRound()
 
 void ASDFightGameMode::PlayIntroShot(bool bPlay)
 {
-	IntroShot->Play(bPlay, FightCamera->GetCameraActor(), CharacterId(0), CharacterId(1));
+	IntroShot->Play(bPlay, FightCamera->GetCameraActor(), CharacterId(0), CharacterId(1), StageLamps());
 	if (IntroShot->IsOn())
 	{
 		IntroShot->Advance(0.f);                    // the poses this very frame
 		FightCamera->Update(0.f, !Run.IsPreview());   // and the camera on the first face
+	}
+}
+
+void ASDFightGameMode::SkipMeeting()
+{
+	IntroShot->SkipMeeting();
+}
+
+float ASDFightGameMode::StageLamps() const
+{
+	return Stage ? Stage->Lamps() : 1.f;
+}
+
+void ASDFightGameMode::PlayWinShot(int32 Winner)
+{
+	if (Winner < 0)
+	{
+		WinShot->Stop();
+		return;
+	}
+	FightCamera->Calm();   // (an execution's film lets go of the bodies' light first)
+	WinShot->Play(Winner, CharacterId(Winner), FightCamera->GetCameraActor(), StageLamps());
+	FightCamera->Update(0.f, !Run.IsPreview());
+}
+
+void ASDFightGameMode::SinkPicture(float Share)
+{
+	WinShot->Sink(Share);
+}
+
+void ASDFightGameMode::SetFace(int32 Who, const sd::story::Speech::Face& Now)
+{
+	if (Fighters.IsValidIndex(Who) && Fighters[Who])
+	{
+		Fighters[Who]->SetFace(Now);
 	}
 }
 
@@ -443,11 +556,6 @@ bool ASDFightGameMode::IsStageReady() const
 	return Warmup.IsReady();
 }
 
-bool ASDFightGameMode::IsIntroOnFaces() const
-{
-	return IntroShot->IsOnFaces();
-}
-
 int32 ASDFightGameMode::GetIntroFace(float& SecondsLeft) const
 {
 	return IntroShot->GetFace(SecondsLeft);
@@ -467,10 +575,59 @@ void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 		PauseMenu->Destroy();
 		PauseMenu = nullptr;
 	}
+	if (USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn())
+	{
+		const FSDSoloOutcome& What = Solo->FinishMatch(Result.Winner == 0);
+		if (What.bGoOn)
+		{
+			Solo->Next();   // (the story goes on by itself: the next fight's film)
+			return;
+		}
+		GetWorld()->SpawnActor<ASDStoryResult>()->Show();
+		return;
+	}
+	if (Online)
+	{
+		Online->MatchOver();
+		Desk->ShowResult(Result);
+		return;
+	}
 	const USDGameInstance* GI = USDGameInstance::Get(this);
 	const FSDFightStatus Status = GetFightStatus();
 	ResultMenu = GetWorld()->SpawnActor<ASDResultMenu>();
 	ResultMenu->Show(Result, Status.Fighters[0].Name, Status.Fighters[1].Name, GI && GI->GetMatchSetup().bVersusCpu);
+}
+
+void ASDFightGameMode::StandAside(bool bAway)
+{
+	bAside = bAway;
+	for (ASDFighterActor* A : Fighters)
+	{
+		A->SetActorHiddenInGame(bAway);
+	}
+	if (!bAway)
+	{
+		Sounds->MusicAgain();
+	}
+}
+
+float ASDFightGameMode::StageAperture() const
+{
+	const FSDPlace* Place = Stage ? FSDPlace::Find(Stage->Describe()) : nullptr;
+	return Place ? Place->Aperture : 2.8f;
+}
+
+void ASDFightGameMode::TakeTerms()
+{
+	if (USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn() && Fight)
+	{
+		Solo->BeginRound(*Fight);
+	}
+}
+
+void ASDFightGameMode::Awaken()
+{
+	Fight->awaken(0);
 }
 
 // ---- each frame ----
@@ -486,7 +643,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 #if !UE_BUILD_SHIPPING
 	// the developers' keys: never in the game people play
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (PC && !bScripted)
+	if (PC && !bScripted && !Online)
 	{
 		if (PC->WasInputKeyJustPressed(EKeys::Seven)) DummyMode = TEXT("stand");
 		if (PC->WasInputKeyJustPressed(EKeys::Eight)) DummyMode = TEXT("block");
@@ -535,8 +692,14 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 			FilmTime = Scale >= 1.0 ? double(FilmSteps + 1) : FilmTime + Scale;
 			if (FilmTime > double(FilmSteps) + 1e-6)
 			{
-				StepFight();
-				++FilmSteps;
+				if (StepFight())
+				{
+					++FilmSteps;
+				}
+				else
+				{
+					FilmTime = double(FilmSteps);   // (the other computer is not that far)
+				}
 			}
 			const float Alpha = FMath::Clamp(float(1.0 - (double(FilmSteps) - FilmTime)), 0.f, 1.f);
 			for (ASDFighterActor* A : Fighters)
@@ -550,37 +713,61 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	{
 		// the fatality plays in slow motion, a close-up at half speed
 		// (paused: no fight frames at all, the pose stays put)
-		const double Speed = bPaused ? 0.0 : FightCamera->TimeScale();
+		const double Speed = bPaused ? 0.0 : FightCamera->TimeScale() * (Online ? Online->Pace() : 1.0);
 		Accumulator = FMath::Min(Accumulator + DeltaSeconds * Speed, 0.1);
 		while (Accumulator >= kFrameTime)
 		{
-			StepFight();
+			if (!StepFight())
+			{
+				Accumulator = kFrameTime;   // (the other computer is not that far: this picture stays)
+				break;
+			}
 			Accumulator -= kFrameTime;
 		}
 		// draw between the last two fight frames: smooth at any screen rate
 		for (ASDFighterActor* A : Fighters)
 		{
-			A->Present(float(Accumulator / kFrameTime));
+			A->Present(FMath::Min(1.f, float(Accumulator / kFrameTime)));
 		}
+	}
+	if (Fighters.Num() == 2)
+	{
+		Fighters[0]->StabInto(*Fighters[1]);
+		Fighters[1]->StabInto(*Fighters[0]);
 	}
 	if (Stage)
 	{
 		Stage->Follow(Fighters);
 	}
-	Effects->Advance(DeltaSeconds * (FightCamera->IsSlowZoom() ? float(FightCamera->TimeScale()) : 1.f));
+	Effects->Advance(DeltaSeconds);
+	Sounds->Advance(DeltaSeconds);
 	IntroShot->Advance(DeltaSeconds);
+	WinShot->Advance(DeltaSeconds);
 	Warmup.Advance(DeltaSeconds);
 	Preload.Advance();
+	if (IsStageReady() && !bAside)
+	{
+		Sounds->StartMusic(StageId);
+	}
 	FightCamera->Update(DeltaSeconds, !Run.IsPreview());
 }
 
-void ASDFightGameMode::StepFight()
+bool ASDFightGameMode::StepFight()
 {
+	// the round's time is up: not a frame more, whenever the round manager comes to say so
+	if (RoundLength > 0 && RunFrames >= RoundLength)
+	{
+		return true;
+	}
+	if (Online)
+	{
+		return StepOnline();
+	}
 	FightCamera->CountFrame();
 	if (bLessons && Drill.keepReady(*Fight))
 	{
 		StartFight();
-		return;
+		return true;
 	}
 	// training: the dummy never runs out of health
 	if (bTraining && !Drill.finishing() && Fight->fighter(1).health() <= 0 && Fight->fighter(1).canAct())
@@ -591,13 +778,13 @@ void ASDFightGameMode::StepFight()
 	if (Fight->winner() >= 0 && !bScripted && bAutoRestart && ++EndFrames > 60 * 7)
 	{
 		StartFight();
-		return;
+		return true;
 	}
 	if (bInputsHeld)
 	{
 		Fight->step(FrameInput(), FrameInput());
 		ShowFight();
-		return;
+		return true;
 	}
 	++RoundFrame;
 	const FrameInput Left = Inputs[0]->nextInput(*Fight, 0);
@@ -613,7 +800,59 @@ void ASDFightGameMode::StepFight()
 	const FrameInput Right = (Partner ? Partner : Inputs[1].Get())->nextInput(*Fight, 1);
 	bPadSeen = (Pads[0] && Pads[0]->HasSeenPad()) || (Pads[1] && Pads[1]->HasSeenPad());
 	Fight->step(Left, Right);
+	CountRunning();
 	ShowFight();
+	return true;
+}
+
+// Online both computers step the same fight. While the inputs are held (the round's words), after it is decided, and until the
+// other one is in this round too, nothing is pressed: those frames need nobody. In between, every frame waits for both.
+bool ASDFightGameMode::StepOnline()
+{
+	FrameInput Both[2];
+	if (bRoundOpen && !bInputsHeld && Fight->winner() < 0)
+	{
+		if (!bRoundJoined)
+		{
+			bRoundJoined = true;
+			Online->BeginRound();
+		}
+		const int32 Self = Online->Self();
+		const auto Buttons = [this, Self]
+		{
+			return Desk && Desk->TakesButtons() ? FrameInput() : Inputs[0]->nextInput(*Fight, Self);
+		};
+		const bool bHere = Online->Step(Buttons, Both);
+		if (!bHere && Online->OtherHere())
+		{
+			return false;
+		}
+		if (bHere)
+		{
+			FightCamera->CountFrame();
+			++RoundFrame;
+			LastInput = Both[Self];
+			Fight->step(Both[0], Both[1]);
+			Online->Stands(*Fight);
+			CountRunning();
+			ShowFight();
+			return true;
+		}
+	}
+	FightCamera->CountFrame();
+	Fight->step(FrameInput(), FrameInput());
+	ShowFight();
+	return true;
+}
+
+// the frames the round's clock counts: not while one of them waits for its execution, nor after
+void ASDFightGameMode::CountRunning()
+{
+	bFinishing &= Fight->winner() >= 0 || Fight->fighter(0).dazed() || Fight->fighter(1).dazed();   // (up again: FightTerms::mercy)
+	if (Fight->winner() < 0 && !bFinishing && !Fight->fighter(0).dazed() && !Fight->fighter(1).dazed())
+	{
+		++RunFrames;
+	}
 }
 
 void ASDFightGameMode::ShowFight()
@@ -628,6 +867,7 @@ void ASDFightGameMode::ShowFight()
 		}
 		Fighters[i]->ShowFrame(F);
 	}
+	Sounds->NoteFrame();
 }
 
 void ASDFightGameMode::ShakePads(const FightEvent& E)
@@ -641,7 +881,7 @@ void ASDFightGameMode::ShakePads(const FightEvent& E)
 	case FightEvent::Type::Knockdown:
 	{
 		// the one hit feels it most, and more of a heavy blow
-		const float Blow = E.last && E.paired ? 1.f : E.heavy || E.closeup || E.type != FightEvent::Type::Hit ? 0.8f : 0.45f;
+		const float Blow = E.last && E.paired ? 1.f : E.heavy || E.closeup || (E.paired && E.hitstop > 2) || E.type != FightEvent::Type::Hit ? 0.8f : 0.45f;
 		Pads.Rumble(Taker, Blow, 0.1f + 0.2f * Blow);
 		Pads.Rumble(Giver, 0.4f * Blow, 0.05f + 0.1f * Blow);
 		break;
@@ -660,6 +900,7 @@ void ASDFightGameMode::ShakePads(const FightEvent& E)
 
 void ASDFightGameMode::OnFightEvent(const FightEvent& E)
 {
+	bFinishing |= E.type == FightEvent::Type::FinishHim;
 	// tell the observers (HUD, rounds, announcer); the camera and the effects hear of it from the fight
 	// themselves, after them
 	static_assert(int32(ESDFightEventType::KO) == int32(FightEvent::Type::KO), "ESDFightEventType must follow FightEvent::Type");

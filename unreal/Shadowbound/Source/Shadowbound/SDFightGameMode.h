@@ -16,8 +16,12 @@ class FSDPadInput;
 class FSDScriptInput;
 class USDFightCamera;
 class USDFightFx;
+class USDFightSounds;
 class USDIntroShot;
+class USDWinShot;
+class ASDOnlineDesk;
 class ASDPauseMenu;
+class USDOnline;
 class ASDResultMenu;
 
 // Runs a fight: owns the combat core's Fight and steps it 60 times a second with each side's controls.
@@ -48,15 +52,24 @@ public:
 	virtual void RemoveFightObserver(ISDFightObserver* Observer) override;
 	virtual void StartRound() override;
 	virtual void SetFightPaused(bool bInPaused) override { bPaused = bInPaused; }
-	virtual void HoldInputs(bool bHold) override { bInputsHeld = bHold; }
+	virtual void HoldInputs(bool bHold) override { bRoundOpen |= bInputsHeld && !bHold; bInputsHeld = bHold; }
+	virtual void SetRoundLength(int32 Frames) override { RoundLength = Frames; }
 	virtual bool IsFightPaused() const override { return bPaused; }
 	virtual void PlayIntroShot(bool bPlay) override;
+	virtual void SkipMeeting() override;
+	virtual void PlayWinShot(int32 Winner) override;
+	virtual void SinkPicture(float Share) override;
+	virtual void SetFace(int32 Who, const sd::story::Speech::Face& Now) override;
+	virtual float StageLamps() const override;
 	virtual bool IsIntroShotOn() const override;
 	virtual void HoldBlack(bool bHold) override;
 	virtual bool IsStageReady() const override;
-	virtual bool IsIntroOnFaces() const override;
 	virtual int32 GetIntroFace(float& SecondsLeft) const override;
 	virtual void SetAutoRestart(bool bOn) override { bAutoRestart = bOn; }
+	virtual void StandAside(bool bAway) override;
+	virtual float StageAperture() const override;
+	virtual void TakeTerms() override;
+	virtual void Awaken() override;
 	virtual void EndMatch(const FSDMatchResult& Result) override;
 
 	// for the HUD
@@ -86,7 +99,9 @@ private:
 
 	void WantAll();
 	void StartFight();
-	void StepFight();
+	bool StepFight();   // false: it has to wait for the other computer
+	bool StepOnline();
+	void CountRunning();
 	void ShowFight();
 	void OnFightEvent(const sd::fight::FightEvent& E);
 	// the pads shake with a blow
@@ -103,8 +118,14 @@ private:
 	bool bPaused = false;
 	bool bAutoRestart = true;
 	bool bSecondPlayer = false;   // 1P vs 2P: the right side is the second pad, not the dummy
+	bool bAside = false;          // (StandAside)
 	bool bInputsHeld = false;     // (HoldInputs)
 	int32 RoundFrame = 0;
+	int32 RunFrames = 0;          // ... of them, the ones the round's clock counts
+	int32 RoundLength = 0;        // (SetRoundLength)
+	bool bFinishing = false;      // EXECUTION has been called this round
+	bool bRoundOpen = false;      // the round's words are over (the inputs were held and let go)
+	bool bRoundJoined = false;    // online: this round's buttons count
 	int32 EndFrames = 0;          // frames since the fight was decided: a new one starts after a while
 	double Accumulator = 0.0;
 	// a filmed run's clock, in fight frames: one picture each rendered frame, the fight stepped as the
@@ -124,13 +145,22 @@ private:
 	TObjectPtr<USDFightCamera> FightCamera;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDFightFx> Effects;
+	UPROPERTY(VisibleAnywhere, Category="SD")
+	TObjectPtr<USDFightSounds> Sounds;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDIntroShot> IntroShot;
+	UPROPERTY(VisibleAnywhere, Category = "Fight")
+	TObjectPtr<USDWinShot> WinShot;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<ASDPauseMenu> PauseMenu;
 	UPROPERTY(Transient)
+	TObjectPtr<USDOnline> Online;           // the match is against someone on another computer (nullptr: it is not)
+	UPROPERTY(Transient)
+	TObjectPtr<ASDOnlineDesk> Desk;
+	UPROPERTY(Transient)
 	TObjectPtr<ASDResultMenu> ResultMenu;   // the match is over
 	TUniquePtr<FSDFightStage> Stage;
+	FString StageId;
 	FSDPreload Preload;      // everything the fight will show, ready before it starts
 	sd::fight::LessonDrill Drill;   // the fight kept ready for the move being taught
 	FSDStageWarmup Warmup;   // the stage getting ready behind the black before a round

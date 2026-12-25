@@ -73,6 +73,7 @@ public:
 	static FSlateFontInfo IconFont(int32 Size);
 	// a font from %WINDIR%/Fonts (null if it is missing); SubFace picks a face or a variable font's named style
 	static TSharedPtr<const FCompositeFont> LoadWindowsFont(const TCHAR* File, int32 SubFace = 0);
+	static void OpenQuietly(const TSharedPtr<const FCompositeFont> (&Fonts)[2]);
 
 protected:
 	static void SetText(UTextBlock* Block, const FString& Text);

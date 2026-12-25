@@ -147,18 +147,38 @@ them plain drops stand in. An execution's last
 blow (`FightEvent::last`) also flashes the whole picture black and white (`USDFightFx::FlashFrames`, the Vefects pack's
 impact frames, not in git either).
 
+## Controllers
+
+`FSDControls` asks `FSDPadDevices` for every pad and never knows what kind it is (`FSDPadDevice`): Xbox pads come through XInput, all
+others on a cable or paired in Windows through DirectInput, and the wireless Switch 2 controllers (Joy-Con 2, Pro Controller 2) through
+`FSDSwitch2Pads` (a pair of Joy-Con 2 is one pad, once both halves are there). Windows cannot pair those, so the game speaks to them itself over Bluetooth Low Energy: `SDBlueRadio` is plain C++
+and WinRT, has a thread of its own and never makes the game wait. The Controllers page (`USDPadsPage`, on the main menu) switches the
+search on and off. `-sdswitch2test` checks the bytes without a controller. How they speak was found out by TheFrano (joycon2cpp) and
+Misaka10571 (joycon2-connector), MIT licence, Copyright (c) 2025 Frano; ours is written anew after theirs.
+
 ## The ends of a stage
 
 `FSDPlace::HalfWidth` ends the fight's stage earlier where the map has less room (DOJO: 640 cm, before its pillars;
-TEMPLE: 560 cm, before the bushes).
+BONE CRYPT: 400 cm, before its walls).
 
-A throw whose attacker blinks behind the victim needs room there: in a corner the fight core moves both of them out
+The BONE CRYPT, the DROWNED GATE and the BLOOD MOON GARDEN (`dungeon`, `canal`, `lotus` in `SDPlaceStage.cpp`) are seen through cameras set by hand in
+their maps (each named `SD_Center` there). `FSDPlace::FrontFill` is a soft light before the fighters that goes with them.
+`FSDPlace::StageLamps` are our own lamps over the stage, from where the place's light comes: they throw the fighters' shadows on
+its ground, without which the two look pasted over the picture. The fighters' feet are always at height 0, so the ground there must
+be level: `Pressed` flattens a dipping floor (the BONE CRYPT's), `Ground` lays a level piece in the place's own material over an uneven
+one (the BLOOD MOON GARDEN's). `FSDPlaceTuning::SkyColor`, `SunColor` and `bNoClouds` make that one's red sky, `FSDPlace::Moon` hangs
+the moon in it (`M_BloodMoon`; `Tools/draw_blood_moon.py` and `draw_blood_clouds.py` draw it and its clouds, `Tools/make_blood_moon.py` brings them in), and `FSDPlace::Mist` lays the DROWNED GATE's mist.
+
+`FSDClearView` hides, for as long as a shot of an execution lasts, what of the place stands before its camera.
+
+Everybody who blinks behind the other (`behindAt`, `vanish`) sets off in the same stance (`reach`: SHURA's), so the blur they
+leave (`ASDAfterimage`) looks the same. A throw whose attacker blinks behind the victim needs room there: in a corner the fight core moves both of them out
 first (`Fight::takeHold`).
 
 ## Nothing is read while the fight runs
 
 `FSDPreload` is given the path of everything a map will need (each fighter's clips from `CharacterData::clips()`, the
-effects, the voices; on the select screen all six fighters), reads it, waits for the textures, and has the effects play
+effects, the sounds; on the select screen all six fighters), reads it, waits for the textures, and has the effects play
 once behind the loading screen, so their shaders are built too. `SDLoadingScreen` stays up until it is done. A new effect
 must be added to `USDFightFx::WantAll`, or its first use stutters; the log says `[SD] clip ... read as it is played` for a
 clip that was missed. Do not switch a sky light off and on, or change a light's reach, while the fight runs: both stop the

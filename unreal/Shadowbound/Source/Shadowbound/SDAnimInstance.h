@@ -3,8 +3,11 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "SDFace.h"
 #include "SDFootPlant.h"
 #include "SDHandGrip.h"
+#include "SDPairFit.h"
+#include "SDStab.h"
 #include "SDWeaponPlay.h"
 #include "SDAnimInstance.generated.h"
 
@@ -76,6 +79,9 @@ private:
 	FSDHandGrip Grip;
 	FSDScabbard Scabbard;
 	const FSDWeaponPlay* Play = nullptr;
+	ESDPair Pair = ESDPair::None;
+	FSDStabAim Stabs[2];
+	sd::story::Speech::Face Face;
 	// the clip's own feet, before any blend: where they were, along its own steps and over the fight's floor
 	FVector2D FeetOwn[2], FeetOver[2];
 	uint32 FeetSerial = MAX_uint32;
@@ -117,6 +123,13 @@ public:
 	void SetGrip(const FSDHandGrip& G) { Grip = G; }
 	// ... and its scabbard, where the model has one
 	void SetScabbard(const FSDScabbard& S) { Scabbard = S; }
+	// whether the clip is a two-person move's, and whose part (FSDPairFit)
+	void SetPair(ESDPair P) { Pair = P; }
+	// what the right (0) and the left hand do so that a stab goes through the other
+	FSDStabAim& Stab(int32 Hand) { return Stabs[Hand]; }
+	FString ClipShown() const;
+	// what its face does (nothing, until it is told)
+	void SetFace(const sd::story::Speech::Face& F) { Face = F; }
 	// what the clip shown does with the weapon (nullptr: it only holds it), and the moment of the clip that is drawn
 	const FSDWeaponPlay* Play() const { return CurrentPlay; }
 	double DrawnTime() const;
@@ -139,6 +152,9 @@ private:
 	FSDHandGrip Grip;
 	FSDScabbard Scabbard;
 	const FSDWeaponPlay* CurrentPlay = nullptr;
+	ESDPair Pair = ESDPair::None;
+	FSDStabAim Stabs[2];
+	sd::story::Speech::Face Face;
 	float UpperTime = 0.f;
 	float CurrentTime = 0.f;
 	float StepPrevTime = 0.f;   // the clip time at the fight frame before (same action), to draw between

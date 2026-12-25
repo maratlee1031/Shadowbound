@@ -261,7 +261,7 @@ std::set<std::string> CharacterData::clips() const {
             if (!clip.empty()) all.insert(clip);
     };
     auto pair = [&](const Paired& p) {
-        for (const AnimRef* a : {&p.attacker, &p.victim, &p.whiff}) add(*a);
+        for (const AnimRef* a : {&p.attacker, &p.victim, &p.whiff, &p.reach}) add(*a);
     };
     for (const AnimRef* a : {&idle, &walkF, &walkB, &crouch, &block, &crouchBlock, &knockdown.lie, &knockdown.rise, &throwBreak.attacker,
                              &throwBreak.victim, &dazeStart.anim, &dazeLoop, &koFall.anim, &move.dash, &move.backdash})
@@ -317,9 +317,12 @@ Paired pairedMove(const JsonValue& v, const std::map<std::string, ClipInfo>& cli
     p.startup = static_cast<int>(v.number("startup", 7));
     p.distance = v.number("distance", 130.0);
     p.range = v.number("range", 110.0);
-    for (const JsonValue& h : v.at("hits").asArray())
+    for (const JsonValue& h : v.at("hits").asArray()) {   // [clip time, damage] or [clip time, damage, "cut"]
         p.hits.emplace_back(h.asArray().at(0).asNumber(), static_cast<int>(h.asArray().at(1).asNumber()));
+        p.cuts.push_back(h.asArray().size() > 2 && h.asArray().at(2).asString() == "cut");
+    }
     if (const JsonValue* w = v.find("whiff")) p.whiff = animRef(*w, clips);
+    if (const JsonValue* r = v.find("reach")) p.reach = animRef(*r, clips);
     p.whiffFrames = static_cast<int>(v.number("whiffFrames", 30));
     p.vanish = static_cast<int>(v.number("vanish", 0));
     p.behindAt = v.number("behindAt", -1.0);
@@ -424,6 +427,8 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         lib.rules_.lunge = r->number("lunge", lib.rules_.lunge);
         lib.rules_.hitAdvantage = static_cast<int>(r->number("hitAdvantage", lib.rules_.hitAdvantage));
         lib.rules_.lungeAgain = static_cast<int>(r->number("lungeAgain", lib.rules_.lungeAgain));
+        frames("stiffAfterThree", lib.rules_.stiffAfterThree);
+        frames("inARow", lib.rules_.inARow);
     }
 
     const JsonValue& chars = kombat.at("characters");
@@ -472,6 +477,11 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
         const JsonValue& walk = j.at("walk");
         ch.walkForward = walk.number("forward", 150.0);
         ch.walkBack = walk.number("back", 120.0);
+        ch.lunge = j.number("lunge", lib.rules_.lunge);
+        ch.guardPush = j.number("guardPush", 1.0);
+        ch.guardQuick = static_cast<int>(j.number("guardQuick", 0));
+        ch.perfectBlock = static_cast<int>(j.number("perfectBlock", lib.rules_.perfectBlock));
+        ch.stringRecovery = static_cast<int>(j.number("stringRecovery", lib.rules_.stringRecovery));
         const JsonValue& an = j.at("anims");
         ch.idle = animRef(an.at("idle"), lib.clips_);
         ch.walkF = animRef(an.at("walk_forward"), lib.clips_);
@@ -610,7 +620,7 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
                 for (std::size_t i = 0; i + 1 < ks.steps.size(); ++i) {
                     auto at = ch.attacks.find(ks.steps[i].attack);
                     if (at == ch.attacks.end()) continue;
-                    at->second.recovery = std::max(at->second.recovery, least);
+                    at->second.recovery = std::max(at->second.recovery - (least - ch.stringRecovery), ch.stringRecovery);
                     at->second.hit.blockstun = std::max(at->second.hit.blockstun, least);
                 }
             }

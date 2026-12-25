@@ -50,7 +50,7 @@ namespace
 	}
 }
 
-void USDFateStage::Begin(UWorld* InWorld, bool bFightersToo, bool bInLamps)
+void USDFateStage::Begin(UWorld* InWorld, bool bFightersToo, bool bInLamps, float InStrength)
 {
 	End();
 	if (!InWorld)
@@ -61,6 +61,7 @@ void USDFateStage::Begin(UWorld* InWorld, bool bFightersToo, bool bInLamps)
 	bOn = true;
 	bFightersHidden = bFightersToo;
 	bLamps = bInLamps;
+	Strength = InStrength;
 	Time = 0.f;
 
 	Holder = InWorld->SpawnActor<AActor>();
@@ -81,7 +82,7 @@ void USDFateStage::Begin(UWorld* InWorld, bool bFightersToo, bool bInLamps)
 			HiddenFighters.Add(A);
 			continue;
 		}
-		if (A == Holder || A->Tags.Contains(KeepTag) || IsFighters(A) || A->GetClass() == AActor::StaticClass()
+		if (A == Holder || A->Tags.Contains(KeepTag) || IsFighters(A) || (A->GetClass() == AActor::StaticClass() && !A->Tags.Contains(TEXT("SDPlace")))
 			|| A->IsA<APlayerController>() || A->IsA<APlayerCameraManager>() || A->IsA<ACameraActor>())
 		{
 			continue;
@@ -137,7 +138,7 @@ void USDFateStage::Place()
 	const float Flicker = 0.8f + 0.12f * FMath::Sin(Time * 23.f) * FMath::Sin(Time * 7.3f) + (FMath::Fmod(Time, 2.7f) < 0.07f ? -0.5f : 0.f);
 	if (Lamp)
 	{
-		Lamp->SetIntensity(95.f * Flicker);
+		Lamp->SetIntensity(Strength * 18.f * Flicker);
 		Aim(Lamp, Middle + FVector(0.0, 0.0, 420.0), Middle);
 	}
 	const FVector Side = FVector::CrossProduct(Up, Forward).GetSafeNormal();
@@ -145,12 +146,12 @@ void USDFateStage::Place()
 	{
 		const FVector Body = Bodies.IsValidIndex(s) ? Bodies[s] : Middle;
 		const double Out = FVector::DotProduct(Body - Middle, Side) >= 0.0 ? 1.0 : -1.0;
-		Edges[s]->SetIntensity(170.f * (0.55f + 1.6f * USDAnnouncer::Heartbeat(Time - 0.6f)));   // (with the word's heart)
+		Edges[s]->SetIntensity(Strength * 34.f * (0.55f + 1.6f * USDAnnouncer::Heartbeat(Time - 0.6f)));   // (with the word's heart)
 		Aim(Edges[s], Body + Forward * 300.0 + Side * (Out * 140.0) + FVector(0.0, 0.0, 170.0), Body + FVector(0.0, 0.0, 30.0));
 	}
 	if (Fill)
 	{
-		Fill->SetIntensity(20.f);
+		Fill->SetIntensity(Strength * 4.f);
 		Aim(Fill, Eye + FVector(0.0, 0.0, -60.0), Middle);
 	}
 }

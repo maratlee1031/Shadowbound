@@ -1,145 +1,95 @@
 #include "SDIntroShot.h"
+#include "SDSounds.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/SpotLightComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
-#include "SDFightCamera.h"
 #include "SDFighterActor.h"
+#include "SDHeroShot.h"
+#include "SDShockwave.h"
+#include "SDSparks.h"
 #include "SDShowcaseFighter.h"
 
 using namespace sd::fight;
 
+namespace
+{
+	constexpr int32 kSparks = 90;
+	constexpr float kSparkSpeed = 1500.f;
+	constexpr float kSparkPace = 0.45f;   // while the picture all but stands still
+	constexpr double kMeetUp = 128.0;    // how high the blows meet
+}
+
 void USDIntroShot::Begin(const TArray<TObjectPtr<ASDFighterActor>>& InFighters)
 {
 	USDFightPart::Begin(InFighters);
-	// -sdintro=silhouette (each fighter, black, its back to us; the default), faces (each face), versus (the two together)
-	FString Style;
-	if (FParse::Value(FCommandLine::Get(), TEXT("sdintro="), Style))
-	{
-		IntroStyle = Style == TEXT("faces") ? EStyle::Faces : Style == TEXT("versus") ? EStyle::Versus : EStyle::Silhouette;
-	}
 }
 
-void USDIntroShot::Play(bool bPlay, ACameraActor* Camera, const FString& LeftId, const FString& RightId)
+float USDIntroShot::Slowed(float T)
 {
+	return T < kMeet ? T : T < kMeet + kStill ? kMeet + (T - kMeet) * kStillPace : T - kStill * (1.f - kStillPace);
+}
+
+void USDIntroShot::Play(bool bPlay, ACameraActor* Camera, const FString& LeftId, const FString& RightId, float InLamps)
+{
+	Lamps = InLamps;
+	PutBack();   // (a shot cut short)
 	bIntro = bPlay && Fight && Fighters.Num() == 2 && Camera;
 #if !UE_BUILD_SHIPPING
 	bIntro &= !FParse::Param(FCommandLine::Get(), TEXT("sdnointro"));   // (straight to the round)
 #endif
 	IntroTime = 0.f;
-	// the whole shot in the match's first round only; later rounds only come up out of black
-	bIntroShort = bIntro && IntroShots > 0;
-	IntroShots += bIntro ? 1 : 0;
-	if (!bIntro && IntroStyle == EStyle::Silhouette)
+	Aimed = -1;
+	if (!bIntro)
 	{
-		for (ASDFighterActor* F : Fighters)
+		return;
+	}
+	bShort = bShown;
+	bShown = true;
+	if (bShort)
+	{
+		return;
+	}
+	Ids[0] = LeftId;
+	Ids[1] = RightId;
+	bMet = false;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Taunt[i] = ASDShowcaseFighter::TextOf(Ids[i], TEXT("taunt"));
+		Blow[i] = ASDShowcaseFighter::TextOf(Ids[i], TEXT("clash"));
+		BlowAt[i] = float(ASDShowcaseFighter::NumberOf(Ids[i], TEXT("clashAt")));
+		Mark[i] = Fighters[i]->GetActorLocation();
+		// lit by the shot's own hard lights too (each its own), which leave the stage alone
+		FSDFaceLight::Reach(*Fighters[i], i + 1);
+		if (!bLights)
 		{
-			F->SetActorHiddenInGame(false);   // a shot cut short: both back
-			F->SetTurn(0.0);
+			Lights[i].Make(Camera, i + 1);
 		}
+		Lights[i].SetFighter(Ids[i]);
 	}
-	while (bIntro && FaceLights.Num() < 2)
-	{
-		// a warm white, soft at its edge; placed in the world each frame (Frame)
-		USpotLightComponent* L = NewObject<USpotLightComponent>(Camera);
-		L->SetupAttachment(Camera->GetRootComponent());
-		L->SetUsingAbsoluteLocation(true);
-		L->SetUsingAbsoluteRotation(true);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetIntensityUnits(ELightUnits::Candelas);
-		L->SetIntensity(10.f);
-		L->SetSourceRadius(25.f);   // a broad soft source: no hard glints on the skin
-		L->SetLightColor(FLinearColor(1.f, 0.93f, 0.85f));
-		L->SetInnerConeAngle(12.f);
-		L->SetOuterConeAngle(28.f);
-		L->SetAttenuationRadius(400.f);
-		L->SetCastShadows(true);
-		L->RegisterComponent();
-		FaceLights.Add(L);
-	}
-	while (bIntro && IntroStyle != EStyle::Faces && RimLights.Num() < 2)
-	{
-		// a cold hard edge from behind and above: the outline of the black figure against its red name
-		USpotLightComponent* L = NewObject<USpotLightComponent>(Camera);
-		L->SetupAttachment(Camera->GetRootComponent());
-		L->SetUsingAbsoluteLocation(true);
-		L->SetUsingAbsoluteRotation(true);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetIntensityUnits(ELightUnits::Candelas);
-		L->SetIntensity(0.f);
-		L->SetSourceRadius(4.f);
-		L->SetLightColor(FLinearColor(0.72f, 0.82f, 1.f));
-		L->SetInnerConeAngle(14.f);
-		L->SetOuterConeAngle(30.f);
-		L->SetAttenuationRadius(700.f);
-		L->SetCastShadows(false);
-		L->RegisterComponent();
-		RimLights.Add(L);
-	}
-	// the front light: a face's (narrow and close), or a whole body's (wider, from further off)
-	for (USpotLightComponent* L : FaceLights)
-	{
-		const bool bBody = IntroStyle != EStyle::Faces;
-		// (Silhouette: no front light at all; it is the red edge light behind the figure)
-		L->SetLightColor(IntroStyle == EStyle::Silhouette ? FLinearColor(1.f, 0.14f, 0.07f) : FLinearColor(1.f, 0.93f, 0.85f));
-		L->SetCastShadows(IntroStyle != EStyle::Silhouette);
-		L->SetInnerConeAngle(bBody ? 22.f : 12.f);
-		L->SetOuterConeAngle(bBody ? 40.f : 28.f);
-		L->SetAttenuationRadius(bBody ? 900.f : 400.f);
-	}
-	const FString Ids[2] = {LeftId, RightId};
-	for (int32 i = 0; i < 2 && bIntro; ++i)
-	{
-		IntroPose[i] = ASDShowcaseFighter::TextOf(Ids[i], TEXT("taunt"));
-		if (Fighters[i]->ClipLength(IntroPose[i]) <= 0.f)
-		{
-			IntroPose[i].Empty();   // none: it keeps its stance
-		}
-		// (Silhouette: standing at ease, its hands down: its calm idle from data/showcase.json)
-		IntroIdle[i] = ASDShowcaseFighter::TextOf(Ids[i], TEXT("idle"));
-		if (Fighters[i]->ClipLength(IntroIdle[i]) <= 0.f)
-		{
-			IntroIdle[i].Empty();   // none: its stance
-		}
-	}
-	for (USpotLightComponent* L : FaceLights)
-	{
-		L->SetVisibility(IsOnFaces());
-	}
-	for (USpotLightComponent* L : RimLights)
-	{
-		L->SetVisibility(IsOnFaces() && IntroStyle != EStyle::Faces);
-	}
+	bLights = true;
+	bPosed = true;
 }
 
-float USDIntroShot::FeatureEnd() const
+void USDIntroShot::PutBack()
 {
-	if (bIntroShort)
+	if (!bPosed)
 	{
-		return 0.f;
+		return;
 	}
-	switch (IntroStyle)
+	bPosed = false;
+	for (int32 i = 0; i < Fighters.Num(); ++i)
 	{
-	case EStyle::Silhouette: return 2.f * kSilOne;
-	case EStyle::Versus: return kVsHold;
-	default: return kIntroFaceOut;
-	}
-}
-
-float USDIntroShot::Length() const
-{
-	if (bIntroShort)
-	{
-		return kSilOut;
-	}
-	switch (IntroStyle)
-	{
-	case EStyle::Silhouette: return 2.f * kSilOne + kSilBlack;
-	case EStyle::Versus: return kVsHold + kVsOut;
-	default: return kIntroEnd;
+		Fighters[i]->SetActorHiddenInGame(false);
+		Fighters[i]->SetActorLocation(Mark[i]);
+		FSDFaceLight::Reach(*Fighters[i], 0);
+		Lights[i].SetStrength(0.f, 0.f);
+		if (Fight)
+		{
+			Fighters[i]->BackToFight(Fight->fighter(i));
+		}
 	}
 }
 
@@ -149,60 +99,26 @@ float USDIntroShot::Dark() const
 	{
 		return 1.f;
 	}
-	if (!bIntro || (IntroStyle != EStyle::Silhouette && !bIntroShort))
-	{
-		return 0.f;
-	}
-	auto Ease = [](float T) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(T, 0.f, 1.f), 2.f); };
-	const float T = IntroTime;
-	const float Feature = FeatureEnd();
-	if (bIntroShort)
-	{
-		// the fight's view, up out of black
-		return 1.f - Ease(T / kSilOut);
-	}
-	if (T >= Feature)
-	{
-		return 1.f;   // still black as the ROUND's dark comes on
-	}
-	// each fighter's shot: up out of black, then down to black
-	const float Local = FMath::Fmod(T, kSilOne);
-	return FMath::Max(1.f - Ease(Local / kSilFadeIn), Ease((Local - (kSilOne - kSilFadeOut)) / kSilFadeOut));
+	return bIntro ? 1.f - FMath::SmoothStep(0.f, bShort ? kOutOfBlack : kFromBlack, IntroTime) : 0.f;
 }
 
 int32 USDIntroShot::GetFace(float& SecondsLeft) const
 {
-	SecondsLeft = 0.f;
-	if (bIntroShort)
-	{
-		return -1;
-	}
-	if (bIntro && IntroStyle == EStyle::Versus)
-	{
-		SecondsLeft = FMath::Max(0.f, kVsHold - IntroTime);
-		return IntroTime < kVsHold ? 2 : -1;   // both at once
-	}
-	if (bIntro && IntroStyle == EStyle::Silhouette)
-	{
-		const int32 Who = IntroTime < kSilOne ? 0 : IntroTime < 2.f * kSilOne ? 1 : -1;
-		SecondsLeft = Who < 0 ? 0.f : (Who + 1) * kSilOne - IntroTime;
-		return Who;
-	}
-	if (bIntro && IntroTime < kIntroFaceA)
-	{
-		SecondsLeft = kIntroFaceA - IntroTime;
-		return 0;
-	}
-	if (bIntro && IntroTime >= kIntroMoveEnd && IntroTime < kIntroFaceOut)
-	{
-		SecondsLeft = kIntroFaceOut - IntroTime;
-		return 1;
-	}
-	return -1;
+	const int32 Now = Who();
+	SecondsLeft = Now < 0 ? 0.f : (Now + 1) * kEach - IntroTime;
+	return Now;
 }
 
 void USDIntroShot::Advance(float DeltaSeconds)
 {
+	if (bShown && Fight && (bHoldBlack || (bIntro && bShort)))
+	{
+		// (the fight has them back on their marks, but it stands still: whoever lay there gets up behind the black)
+		for (int32 i = 0; i < Fighters.Num(); ++i)
+		{
+			Fighters[i]->BackToFight(Fight->fighter(i));
+		}
+	}
 	if (!bIntro)
 	{
 		return;
@@ -211,224 +127,152 @@ void USDIntroShot::Advance(float DeltaSeconds)
 	if (IntroTime >= Length())
 	{
 		bIntro = false;
+		PutBack();
+		return;
 	}
-	// the pose for the faces (straight in, they have only just come out of the dark), then back to the
-	// stance as the camera pulls out
-	for (int32 i = 0; i < Fighters.Num() && i < 2; ++i)
+	if (bShort)
 	{
-		// Silhouette: standing at ease, its back to us all through
-		const bool bSilhouette = IntroStyle == EStyle::Silhouette && IsOnFaces();
-		if (bSilhouette && !IntroIdle[i].IsEmpty())
-		{
-			Fighters[i]->HoldExtra(IntroIdle[i], 0.f, 0);   // (dead still: one moment of it)
-		}
-		else if (IsOnFaces() && !IntroPose[i].IsEmpty() && !bSilhouette)
-		{
-			Fighters[i]->HoldExtra(IntroPose[i], kIntroPoseAt, bSilhouette ? 12 : 0);
-		}
-		else
-		{
-			Fighters[i]->BackToFight(Fight->fighter(i));
-		}
-		// turned on the spot about its feet, away from the camera; back as the shot ends
-		Fighters[i]->SetTurn(bSilhouette ? Fight->fighter(i).facing() * kSilBackYaw : 0.0);
-		// breathing: a slow, slight rise and fall (each at its own time), easing in and out with the faces; a
-		// silhouette doesn't
-		const float On = IsOnFaces() && !bSilhouette ? FMath::Min(1.f, IntroTime / 0.5f) * FMath::Min(1.f, (FeatureEnd() - IntroTime) / 0.3f) : 0.f;
-		IntroBreath[i] = 0.8f * On * FMath::Sin(2.f * PI * (IntroTime / 3.4f + 0.37f * i));
-		Fighters[i]->AddActorWorldOffset(FVector(0.0, 0.0, IntroBreath[i]));   // (Present places it afresh every frame)
+		return;
 	}
-	for (USpotLightComponent* L : FaceLights)
+	if (ClashTime() >= 0.f)
 	{
-		L->SetVisibility(IsOnFaces());
+		PoseClash(ClashTime());
+		return;
 	}
-	for (USpotLightComponent* L : RimLights)
+	const int32 Now = Who();
+	for (int32 i = 0; Now >= 0 && i < 2; ++i)
 	{
-		L->SetVisibility(IsOnFaces() && IntroStyle != EStyle::Faces);
-	}
-	// Silhouette: only the one on screen (the other stands off to the camera's side and would cut into the picture)
-	// (both shown again once, as the shot leaves them: the black stage may hide them itself after that)
-	if (IntroStyle == EStyle::Silhouette && (IsOnFaces() || bIntroHid))
-	{
-		float Left = 0.f;
-		const int32 Shown = GetFace(Left);
-		for (int32 i = 0; i < Fighters.Num() && i < 2; ++i)
+		// (the other one stands between it and the camera)
+		Fighters[i]->SetActorHiddenInGame(i != Now);
+		const float Long = Fighters[i]->ClipLength(Taunt[i]);
+		if (i == Now && Long > 0.f)
 		{
-			Fighters[i]->SetActorHiddenInGame(IsOnFaces() && Shown != i);
+			Fighters[i]->HoldExtra(Taunt[i], FMath::Min(IntroTime - Now * kEach, Long), 0, i);
 		}
-		bIntroHid = IsOnFaces();
 	}
 }
 
-void USDIntroShot::FaceView(int32 Index, FVector& Loc, FVector& Look) const
+void USDIntroShot::PoseClash(float T)
 {
-	const ASDFighterActor* F = Fighters.IsValidIndex(Index) ? Fighters[Index].Get() : nullptr;
-	const double X = Fight->fighter(Index).x();
-	const double Facing = Fight->fighter(Index).facing();
-	FVector Head(X, 0.0, 165.0);
-	if (F && F->Mesh && F->Mesh->GetBoneIndex(TEXT("head")) != INDEX_NONE)
+	const float Run = Slowed(T);
+	const FVector Middle = (Mark[0] + Mark[1]) / 2.0;
+	for (int32 i = 0; i < 2; ++i)
 	{
-		Head = F->Mesh->GetBoneLocation(TEXT("head"));
-	}
-	Head.Z -= IntroBreath[Index];   // the shot holds still while the body breathes
-	// the face: a little in front of and above the head bone
-	Look = Head + FVector(Facing * 7.0, 0.0, 3.0);
-	// nearly straight in front of it, a little round to our side and a little below, looking up into it
-	const double R = FMath::DegreesToRadians(12.0);
-	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * kFaceDistance + FVector(0.0, 0.0, -22.0);
-}
-
-void USDIntroShot::BodyView(int32 Index, float Lens, FVector& Loc, FVector& Look) const
-{
-	const double X = Fight->fighter(Index).x();
-	const double Facing = Fight->fighter(Index).facing();
-	// from its knees to a little over its head, however tall it is
-	double Knee = 48.0, Top = 205.0;
-	const USkeletalMeshComponent* Body = Fighters.IsValidIndex(Index) && Fighters[Index] ? Fighters[Index]->Mesh : nullptr;
-	if (Body && Body->GetBoneIndex(TEXT("head")) != INDEX_NONE && Body->GetBoneIndex(TEXT("calf_l")) != INDEX_NONE)
-	{
-		Knee = FMath::Min(Body->GetBoneLocation(TEXT("calf_l")).Z, Body->GetBoneLocation(TEXT("calf_r")).Z);
-		Top = Body->GetBoneLocation(TEXT("head")).Z + 38.0;
-	}
-	Look = FVector(X + Facing * 10.0, 0.0, 0.5 * (Knee + Top));
-	// in front of it and well round to our side (three quarters on), low, looking a little up at it
-	const double R = FMath::DegreesToRadians(35.0);
-	const double D = 0.5 * (Top - Knee) / (FMath::Tan(FMath::DegreesToRadians(0.5 * Lens)) * 9.0 / 16.0);
-	Loc = Look + FVector(Facing * FMath::Cos(R), FMath::Sin(R), 0.0) * D + FVector(0.0, 0.0, -30.0);
-}
-
-void USDIntroShot::Frame(double A, double B, FVector& Loc, FRotator& Rot, float& Fov)
-{
-	if (bIntro && Fight && IntroStyle == EStyle::Faces)
-	{
-		// the round's opening: each face filling the picture, held still; between them the camera swings
-		// out towards us (looking across at the two, not at the wall behind them); from the second face
-		// it pulls back out to the fight's view
-		constexpr float kFaceFov = 28.f;
-		auto Ease = [](float T) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(T, 0.f, 1.f), 2.f); };
-		auto Part = [](float T, float From, float To) { return FMath::Clamp((T - From) / FMath::Max(0.05f, To - From), 0.f, 1.f); };
-		const float T = IntroTime;
-		const FVector FightLook = Loc + Rot.Vector() * 1000.0;
-		FVector LocA, LookA, LocB, LookB, ShotLoc, ShotLook;
-		FaceView(0, LocA, LookA);
-		FaceView(1, LocB, LookB);
-		// each face's light, in its own shot's frame: slowly round the face from the right of the picture,
-		// across the front, to the left, through that face's time on screen (the lit side going with it)
-		const FVector Shots[2][2] = {{LocA, LookA}, {LocB, LookB}};
-		const float Sweeps[2] = {Part(T, 0.f, kIntroFaceA), Part(T, kIntroMoveEnd, kIntroFaceOut)};
-		for (int32 i = 0; i < FaceLights.Num() && i < 2; ++i)
+		ASDFighterActor& F = *Fighters[i];
+		F.SetActorHiddenInGame(false);
+		const double Out = i == 0 ? -1.0 : 1.0;
+		const sd::fight::CharacterData& Own = Fight->fighter(i).data();
+		double X;
+		if (Run < kMeet + kStill * kStillPace)
 		{
-			const FRotationMatrix Axes((Shots[i][1] - Shots[i][0]).Rotation());
-			const double Phi = FMath::DegreesToRadians(FMath::Lerp(60.0, -60.0, double(FMath::SmoothStep(0.f, 1.f, Sweeps[i]))));
-			const FVector At = Shots[i][1] - Axes.GetUnitAxis(EAxis::X) * (20.0 + 100.0 * FMath::Cos(Phi))
-				+ Axes.GetUnitAxis(EAxis::Y) * (120.0 * FMath::Sin(Phi)) + Axes.GetUnitAxis(EAxis::Z) * 20.0;
-			FaceLights[i]->SetWorldLocationAndRotation(At, (Shots[i][1] - At).Rotation());
-			// dimmer as it crosses the front (lit straight on, the face would go flat and too bright)
-			FaceLights[i]->SetIntensity(10.f * float(0.5 + 0.5 * FMath::Abs(FMath::Sin(Phi))));
-		}
-		float ShotFov = kFaceFov;
-		if (T < kIntroMoveEnd)
-		{
-			// slow off the first face, very fast through the middle, slow again onto the second
-			const float M = FMath::InterpEaseInOut(0.f, 1.f, Part(T, kIntroFaceA, kIntroMoveEnd), 4.5f);
-			// (wider as it swings out, so both lit heads stay in the picture)
-			const float Swing = FMath::Sin(PI * M);
-			ShotLoc = FMath::Lerp(LocA, LocB, M) + FVector(0.0, 220.0 * Swing, 0.0);
-			ShotLook = FMath::Lerp(LookA, LookB, M);
-			ShotFov = kFaceFov + 34.f * Swing;
-		}
-		else if (T < kIntroFaceOut)
-		{
-			ShotLoc = LocB;
-			ShotLook = LookB;
-		}
-		else
-		{
-			const float Out = Ease(Part(T, kIntroFaceOut, kIntroEnd));
-			ShotLoc = FMath::Lerp(LocB, Loc, Out);
-			ShotLook = FMath::Lerp(LookB, FightLook, Out);
-			ShotFov = FMath::Lerp(kFaceFov, Fov, Out);
-		}
-		Loc = ShotLoc;
-		Rot = (ShotLook - ShotLoc).Rotation();
-		Fov = ShotFov;
-	}
-	else if (bIntro && Fight && !bIntroShort && !(IntroStyle == EStyle::Silhouette && IntroTime >= FeatureEnd()))
-	{
-		// Silhouette and Versus: black figures against their names, edge lights behind them (Versus: until
-		// a light comes round from the side onto their fronts); the camera eases in, then pulls back out
-		// to the fight's view
-		auto Ease = [](float T) { return FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp(T, 0.f, 1.f), 2.f); };
-		auto Part = [](float T, float From, float To) { return FMath::Clamp((T - From) / FMath::Max(0.05f, To - From), 0.f, 1.f); };
-		const float T = IntroTime;
-		const FVector FightLook = Loc + Rot.Vector() * 1000.0;
-		FVector ShotLoc, ShotLook;
-		float ShotFov = 44.f;
-		float Lit[2] = {0.f, 0.f};      // each one's front light, 0 (a black figure) .. 1
-		bool bRim[2] = {false, false};  // each one's edge light
-		if (IntroStyle == EStyle::Silhouette)
-		{
-			// one, then a cut to the other
-			const int32 Who = T < kSilOne ? 0 : 1;
-			BodyView(Who, ShotFov, ShotLoc, ShotLook);
-			bRim[Who] = true;   // (black all through: only its edges are lit)
-		}
-		else
-		{
-			// the two together, straight on, a little low
-			ShotLook = FVector((A + B) / 2.0, 0.0, 120.0);
-			const float Push = Ease(FMath::Min(T, kVsHold) / kVsHold);
-			ShotLoc = ShotLook + FVector(0.0, FMath::Lerp(650.0, 570.0, double(Push)), -25.0);
-			ShotFov = USDFightCamera::kBaseFov;
-			Lit[0] = Lit[1] = Ease(Part(T, kVsLit, kVsLitBy));
-			bRim[0] = bRim[1] = true;
-		}
-		for (int32 i = 0; i < 2 && i < FaceLights.Num(); ++i)
-		{
-			const FVector Body(Fight->fighter(i).x(), 0.0, 120.0);
-			FVector ToCam = ShotLoc - Body;
-			ToCam.Z = 0.0;
-			ToCam = ToCam.GetSafeNormal();
-			const FVector Side = FVector::CrossProduct(FVector::UpVector, ToCam);
-			if (IntroStyle == EStyle::Silhouette)
+			// at each other, faster and faster; the blow is timed to land as they meet
+			X = Middle.X + Out * FMath::Lerp(kRunFrom, kReach, FMath::Pow(FMath::Clamp(double(Run) / kMeet, 0.0, 1.0), 1.4));
+			const float Into = BlowAt[i] + Run - kMeet;
+			if (Into >= 0.f)
 			{
-				// two edge lights behind the figure and above it, red on one side, cold on the other
-				const FVector RedAt = Body - ToCam * 260.0 + Side * 60.0 + FVector(0.0, 0.0, 140.0);
-				FaceLights[i]->SetWorldLocationAndRotation(RedAt, (Body + FVector(0.0, 0.0, 30.0) - RedAt).Rotation());
-				FaceLights[i]->SetIntensity(bRim[i] ? kSilRed : 0.f);
-				if (RimLights.IsValidIndex(i))
-				{
-					const FVector ColdAt = Body - ToCam * 260.0 - Side * 60.0 + FVector(0.0, 0.0, 130.0);
-					RimLights[i]->SetWorldLocationAndRotation(ColdAt, (Body + FVector(0.0, 0.0, 30.0) - ColdAt).Rotation());
-					RimLights[i]->SetIntensity(bRim[i] ? kSilCold : 0.f);
-				}
-				continue;
+				F.HoldExtra(Blow[i], Into, 3, 10 + i);
 			}
-			// the front light: from well round the side (only an edge of the body) onto the front as it comes up
-			const double Phi = FMath::DegreesToRadians(FMath::Lerp(75.0, 30.0, double(Lit[i])));
-			const FVector At = Body + (ToCam * FMath::Cos(Phi) + Side * FMath::Sin(Phi)) * 220.0 + FVector(0.0, 0.0, 60.0);
-			FaceLights[i]->SetWorldLocationAndRotation(At, (Body + FVector(0.0, 0.0, 15.0) - At).Rotation());
-			FaceLights[i]->SetIntensity(32.f * Lit[i]);
-			// the edge: from behind, above and off to the other side
-			if (RimLights.IsValidIndex(i))
+			else
 			{
-				const FVector RimAt = Body - ToCam * 200.0 - Side * 70.0 + FVector(0.0, 0.0, 150.0);
-				RimLights[i]->SetWorldLocationAndRotation(RimAt, (Body + FVector(0.0, 0.0, 30.0) - RimAt).Rotation());
-				RimLights[i]->SetIntensity(bRim[i] ? 90.f : 0.f);
+				F.HoldExtra(UTF8_TO_TCHAR(Own.move.dash.clip.c_str()), Run, 0, 12 + i);
 			}
 		}
-		// off the fighters: back out to the fight's view
-		if (T > FeatureEnd())
+		else
 		{
-			const float Out = Ease(Part(T, FeatureEnd(), Length()));
-			ShotLoc = FMath::Lerp(ShotLoc, Loc, double(Out));
-			ShotLook = FMath::Lerp(ShotLook, FightLook, double(Out));
-			ShotFov = FMath::Lerp(ShotFov, Fov, Out);
+			// thrown back to its mark, sliding to a stop
+			const float Since = Run - kMeet - kStill * kStillPace;
+			const double U = FMath::Clamp(double(Since) / kThrown, 0.0, 1.0);
+			X = FMath::Lerp(Middle.X + Out * kReach, Mark[i].X, 1.0 - FMath::Pow(1.0 - U, 3.0));
+			const FString Back = UTF8_TO_TCHAR(Own.move.backdash.clip.c_str());
+			F.HoldExtra(Back, FMath::Min(Since, F.ClipLength(Back)), 4, 14 + i);
 		}
-		Loc = ShotLoc;
-		Rot = (ShotLook - ShotLoc).Rotation();
-		Fov = ShotFov;
+		F.SetActorLocation(FVector(X, Mark[i].Y, Mark[i].Z));
 	}
+	if (Sparks.IsValid())
+	{
+		Sparks->Pace = T < kMeet + kStill ? kSparkPace : 1.f;
+	}
+	if (!bMet && T >= kMeet)
+	{
+		bMet = true;
+		// between the two hands that strike
+		FVector At = (Fighters[0]->Mesh->GetBoneLocation(TEXT("hand_r")) + Fighters[1]->Mesh->GetBoneLocation(TEXT("hand_r"))) / 2.0;
+		At.X = FMath::Lerp(At.X, Middle.X, 0.5);
+		ASDShockwave::Spawn(GetWorld(), At, 420.f, 0.09f, 0.6f);
+		USDSounds::Play(this, TEXT("clash"));
+		Sparks = ASDSparks::Spawn(GetWorld(), At, kSparks, kSparkSpeed);
+	}
+}
+
+void USDIntroShot::FrameClash(float T, FVector& Loc, FRotator& Rot, float& Fov)
+{
+	const FVector Middle = (Mark[0] + Mark[1]) / 2.0;
+	// low and close on the middle, coming closer; the blow shakes it, and it creeps in while all stands still
+	const double In = FMath::Clamp(double(T) / kMeet, 0.0, 1.0);
+	const double Still = FMath::Clamp(double(T - kMeet) / kStill, 0.0, 1.0);
+	const double Round = FMath::DegreesToRadians(FMath::Lerp(74.0, 82.0, In) + 10.0 * Still);
+	const FVector Look = Middle + FVector(0.0, 0.0, kMeetUp - 28.0);
+	FVector At = Look + FVector(FMath::Cos(Round), FMath::Sin(Round), 0.0) * (FMath::Lerp(500.0, 380.0, In) - 40.0 * Still);
+	At.Z = Middle.Z + 62.0;
+	FRotator Turn = (Look - At).Rotation();
+	Turn.Roll = -5.0;
+	if (T >= kMeet)
+	{
+		const float Shake = 2.6f * FMath::Exp(-(T - kMeet) * 6.f);
+		Turn.Pitch += Shake * FMath::Sin(T * 91.f);
+		Turn.Yaw += Shake * FMath::Sin(T * 73.f);
+	}
+	// then back out to the fight's view
+	const double Back = FMath::Clamp(double(T - kMeet - kStill) / (kClash - kMeet - kStill), 0.0, 1.0);
+	const double U = 1.0 - FMath::Pow(1.0 - Back, 3.0);
+	Loc = FMath::Lerp(At, Loc, U);
+	Rot = FQuat::Slerp(Turn.Quaternion(), Rot.Quaternion(), U).Rotator();
+	Fov = FMath::Lerp(46.f, Fov, float(U));
+	// dark but for the two, the light coming back as they part; a warm glow on them from between the blades as they meet
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FVector Head = Fighters[i]->Mesh->GetBoneLocation(TEXT("head"));
+		Lights[i].Aim(Head, i == 0 ? 20.0 : 160.0, i == 0 ? 1.0 : -1.0);
+		const float On = 1.f - float(U);
+		Lights[i].SetStrength(On * Lamps * FSDHeroShot::kKey * (T >= kMeet ? 1.f + 0.8f * FMath::Exp(-(T - kMeet) * 9.f) : 1.f), On * Lamps * FSDHeroShot::kRim);
+	}
+}
+
+void USDIntroShot::Frame(FVector& Loc, FRotator& Rot, float& Fov)
+{
+	if (!Fight)
+	{
+		return;
+	}
+	if (ClashTime() >= 0.f)
+	{
+		FrameClash(ClashTime(), Loc, Rot, Fov);
+		return;
+	}
+	const int32 Now = Who();
+	if (Now < 0)
+	{
+		return;
+	}
+	const double Facing = Fight->fighter(Now).facing();
+	const FVector Want = FSDHeroShot::AimOf(*Fighters[Now]);
+	Aim = Aimed == Now ? FMath::Lerp(Aim, Want, 0.12) : Want;
+	Aimed = Now;
+	// quickly at first, then hardly any more: it settles on the fighter
+	const double U = 1.0 - FMath::Pow(1.0 - FMath::Clamp((IntroTime - Now * kEach) / kEach, 0.f, 1.f), 2.2);
+	FSDHeroShot::Frame(Aim, Facing, U, Loc, Rot, Fov);
+	FSDHeroShot::Lit(Lights[Now], *Fighters[Now], Facing, U, Lamps);
+	Lights[1 - Now].SetStrength(0.f, 0.f);
+}
+
+float USDIntroShot::StageLight() const
+{
+	const float T = ClashTime();
+	if (Who() >= 0)
+	{
+		return FSDHeroShot::kDim;
+	}
+	return T < 0.f ? 1.f : FMath::Lerp(FSDHeroShot::kDim, 1.f, FMath::SmoothStep(kMeet + kStill, kClash - 0.15f, T));
 }
 
 void USDIntroShot::UpdateFade(APlayerCameraManager* View)
@@ -441,11 +285,11 @@ void USDIntroShot::UpdateFade(APlayerCameraManager* View)
 	if (D > 0.f)
 	{
 		View->SetManualCameraFade(D, FLinearColor::Black, false);
-		bIntroFaded = true;
+		bFaded = true;
 	}
-	else if (bIntroFaded)
+	else if (bFaded)
 	{
 		View->StopCameraFade();
-		bIntroFaded = false;
+		bFaded = false;
 	}
 }

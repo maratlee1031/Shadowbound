@@ -26,13 +26,16 @@ struct FSDPadState
 	void Set(ESDPadButton B, bool bDown) { if (bDown) Buttons |= 1u << uint32(B); }
 };
 
-// One pad. Where its readings come from differs (XInput, DirectInput); whoever uses it doesn't know
+// One pad. Where its readings come from differs (XInput, DirectInput, our own Bluetooth); whoever uses it doesn't know
 class FSDPadDevice
 {
 public:
 	virtual ~FSDPadDevice() = default;
 	virtual ESDPadKind Kind() const = 0;
 	virtual FString Name() const = 0;
+	// how it is connected, as far as one can tell
+	enum class EVia : uint8 { Unknown, Cable, Bluetooth };
+	virtual EVia Via() const { return EVia::Unknown; }
 	// false: it is not there any more
 	virtual bool Read(FSDPadState& Out) = 0;
 	// Strength 0 .. 1 (a pad that can't shake does nothing)
@@ -41,8 +44,8 @@ public:
 	virtual bool IsSame(const FString& Id) const = 0;
 };
 
-// The pads that are plugged in, in the order they came: Xbox pads through XInput, every other one (PlayStation,
-// Switch, arcade sticks, older pads) through DirectInput
+// The pads that are connected, in the order they came: Xbox pads through XInput, every other one (PlayStation,
+// Switch, arcade sticks, older pads) through DirectInput, the wireless ones of the Switch 2 through FSDSwitch2Pads
 class FSDPadDevices
 {
 public:

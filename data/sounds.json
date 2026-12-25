@@ -1,0 +1,130 @@
+{
+ "note": "What the game sounds like (src/sound/SoundBook.h). sounds: made out of free recordings; files + 1 .. count; volume, up to how far off its pitch each time, seconds before it may sound again. voices: the packs' own. Louder or softer: change volume here, nothing else.",
+ "folder": "/Game/SD/Sounds/",
+ "sounds": {
+  "hit_light": {"files": "HitLight", "count": 6, "volume": 0.63, "pitch": 0.06, "gap": 0.03},
+  "hit_heavy": {"files": "HitHeavy", "count": 5, "volume": 0.84, "pitch": 0.05, "gap": 0.05},
+  "cut_light": {"files": "HitBlade", "count": 5, "volume": 1.2, "pitch": 0.06, "gap": 0.03},
+  "cut_heavy": {"files": "HitBladeHeavy", "count": 4, "volume": 1.25, "pitch": 0.05, "gap": 0.05},
+  "block": {"files": "BlockFist", "count": 5, "volume": 0.63, "pitch": 0.06, "gap": 0.05},
+  "block_blade": {"files": "BlockBlade", "count": 8, "volume": 1.1, "pitch": 0.06, "gap": 0.05},
+  "perfect": {"files": "Perfect", "count": 2, "volume": 0.84, "pitch": 0.03, "gap": 0.1},
+  "swing_light": {"files": "SwingLight", "count": 5, "volume": 0.25, "pitch": 0.08, "gap": 0.05},
+  "swing_heavy": {"files": "SwingHeavy", "count": 4, "volume": 0.34, "pitch": 0.06, "gap": 0.05},
+  "swing_blade": {"files": "SwingBlade", "count": 5, "volume": 0.43, "pitch": 0.08, "gap": 0.05},
+  "land": {"files": "Land", "count": 3, "volume": 0.31, "pitch": 0.06, "gap": 0.1},
+  "step": {"files": "Step", "count": 6, "volume": 0.18, "pitch": 0.08, "gap": 0.06},
+  "fall": {"files": "BodyFall", "count": 3, "volume": 0.71, "pitch": 0.06, "gap": 0.2},
+  "grab": {"files": "Grab", "count": 3, "volume": 0.71, "pitch": 0.05, "gap": 0.1},
+  "tech": {"files": "Tech", "count": 2, "volume": 0.8, "pitch": 0.04, "gap": 0.1},
+  "gore": {"files": "Gore", "count": 4, "volume": 0.67, "pitch": 0.06, "gap": 0.1},
+  "crack": {"files": "Crack", "count": 3, "volume": 0.58, "pitch": 0.06, "gap": 0.15},
+  "sheathe": {"files": "Sheathe", "count": 2, "volume": 0.63, "pitch": 0.02, "gap": 0.1},
+  "draw": {"files": "Draw", "count": 2, "volume": 0.56, "pitch": 0.03, "gap": 0.1},
+  "boom": {"files": "Boom", "count": 1, "volume": 0.8, "pitch": 0.02, "gap": 0.2},
+  "round": {"files": "RoundCall", "count": 1, "volume": 0.75, "pitch": 0, "gap": 0.2},
+  "fight": {"files": "FightCall", "count": 1, "volume": 0.8, "pitch": 0, "gap": 0.2},
+  "execution": {"files": "Slam", "count": 1, "volume": 0.88, "pitch": 0, "gap": 0.2},
+  "finish": {"files": "FinishHim", "count": 1, "volume": 0.84, "pitch": 0, "gap": 0.2},
+  "win": {"files": "Win", "count": 1, "volume": 0.67, "pitch": 0, "gap": 0.2},
+  "time": {"files": "TimeUp", "count": 1, "volume": 0.8, "pitch": 0, "gap": 0.2},
+  "clash": {"files": "Clash", "count": 1, "volume": 0.88, "pitch": 0, "gap": 0.2},
+  "rush": {"files": "Rush", "count": 1, "volume": 0.71, "pitch": 0.03, "gap": 0.2},
+  "heart": {"files": "Heart", "count": 1, "volume": 0.71, "pitch": 0, "gap": 0.15},
+  "boost": {"files": "Boost", "count": 1, "volume": 0.75, "pitch": 0.03, "gap": 0.2},
+  "vanish": {"files": "Vanish", "count": 2, "volume": 0.56, "pitch": 0.05, "gap": 0.1},
+  "ui_move": {"files": "UiMove", "count": 2, "volume": 0.28, "pitch": 0.03, "gap": 0.03},
+  "ui_confirm": {"files": "UiConfirm", "count": 1, "volume": 0.45, "pitch": 0, "gap": 0.05},
+  "ui_back": {"files": "UiBack", "count": 1, "volume": 0.4, "pitch": 0, "gap": 0.05},
+  "ui_tab": {"files": "UiTab", "count": 1, "volume": 0.35, "pitch": 0.03, "gap": 0.05},
+  "ui_pick": {"files": "UiPick", "count": 1, "volume": 0.63, "pitch": 0.02, "gap": 0.1},
+  "ui_page": {"files": "UiPage", "count": 1, "volume": 0.4, "pitch": 0.03, "gap": 0.05},
+  "temple_bell": {"files": "TempleBell", "count": 1, "volume": 0.7, "pitch": 0, "gap": 0.2},
+  "wood_cut": {"files": "WoodCut", "count": 1, "volume": 0.5},
+  "wood_fall": {"files": "WoodFall", "count": 1, "volume": 0.45},
+  "chains": {"files": "Chains", "count": 1, "volume": 0.75, "pitch": 0, "gap": 0.2},
+  "iron_door": {"files": "IronDoor", "count": 1, "volume": 0.85, "pitch": 0, "gap": 0.2},
+  "breath": {"files": "Breath", "count": 1, "volume": 0.8, "pitch": 0, "gap": 0.2},
+  "sword_down": {"files": "SwordDown", "count": 1, "volume": 0.9, "pitch": 0, "gap": 0.2},
+  "say_oni_cut": {"files": "SaySilenceSuitsYou", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_oni_rush": {"files": "SayDeadWhenYouBowed", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gemini_blades": {"files": "SayOneBreathLeft", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gemini_air": {"files": "SayQuietPart", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_aegis_shield": {"files": "SayKneel", "count": 1, "volume": 1.2, "pitch": 0, "gap": 1},
+  "say_aegis_sword": {"files": "SayGraveIsDug", "count": 1, "volume": 1.2, "pitch": 0, "gap": 1},
+  "say_stiletto_low": {"files": "SayItBoresMe", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_stiletto_close": {"files": "SayOnlyDying", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gauntlet_air": {"files": "SayFinishThings", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gauntlet_close": {"files": "SayNoLastWords", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_vajra_up": {"files": "SayCorrecting", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_vajra_heel": {"files": "SayIEndNoise", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1}
+ },
+ "music": {
+  "menu": [
+   {"file": "MuMenu", "volume": 0.519}
+  ],
+  "stage_dojo": [
+   {"file": "MuStageDojo", "volume": 0.34}
+  ],
+  "stage_dungeon": [
+   {"file": "MuStageDungeon", "volume": 0.36}
+  ],
+  "stage_canal": [
+   {"file": "MuStageCanal", "volume": 0.36}
+  ],
+  "stage_lotus": [
+   {"file": "MuStageLotus", "volume": 0.36}
+  ],
+  "shadow": [
+   {"file": "MuFistOfFury", "volume": 0.19}
+  ],
+  "king": [
+   {"file": "MuTheFinalDuel", "volume": 0.227}
+  ],
+  "dojo": [
+   {"file": "MuDojo", "volume": 0.17}
+  ],
+  "practice": [
+   {"file": "MuTraining", "volume": 0.19}
+  ],
+  "passed_over": [
+   {"file": "MuPassedOver", "volume": 0.17}
+  ],
+  "flight": [
+   {"file": "MuFlight", "volume": 0.19}
+  ],
+  "blade": [
+   {"file": "MuBlade", "volume": 0.19}
+  ],
+  "night": [
+   {"file": "MuNight", "volume": 0.17}
+  ],
+  "temple": [
+   {"file": "MuTemple", "volume": 0.17}
+  ],
+  "dark": [
+   {"file": "MuDark", "volume": 0.19}
+  ],
+  "truth": [
+   {"file": "MuTruth", "volume": 0.19}
+  ],
+  "last_king": [
+   {"file": "MuKing", "volume": 0.2}
+  ],
+  "garden": [
+   {"file": "MuGarden", "volume": 0.17}
+  ],
+  "air_canal": [
+   {"file": "MuAirCanal", "volume": 0.5}
+  ],
+  "air_forest": [
+   {"file": "MuAirForest", "volume": 0.5}
+  ],
+  "air_cell": [
+   {"file": "MuAirCell", "volume": 0.5}
+  ],
+  "air_garden": [
+   {"file": "MuAirGarden", "volume": 0.5}
+  ]
+ }
+}

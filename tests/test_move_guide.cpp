@@ -133,24 +133,21 @@ TEST("move guide: a special's notation is its motion then its button, and turns 
     CHECK(l->momentAt(l->frames()) == nullptr);
 }
 
-TEST("move guide: the playback shows a slowed-down pass, rests, then a pass at the fight's pace") {
+TEST("move guide: the playback shows the presses at one slow pace, rests, then the same again") {
     const MoveGuide knight(kombat(), "knight");
     const MoveLesson* l = find(knight, "Great Cut");
     LessonPlayback p;
     p.start(l);
-    CHECK(p.slowPass());
     CHECK(p.moment() != nullptr);
     CHECK(l->pressFrames() < l->frames());   // (the move playing out after its last press is not shown)
-    const double slow = (l->pressFrames() + LessonPlayback::kHold) * kFrameTime / LessonPlayback::kSlow;
-    p.advance(slow - 0.01);
-    CHECK(p.moment() != nullptr);
-    p.advance(0.02);
-    CHECK(p.moment() == nullptr);   // the rest
-    p.advance(LessonPlayback::kRest);
-    CHECK(!p.slowPass());
-    CHECK(p.moment() != nullptr);
-    p.advance((l->pressFrames() + LessonPlayback::kHold) * kFrameTime + LessonPlayback::kRest);
-    CHECK(p.slowPass());            // round again
+    const double pass = (l->pressFrames() + LessonPlayback::kHold) * kFrameTime / LessonPlayback::kPace;
+    for (int round = 0; round < 3; ++round) {   // each pass takes as long as the one before
+        p.advance(pass - 0.01);
+        CHECK(p.moment() != nullptr);
+        p.advance(0.02);
+        CHECK(p.moment() == nullptr);   // the rest
+        p.advance(LessonPlayback::kRest - 0.01);
+    }
 }
 
 TEST("move guide: training stays ready for the lesson: a bar for the boost, the other fighter dazed for an execution, again and again") {

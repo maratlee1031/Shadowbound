@@ -1,6 +1,7 @@
 #include "SDRetargetLook.h"
 
 #include "Animation/AnimInstanceProxy.h"
+#include "AnimationRuntime.h"
 #include "AnimNodes/AnimNode_RetargetPoseFromMesh.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -16,6 +17,7 @@ struct FSDRetargetProxy : public FAnimInstanceProxy
 
 	FAnimNode_RetargetPoseFromMesh Node;
 	TArray<FSDClosedFist> Fists;
+	float ByAngles = 0.f;
 	TObjectPtr<UIKRetargeter> Started = nullptr;   // the retargeter the node was set going with
 
 	void Start(UAnimInstance* Instance)
@@ -49,6 +51,7 @@ struct FSDRetargetProxy : public FAnimInstanceProxy
 			Start(Instance);
 		}
 		Fists = CastChecked<USDRetargetAnimInstance>(Instance)->ClosedFists();
+		ByAngles = CastChecked<USDRetargetAnimInstance>(Instance)->ByAngles;
 		Node.PreUpdate(Instance);
 	}
 
@@ -59,7 +62,18 @@ struct FSDRetargetProxy : public FAnimInstanceProxy
 
 	virtual bool Evaluate(FPoseContext& Output) override
 	{
+		// (the node sets its profile's "IK off" itself, by this: -1 is on at every level of detail, below it off at all)
+		Node.LODThresholdForIK = ByAngles >= 1.f ? -2 : INDEX_NONE;
 		Node.Evaluate_AnyThread(Output);
+		if (ByAngles > 0.f && ByAngles < 1.f)
+		{
+			FPoseContext Placed(Output), Bent(Output);
+			Placed = Output;
+			Node.LODThresholdForIK = -2;
+			Node.Evaluate_AnyThread(Bent);
+			FAnimationPoseData Out(Output);
+			FAnimationRuntime::BlendTwoPosesTogether(FAnimationPoseData(Placed), FAnimationPoseData(Bent), 1.f - ByAngles, Out);
+		}
 		for (const FSDClosedFist& Fist : Fists)
 		{
 			Fist.Apply(Output);

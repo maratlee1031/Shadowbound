@@ -32,6 +32,7 @@ private:
 
 	TWeakObjectPtr<ASDPauseMenu> Menu;
 	FString Who;
+	TArray<int32> There;   // which of the choices there are in this fight
 	int32 Choice = 0;
 	int32 Armed = -1;   // a leaving choice waiting for its second press (-1: none)
 	float Time = 0.f;

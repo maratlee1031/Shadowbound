@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "SDCoreIncludes.h"
 
 struct FSDMatchResult;
 
@@ -24,7 +25,7 @@ struct FSDFighterStatus
 	int32 Health = 0;
 	int32 MaxHealth = 1;
 	int32 Meter = 0;           // 0 .. MeterBars * MeterPerBar
-	int32 MeterBars = 2;
+	int32 MeterBars = 2;       // 0: it has no meter (a shadow)
 	int32 MeterPerBar = 100;
 	bool bDazed = false;       // at no health, waiting for its EXECUTION
 	int32 Combo = 0;           // hits of this fighter's current combo (0 when not comboing)
@@ -40,8 +41,11 @@ struct FSDFightStatus
 	FSDFighterStatus Fighters[2];   // 0 left (player 1), 1 right (player 2 or the computer)
 	int32 Winner = -1;              // 0 / 1 once one fighter has finished the other, else -1
 	int32 Frame = 0;                // fight frames since the round started (60 a second)
+	int32 RunFrames = 0;            // ... of them, the ones the round's clock counts
 	bool bPaused = false;
 	bool bExecuting = false;        // an execution is being played (up to its last picture)
+	bool bStruckDown = false;       // ... and its last blow has been seen (a head: that it would fall now)
+	bool bWakes = false;            // the left one is as good as beaten, and it is time that it awakens (Awaken)
 };
 
 enum class ESDFightEventType : uint8
@@ -99,17 +103,27 @@ public:
 	virtual void SetFightPaused(bool bPaused) = 0;
 	// the fight runs, but neither side's input reaches it (the two stand in their stances, the computer's too)
 	virtual void HoldInputs(bool bHold) = 0;
+	// the round's length in fight frames (0: no end): the fight stands still at its last one
+	virtual void SetRoundLength(int32 Frames) = 0;
 	virtual bool IsFightPaused() const = 0;
 
-	// the camera's look at the two before a round: the left fighter's face filling the picture, held still
-	// and lit by one light from the right, then the right one's, then back out to the fight's view (false stops it)
+	// the camera's look at the two before a round: the match's first shows each in turn on the stage, then cuts to the
+	// fight's view; a later one only brings that view up out of black (false stops it)
 	virtual void PlayIntroShot(bool bPlay) = 0;
+	// no showing of the two before the first round either: they have been seen
+	virtual void SkipMeeting() = 0;
 	virtual bool IsIntroShotOn() const = 0;
-	// the shot is still on the faces (not yet pulling out to the fight)
-	virtual bool IsIntroOnFaces() const = 0;
-	// whose face (or body) the shot is holding on (0 or 1; 2: both at once; -1: neither, between them or
-	// after), and for how many seconds more
+	// the round's winner (0 or 1) alone, head and chest on its own side of the picture, the stage dark behind
+	// it; up until the next round starts, or -1. (A story fight's talk is shown so too: whoever speaks)
+	virtual void PlayWinShot(int32 Winner) = 0;
+	// before it: how far the picture has gone down into the dark (0 .. 1). It comes out of that dark
+	virtual void SinkPicture(float Share) = 0;
+	// what a fighter's face does now (it stays so until told again)
+	virtual void SetFace(int32 Who, const sd::story::Speech::Face& Now) = 0;
+	// whom the shot is on (0 or 1; -1: neither), and for how many seconds more
 	virtual int32 GetIntroFace(float& SecondsLeft) const = 0;
+	// how much stronger a lamp of ours must be on this stage to look the same as elsewhere
+	virtual float StageLamps() const = 0;
 	// the picture held black (true) while the stage is drawn behind it, so it can finish loading out of sight
 	// (its textures, shaders and light: FSDStageWarmup); false lets go of the black
 	virtual void HoldBlack(bool bHold) = 0;
@@ -120,6 +134,14 @@ public:
 	// off and decides itself: StartRound for the next round, or EndMatch when someone has won
 	virtual void SetAutoRestart(bool bOn) = 0;
 
+	// a film plays in the fight's place: the fighters, their lights and the fight's music go, and come back
+	virtual void StandAside(bool bAway) = 0;
+	// the f-number the stage's camera is exposed for
+	virtual float StageAperture() const = 0;
+	// the terms the story fights on have changed since the round was set up (the King's help was taken)
+	virtual void TakeTerms() = 0;
+	// the left one awakens (sd::fight::Fight::awaken): both stand ready again, and its next blow is the last one
+	virtual void Awaken() = 0;
 	// the match is over: the fight stands still, and its result comes up over the last picture (ASDResultMenu)
 	virtual void EndMatch(const FSDMatchResult& Result) = 0;
 

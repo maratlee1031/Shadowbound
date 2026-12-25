@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "fight/FightTerms.h"
 #include "fight/FightTypes.h"
 #include "fight/KombatData.h"
 
@@ -21,6 +22,7 @@ struct PairedBlow {
     int damage = 0;
     bool quick = false;   // one of a flurry: the next blow follows at once
     bool last = false;    // the move's last blow
+    bool cut = false;     // a blade's (Paired::cuts)
 };
 constexpr bool isThrow(PairedKind k) { return k == PairedKind::ThrowForward || k == PairedKind::ThrowBack; }
 
@@ -44,7 +46,9 @@ public:
     double y() const { return y_; }                // height of the root off the floor, cm
     int facing() const { return facing_; }          // +1 faces +x, -1 faces -x
     int health() const { return health_; }
+    int maxHealth() const { return maxHealth_; }     // (FightTerms::health)
     int meter() const { return meter_; }            // 0 .. kMeterMax (kBar a bar)
+    bool hasMeter() const { return terms_.boosts; }
     const AnimFrame& anim() const { return anim_; }
     const char* stateName() const;
 
@@ -77,6 +81,8 @@ public:
     const HitInfo* liveHit() const;         // that blow (a multi-hit move's current one)
     int framesToFree() const;               // of the attack it is in, till it can act again (0: not attacking)
     int sinceStruck() const { return sinceStruck_; }   // frames since a blow last landed on it or on its guard
+    int startNormal();                      // a button's attack begins: how many that makes in a row (FightRules::inARow)
+    void inNormal() { sinceNormal_ = 0; }   // ... and is still going on
     int attackPhase() const;                // 1 winding up, 2 striking, 3 recovering (or a whiff), 0 not attacking
     const Paired* paired() const;   // the move for two it is in (a throw, an ender, an execution), or nullptr
     const AttackData* currentAttack() const;   // the attack it is doing (wind-up to recovery), or nullptr
@@ -86,6 +92,12 @@ public:
     void takeHit(const HitInfo& hit);       // decides how this fighter reels (hitstun, knockdown, juggle)
     void takeBlock(const HitInfo& hit, bool perfect);
     void takeDamage(int damage);            // health only (a blow through armour, a throw's hit)
+    void heal(int amount);
+    void takeChip(int damage);              // through its guard: never its last health
+    // this fight's own terms for it, given before the first frame: its health and meter start by them
+    void setTerms(const FightTerms& terms);
+    const FightTerms& terms() const { return terms_; }
+    double power() const;                   // what the damage of all its blows is multiplied by: the boost, its terms
     void faceTowards(double otherX);
 
     // ---- paired moves (throws, enders, executions)
@@ -110,10 +122,16 @@ public:
     static constexpr int kExecutionDelay = 90;                     // 1.5 s
     static constexpr std::uint8_t kExecutionButton = kButton3;
     bool executionOpen() const { return dazed() && dazedFrames_ >= kExecutionDelay; }
-    bool outCold() const;         // no health left, and the other one has no execution: it stays down
+    bool outCold() const;         // no health left, and no execution for it (it is spared, or the other one has none): it stays down
     int executionsDone() const { return executionsDone_; }         // in this match: the next one is another
     void setExecutionsDone(int n) { executionsDone_ = n; }
     int dazedFrames() const { return dazedFrames_; }
+    void riseAgain();            // dazed, struck down, and soon up again with all of its health (FightTerms::mercy)
+    bool wakes() const;          // it is as good as beaten: time to awaken (FightTerms::awakens)
+    void awaken(double x);       // on its feet at x, its boost going for as long as it takes; its next attack is its execution
+    void standReady(double x);   // on its feet there, whatever it was in the middle of
+    bool awake() const { return awake_; }
+    int fought() const { return fought_; }
     void dropPresses() { presses_.clear(); }
     bool finished() const { return finish_ == Finish::Done; }
     void setFinished() { finish_ = Finish::Done; }
@@ -182,7 +200,14 @@ private:
     double y_ = 0.0;
     int facing_;
     int health_;
+    int maxHealth_;
+    FightTerms terms_;
+    int fought_ = 0;         // frames both have fought (FightTerms::grows)
+    bool felled_ = false;    // out of health, but it will get up again (FightTerms::rises)
+    bool awake_ = false;     // its next blow is its execution (Fight::awaken)
+    double healing_ = 0.0;   // parts of a health point won back (or lost, below 0) so far
     int sinceStruck_ = 1000;
+    int normals_ = 0, sinceNormal_ = 1000;   // the attacks in a row, and the frames since the last one was over
     int meter_ = 0;
     int boost_ = 0;
     int boostLeft_ = 0;

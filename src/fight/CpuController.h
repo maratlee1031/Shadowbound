@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <random>
 #include <string>
 #include <vector>
@@ -30,11 +31,17 @@ struct CpuProfile {
     double wakeupChance = 0.2;     // gets up with a wake-up attack
     double fatalityChance = 0.5;   // executes at once (asked again every few frames)
     double aggression = 0.5;       // attacks when in reach (0 never .. 1 always); keeps away the less it is
+    double guessChance = 0.3;      // guards on a guess when the other one is close enough to strike
+    double coverChance = 0.6;      // guards at once as it comes out of a combo, and against the rest of a string it blocked
+    double learns = 0.0;           // hit again and again by the same opening blow, it guards against it (0 never .. 1 at once)
 
     static CpuProfile easy();
     static CpuProfile normal();
     static CpuProfile hard();
     static CpuProfile forLevel(int level);   // 0 easy, 1 normal, 2 hard (others are clamped)
+    static CpuProfile master();              // better than hard
+    // anything between them, for the story: 0 easy, 0.5 normal, 1 hard, 1.5 master. These learn
+    static CpuProfile forSkill(double skill);
 };
 
 // What the computer sees of the fight in one frame. It knows its own fighter at once; the other
@@ -91,6 +98,8 @@ public:
 private:
     CpuView look(const Fight& fight, int self);
     void decide(const Fight& fight, int self, const CpuView& v);
+    void learn(const Fight& fight, int self);
+    void footwork(const Fight& fight, int self, const CpuView& v);   // between two decisions: never just stands there
     bool answer(const Fight& fight, int self, const CpuView& v);   // block, punish, anti-air: true when it did
     void play(const Fight& fight, int self, const CpuView& v);     // free with nothing to answer
 
@@ -122,6 +131,13 @@ private:
     bool grabbed_ = false;                // in a throw it could still break off
     int escapeIn_ = -1;                   // ... and frames till it does (-1: it doesn't)
     std::string doing_;
+    // the blows that opened a combo on it, how often each has; and whether it guards the moment it is free again
+    std::map<std::string, int> openedBy_;
+    bool expects_ = false;
+    bool expectsLow_ = false;
+    int lastStruck_ = 1000;
+    bool reeling_ = false;                // it was being hit a frame ago
+    bool guarded_ = false;                // it has just blocked a blow: its turn
 };
 
 }  // namespace sd::fight

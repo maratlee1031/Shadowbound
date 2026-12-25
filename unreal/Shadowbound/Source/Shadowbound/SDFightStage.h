@@ -37,6 +37,9 @@ public:
 	// its own view, if it has one (true): the fight is filmed from there (USDFightCamera::FilmFrom), not
 	// from the fight camera's own close side view
 	virtual bool GetShot(FSDStageShot& Out) const { return false; }
+	// how much stronger a lamp of ours must be here to look the same as elsewhere
+	virtual float Lamps() const { return 1.f; }
+	virtual float FilmLift() const { return 1.f; }   // how much brighter an execution's picture is made there
 
 protected:
 	// builds it; false: it could not (nothing of it is left half built that matters)
