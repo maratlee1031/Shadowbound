@@ -26,9 +26,12 @@ protected:
 
 private:
 	FString Name;
+	FString Player;         // who plays it, after the name
 	float Health = 1.f;     // 0..1
 	float Trail = 1.f;      // 0..1: where the red stretch ends (>= Health)
 	float TrailWait = 0.f;  // seconds before the red stretch starts draining
+	float Before = 1.f;     // health won back (the leech): what is new is bright from here on ...
+	float Won = 0.f;        // ... 0..1, for a moment
 	float Flash = 0.f;      // 0..1: the bar flashes white for a moment when hit
 	float Time = 0.f;
 	bool bDazed = false;

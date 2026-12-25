@@ -46,13 +46,15 @@ public:
 // the pace the fight reads them
 class MoveLesson {
 public:
-    enum class Kind { Movement, Defence, Boost, Execution, Special, Kombo, Throw, Dash, Jump, Basic };
+    enum class Kind { Movement, Defence, Basic, Throw, Jump, Dash, Kombo, Special, Boost, Execution };   // from the first thing to learn on
     // what the fight must be like for the move to come out
     struct Needs {
         bool close = false;       // a throw: the other fighter within reach
         bool meter = false;       // a boost: a bar of meter
         int execution = -1;       // an execution: the other fighter dazed, and which of them comes next (0: the first)
-        std::string blow;         // a guard: the button of the blow the other fighter throws at it, again and again
+        std::string blow;         // a defence: the button of what the other fighter does to it, again and again ("T": its throw)
+        // a defence that has its moment: just before the blow lands, as it is grabbed, while it lies on the floor
+        enum class When { Any, BlowComes, Grabbed, Down } when = When::Any;
     };
 
     Kind kind = Kind::Basic;
@@ -84,9 +86,10 @@ struct CourseStep {
     std::string why;
 };
 
-// A character's moves as lessons, from the first thing to learn on: getting about, the guard, the boost, the
-// executions, the specials, the kombo strings, the throws, the dash attack, the jump attacks and the plain buttons. A kombo's beat is found by playing it in a fight, each button pressed as the attack
-// before it comes out, so its lesson keeps the rhythm the fight wants.
+// A character's moves as lessons, the easiest first: getting about, the guard, the plain buttons, the throws, the jump
+// attacks, the dash attack, the kombo strings (the short ones first), the specials, the boost and the executions.
+// A kombo's beat is found by playing it in a fight, each button pressed as the attack before it comes out, so its lesson
+// keeps the rhythm the fight wants.
 class MoveGuide {
 public:
     MoveGuide(const KombatLibrary& lib, const std::string& character);
@@ -145,11 +148,12 @@ private:
     double time_ = 0.0;   // seconds into the current pass and its rest
 };
 
-// The other fighter while a guard is taught: walks up to the player and throws the lesson's blow, rests, and again
+// The other fighter while a defence is taught: walks up to the player, does the lesson's blow (or throw), rests, and again
 class LessonPartner : public InputSource {
 public:
     static constexpr int kRest = 70;          // frames it stands between two blows
     static constexpr double kReach = 105.0;   // cm from the player: near enough to throw it
+    static constexpr double kGrabs = 90.0;    // ... and to grab
 
     void choose(const std::string& blow);     // a button as the data writes it ("1")
     FrameInput nextInput(const Fight& fight, int self) override;
@@ -171,6 +175,8 @@ public:
     void choose(const MoveLesson* lesson);
     // who moves the other fighter for this lesson (nullptr: it needs nothing of it)
     InputSource* partner() { return lesson_ && !lesson_->needs.blow.empty() ? &partner_ : nullptr; }
+    // the moment to press for a defence that has one (MoveLesson::Needs::when) is now
+    bool isNow(const Fight& fight) const;
     // the fight is about an execution now: nobody gives the other fighter its health back
     bool finishing() const { return lesson_ && lesson_->needs.execution >= 0; }
     // before each frame of it. True: start it afresh (the other fighter is done for, or still dazed from another lesson)

@@ -48,6 +48,10 @@ constexpr double kAnkleUp = 15.0;    // ... a stance with its heel less far up t
 constexpr double kDownMost = 4.0;    // a foot standing this much higher than the other at most is put down beside it (cm) ...
 constexpr double kDownPace = 0.4;    // ... so much a frame
 constexpr double kFlatPace = 1.5;    // how fast it is put down or let up again (degrees a frame)
+constexpr float kSinkSpare = 0.3f;   // the hips of a standing body go this much lower than its longer leg needs (cm) ...
+constexpr float kSinkMost = 4.f;     // ... up to this ...
+constexpr float kSinkPace = 0.15f;   // ... so much a frame ...
+constexpr float kSinkBack = 0.004f;  // ... and hardly come up again till it moves (each breath would show)
 constexpr double kBent = 8.0;        // a knee this far off the leg's line shows by itself which way it points (cm)
 
 FCompactPoseBoneIndex FindBone(const FBoneContainer& Bones, const TCHAR* Name)
@@ -190,6 +194,10 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 	const float Dt = Now - At;
 	const bool bStill = FMath::Abs(Stance.X - LastX) < 0.3f * FMath::Max(Dt, 0.01f);
 	const float Moved = Stance.X - LastX;
+	if (Dt < 0.f || Dt > 6.f)
+	{
+		Sunk = SinkTo = 0.f;
+	}
 	if (At < 0.f || Dt < 0.f || Dt > 6.f || Stance.Facing != LastFacing || FMath::Abs(Stance.X - LastX) > kJump)
 	{
 		Legs[0] = Legs[1] = FLeg();   // it starts anew from wherever the clip has the feet
@@ -217,6 +225,17 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 
 	const double Lowest = FMath::Min(CS.GetComponentSpaceTransform(Bone[0][3]).GetLocation().Z, CS.GetComponentSpaceTransform(Bone[1][3]).GetLocation().Z);
 	TArray<FBoneTransform> Set;
+	Sunk = FMath::Clamp(SinkTo, Sunk - kSinkPace * FMath::Max(Dt, 0.f), Sunk + kSinkPace * FMath::Max(Dt, 0.f));
+	const FVector Drop(0.0, 0.0, -Sunk);
+	const FCompactPoseBoneIndex Pelvis = FindBone(Bones, TEXT("pelvis"));
+	if (Sunk > 0.f && Pelvis.GetInt() >= 0)
+	{
+		FTransform Hips = CS.GetComponentSpaceTransform(Pelvis);
+		Hips.AddToTranslation(Drop);
+		Set.Add(FBoneTransform(Pelvis, Hips));
+	}
+	float Needs = 0.f;   // how far the hips should be down for the legs to reach the floor
+	bool bAnyStands = false;
 	for (int32 L = 0; L < 2; ++L)
 	{
 		FTransform Thigh = CS.GetComponentSpaceTransform(Bone[L][0]);
@@ -264,13 +283,17 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 		Leg.Flat = float(FMath::Clamp(Flat, double(Leg.Flat) - Settle, double(Leg.Flat) + Settle));
 		const double Sink = kDownPace * FMath::Max(Dt, 0.f);
 		Leg.Down = float(FMath::Clamp(Low, double(Leg.Down) - Sink, double(Leg.Down) + Sink));
-		if (Shift.Size() < 0.05 && Leg.Lift < 0.05f && Leg.Heel < 0.1f && Leg.Flat < 0.05f && Leg.Down < 0.05f)
+		if (Sunk <= 0.f && !bStands && Shift.Size() < 0.05 && Leg.Lift < 0.05f && Leg.Heel < 0.1f && Leg.Flat < 0.05f && Leg.Down < 0.05f)
 		{
 			continue;
 		}
 		FVector Move(Shift.X / Stance.Scale, Shift.Y / Along, Leg.Lift / Stance.Scale - Leg.Down);
-		const FVector Hip = Thigh.GetLocation();
 		const FVector Ankle = Foot.GetLocation() - BallAt;   // from the ball of the foot
+		// (the leg hangs from the lowered hips, the foot is wanted where it was)
+		Thigh.AddToTranslation(Drop);
+		Calf.AddToTranslation(Drop);
+		Foot.AddToTranslation(Drop);
+		const FVector Hip = Thigh.GetLocation();
 		const FVector FootAt = Foot.GetLocation();
 		// (as long as the clip has it, if that is longer)
 		const double Reach = FMath::Max(FVector::Dist(Hip, FootAt),
@@ -288,7 +311,14 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 			return FVector::Dist(Hip, Want) <= Reach;
 		};
 		double Up = 0.0;
-		if (!Raise(0.0))
+		const bool bReaches = Raise(0.0);
+		if (bStands)
+		{
+			const double Aside = FVector2D(Want.X - Hip.X, Want.Y - Hip.Y).SizeSquared();
+			Needs = FMath::Max(Needs, float(Hip.Z - Want.Z - FMath::Sqrt(FMath::Max(0.0, Reach * Reach - Aside))) + Sunk + kSinkSpare);
+			bAnyStands = true;
+		}
+		if (!bReaches)
 		{
 			double Low = 0.0;
 			Up = kHeelMost;
@@ -340,6 +370,7 @@ void FSDFootPlant::Apply(FPoseContext& Output, const FSDStance& Stance, float No
 		Set.Add(FBoneTransform(Bone[L][2], Foot));
 		Set.Add(FBoneTransform(Bone[L][3], Ball));
 	}
+	SinkTo = bAnyStands ? FMath::Clamp(Needs, SinkTo - kSinkBack * FMath::Max(Dt, 0.f), kSinkMost) : 0.f;
 	if (Set.Num() == 0)
 	{
 		return;

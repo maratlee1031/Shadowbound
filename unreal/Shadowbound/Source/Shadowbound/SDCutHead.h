@@ -23,6 +23,7 @@ public:
 	static ASDCutHead* Cut(USkeletalMeshComponent& From, double Facing);
 	// Aside: the way across the stage (+1 or -1) it rolls once it is down, out from under the body that falls after it
 	void Fall(double Aside);
+	void Fly(const FVector& Off);   // struck off the neck by the blade itself, this fast (cm/s)
 	bool IsFalling() const { return Slid >= 0.0; }
 	void Advance(double Seconds);
 	// the body has its head again, and this one is gone
@@ -57,6 +58,7 @@ private:
 	FVector Way = FVector::ForwardVector;   // off the neck, over its front
 	double Front = 1.0;
 	double Beside = 1.0;
+	double Flown = -1.0;                    // seconds since it flew off (below 0: it did not)
 	double Slid = -1.0;                     // seconds since it began to slide (below 0: it stands)
 	FVector At = FVector::ZeroVector;       // its middle now
 	FVector Speed = FVector::ZeroVector;

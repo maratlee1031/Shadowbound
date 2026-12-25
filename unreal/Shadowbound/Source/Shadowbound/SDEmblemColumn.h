@@ -29,6 +29,8 @@ public:
 	// a side has chosen (its tile bursts) or taken its choice back
 	void ShowLocked(int32 Side, bool bInLocked);
 	virtual void Advance(float DeltaSeconds) override;
+	// a fighter's face, for whoever else shows it (nullptr: there is none)
+	static UTexture2D* PictureOf(const FString& Name);
 
 protected:
 	virtual void Draw(const FSDHudCanvas& Canvas) const override;

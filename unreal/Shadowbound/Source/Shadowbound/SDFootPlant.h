@@ -35,6 +35,8 @@ struct FSDStance
 // there over two or three frames.
 // A foot that is where the clip has it leaves the leg exactly as the clip has it, and the knee turns only as
 // much as the leg's own line does: nothing jumps when a foot is planted or let go.
+// A body standing still with its feet wide apart hangs a little lower instead, when a leg is too short for it: the
+// heel of SHURA's front foot came up and went down again with every breath.
 class FSDFootPlant
 {
 public:
@@ -73,6 +75,8 @@ private:
 	static void Stagger(FLeg& Leg, const FVector2D& Clip, const FSDStance& Stance, float Dt);
 
 	FLeg Legs[2];
+	float Sunk = 0.f;     // how much lower the hips are than the clip has them (cm) ...
+	float SinkTo = 0.f;   // ... and are going to be
 	float At = -1.f;
 	float LastX = 0.f;
 	float LastFacing = 0.f;

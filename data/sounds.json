@@ -2,23 +2,24 @@
  "note": "What the game sounds like (src/sound/SoundBook.h). sounds: made out of free recordings; files + 1 .. count; volume, up to how far off its pitch each time, seconds before it may sound again. voices: the packs' own. Louder or softer: change volume here, nothing else.",
  "folder": "/Game/SD/Sounds/",
  "sounds": {
-  "hit_light": {"files": "HitLight", "count": 6, "volume": 0.63, "pitch": 0.06, "gap": 0.03},
-  "hit_heavy": {"files": "HitHeavy", "count": 5, "volume": 0.84, "pitch": 0.05, "gap": 0.05},
-  "cut_light": {"files": "HitBlade", "count": 5, "volume": 1.2, "pitch": 0.06, "gap": 0.03},
-  "cut_heavy": {"files": "HitBladeHeavy", "count": 4, "volume": 1.25, "pitch": 0.05, "gap": 0.05},
-  "block": {"files": "BlockFist", "count": 5, "volume": 0.63, "pitch": 0.06, "gap": 0.05},
-  "block_blade": {"files": "BlockBlade", "count": 8, "volume": 1.1, "pitch": 0.06, "gap": 0.05},
-  "perfect": {"files": "Perfect", "count": 2, "volume": 0.84, "pitch": 0.03, "gap": 0.1},
-  "swing_light": {"files": "SwingLight", "count": 5, "volume": 0.25, "pitch": 0.08, "gap": 0.05},
-  "swing_heavy": {"files": "SwingHeavy", "count": 4, "volume": 0.34, "pitch": 0.06, "gap": 0.05},
-  "swing_blade": {"files": "SwingBlade", "count": 5, "volume": 0.43, "pitch": 0.08, "gap": 0.05},
+  "hit_light": {"files": "HitLight", "count": 6, "volume": 0.39, "pitch": 0.06, "gap": 0.03},
+  "hit_heavy": {"files": "HitHeavy", "count": 5, "volume": 0.52, "pitch": 0.05, "gap": 0.05},
+  "cut_light": {"files": "HitBlade", "count": 5, "volume": 0.74, "pitch": 0.06, "gap": 0.03},
+  "cut_heavy": {"files": "HitBladeHeavy", "count": 4, "volume": 0.78, "pitch": 0.05, "gap": 0.05},
+  "block": {"files": "BlockFist", "count": 5, "volume": 0.39, "pitch": 0.06, "gap": 0.05},
+  "block_blade": {"files": "BlockBlade", "count": 8, "volume": 0.68, "pitch": 0.06, "gap": 0.05},
+  "perfect": {"files": "Perfect", "count": 2, "volume": 0.52, "pitch": 0.03, "gap": 0.1},
+  "swing_light": {"files": "SwingLight", "count": 5, "volume": 0.15, "pitch": 0.08, "gap": 0.05},
+  "swing_heavy": {"files": "SwingHeavy", "count": 4, "volume": 0.21, "pitch": 0.06, "gap": 0.05},
+  "swing_blade": {"files": "SwingBlade", "count": 5, "volume": 0.27, "pitch": 0.08, "gap": 0.05},
   "land": {"files": "Land", "count": 3, "volume": 0.31, "pitch": 0.06, "gap": 0.1},
   "step": {"files": "Step", "count": 6, "volume": 0.18, "pitch": 0.08, "gap": 0.06},
-  "fall": {"files": "BodyFall", "count": 3, "volume": 0.71, "pitch": 0.06, "gap": 0.2},
-  "grab": {"files": "Grab", "count": 3, "volume": 0.71, "pitch": 0.05, "gap": 0.1},
-  "tech": {"files": "Tech", "count": 2, "volume": 0.8, "pitch": 0.04, "gap": 0.1},
-  "gore": {"files": "Gore", "count": 4, "volume": 0.67, "pitch": 0.06, "gap": 0.1},
-  "crack": {"files": "Crack", "count": 3, "volume": 0.58, "pitch": 0.06, "gap": 0.15},
+  "fall": {"files": "BodyFall", "count": 3, "volume": 0.44, "pitch": 0.06, "gap": 0.2},
+  "grab": {"files": "Grab", "count": 3, "volume": 0.44, "pitch": 0.05, "gap": 0.1},
+  "tech": {"files": "Tech", "count": 2, "volume": 0.50, "pitch": 0.04, "gap": 0.1},
+  "gore": {"files": "Gore", "count": 4, "volume": 0.42, "pitch": 0.06, "gap": 0.1},
+  "stab": {"files": "Gore", "count": 4, "volume": 0.3, "pitch": 0.14, "gap": 0.05},
+  "crack": {"files": "Crack", "count": 3, "volume": 0.36, "pitch": 0.06, "gap": 0.15},
   "sheathe": {"files": "Sheathe", "count": 2, "volume": 0.63, "pitch": 0.02, "gap": 0.1},
   "draw": {"files": "Draw", "count": 2, "volume": 0.56, "pitch": 0.03, "gap": 0.1},
   "boom": {"files": "Boom", "count": 1, "volume": 0.8, "pitch": 0.02, "gap": 0.2},
@@ -33,6 +34,10 @@
   "heart": {"files": "Heart", "count": 1, "volume": 0.71, "pitch": 0, "gap": 0.15},
   "boost": {"files": "Boost", "count": 1, "volume": 0.75, "pitch": 0.03, "gap": 0.2},
   "vanish": {"files": "Vanish", "count": 2, "volume": 0.56, "pitch": 0.05, "gap": 0.1},
+  "thunder": {"files": "Thunder", "count": 2, "volume": 0.8, "pitch": 0.04, "gap": 0.1},
+  "spark": {"files": "Spark", "count": 1, "volume": 0.5, "pitch": 0.05, "gap": 0.2},
+  "leech": {"files": "Leech", "count": 2, "volume": 0.4, "pitch": 0.05, "gap": 0.3},
+  "blink": {"files": "Blink", "count": 2, "volume": 0.6, "pitch": 0.04, "gap": 0.1},
   "ui_move": {"files": "UiMove", "count": 2, "volume": 0.28, "pitch": 0.03, "gap": 0.03},
   "ui_confirm": {"files": "UiConfirm", "count": 1, "volume": 0.45, "pitch": 0, "gap": 0.05},
   "ui_back": {"files": "UiBack", "count": 1, "volume": 0.4, "pitch": 0, "gap": 0.05},
@@ -46,34 +51,34 @@
   "iron_door": {"files": "IronDoor", "count": 1, "volume": 0.85, "pitch": 0, "gap": 0.2},
   "breath": {"files": "Breath", "count": 1, "volume": 0.8, "pitch": 0, "gap": 0.2},
   "sword_down": {"files": "SwordDown", "count": 1, "volume": 0.9, "pitch": 0, "gap": 0.2},
-  "say_oni_cut": {"files": "SaySilenceSuitsYou", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_oni_rush": {"files": "SayDeadWhenYouBowed", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_gemini_blades": {"files": "SayOneBreathLeft", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_gemini_air": {"files": "SayQuietPart", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_aegis_shield": {"files": "SayKneel", "count": 1, "volume": 1.2, "pitch": 0, "gap": 1},
-  "say_aegis_sword": {"files": "SayGraveIsDug", "count": 1, "volume": 1.2, "pitch": 0, "gap": 1},
-  "say_stiletto_low": {"files": "SayItBoresMe", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_stiletto_close": {"files": "SayOnlyDying", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_gauntlet_air": {"files": "SayFinishThings", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_gauntlet_close": {"files": "SayNoLastWords", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_vajra_up": {"files": "SayCorrecting", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
-  "say_vajra_heel": {"files": "SayIEndNoise", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1}
+  "say_oni_cut": {"files": "SaySilenceSuitsYou", "words": "Silence suits you.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_oni_rush": {"files": "SayDeadWhenYouBowed", "words": "You were dead when you bowed.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gemini_blades": {"files": "SayOneBreathLeft", "words": "Two blades. One breath left.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gemini_air": {"files": "SayQuietPart", "words": "Hold still. This is the quiet part.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_aegis_shield": {"files": "SayKneel", "words": "Kneel. Or be put there.", "count": 1, "volume": 1.2, "pitch": 0, "gap": 1},
+  "say_aegis_sword": {"files": "SayGraveIsDug", "words": "Your grave is already dug.", "count": 1, "volume": 1.2, "pitch": 0, "gap": 1},
+  "say_stiletto_low": {"files": "SayItBoresMe", "words": "Don't scream. It bores me.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_stiletto_close": {"files": "SayOnlyDying", "words": "Shh. It's only dying.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gauntlet_air": {"files": "SayFinishThings", "words": "I don't hate you. I just finish things.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_gauntlet_close": {"files": "SayNoLastWords", "words": "No last words. No one's listening.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_vajra_up": {"files": "SayCorrecting", "words": "Pulse detected. Correcting.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1},
+  "say_vajra_heel": {"files": "SayIEndNoise", "words": "Pain is noise. I end noise.", "count": 1, "volume": 1.0, "pitch": 0, "gap": 1}
  },
  "music": {
   "menu": [
    {"file": "MuMenu", "volume": 0.519}
   ],
   "stage_dojo": [
-   {"file": "MuStageDojo", "volume": 0.34}
+   {"file": "MuStageDojo", "volume": 0.53}
   ],
   "stage_dungeon": [
-   {"file": "MuStageDungeon", "volume": 0.36}
+   {"file": "MuStageDungeon", "volume": 0.56}
   ],
   "stage_canal": [
-   {"file": "MuStageCanal", "volume": 0.36}
+   {"file": "MuStageCanal", "volume": 0.56}
   ],
   "stage_lotus": [
-   {"file": "MuStageLotus", "volume": 0.36}
+   {"file": "MuStageLotus", "volume": 0.56}
   ],
   "shadow": [
    {"file": "MuFistOfFury", "volume": 0.19}

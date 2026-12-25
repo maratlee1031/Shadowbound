@@ -341,6 +341,10 @@ public:
         // a weapon for both hands: its grip's two ends on the model, the pommel's and the guard's (both zero: one hand)
         double pommel[3] = {0, 0, 0};
         double guard[3] = {0, 0, 0};
+        // one for one hand, but for the clips that hold it in both (Paired::twoHanded): it is then moved so far (cm) down
+        // through the right fist, and so much of its grip is below that fist, for the left one
+        double down = 0.0;
+        double below = 0.0;
     };
     std::vector<Prop> props;
     int health = 1000;

@@ -90,6 +90,14 @@ void USDSounds::Menu(const UObject* From, ESDMenuInput Input)
 	}
 }
 
+void USDSounds::Sample(const UObject* From, const TCHAR* Name)
+{
+	if (USDSounds* All = Get(From))
+	{
+		All->Hear(All->Book->sound(TCHAR_TO_UTF8(Name)), 1.f, 1.f, 0.f, true);
+	}
+}
+
 float USDSounds::Gain(int32 Setting)
 {
 	return FMath::Pow(FMath::Clamp(Setting, 0, 10) / float(kUsual), 1.7f);
@@ -125,20 +133,32 @@ void USDSounds::Hear(const sd::sound::Sound* What, float Volume, float Pitch, fl
 	}
 	const FString File = UTF8_TO_TCHAR(Take->file->c_str());
 	// (a killer's line over an execution: the blows begun meanwhile step back for it)
-	const bool bLine = FPackageName::GetShortName(File).StartsWith(TEXT("Say"));
+	const bool bLine = !What->words.empty();
 	const float Aside = !bLine && !bMenu && Clock < LineUntil ? kBehindLine : 1.f;
 	const float Loud = float(Take->volume) * Volume * Aside * Gain(FSDSettings::Get().SoundVolume());
 	const float High = float(Take->pitch) * Pitch;
 	Note(FString::Printf(TEXT("%.4f sound %s %.3f %.3f"), Clock, *File, Loud, High));
-	if (USoundBase* Wave = Loud > 0.f ? Sound(File) : nullptr)
+	USoundBase* Wave = Sound(File);
+	if (bLine)
 	{
-		if (bLine)
-		{
-			LineUntil = Clock + Wave->GetDuration();
-		}
+		// (its words show with the sound off too, or with its recording missing)
+		LineWords = UTF8_TO_TCHAR(What->words.c_str());
+		LineFrom = Clock;
+		LineUntil = Clock + (Wave ? Wave->GetDuration() : 0.8f + 0.055f * LineWords.Len());
+	}
+	if (Wave && Loud > 0.f)
+	{
 		// (a paused fight is silent, its menu is not)
 		UGameplayStatics::PlaySound2D(GetGameInstance(), Wave, Loud, High, 0.f, nullptr, nullptr, bMenu);
 	}
+}
+
+FString USDSounds::Spoken(float& Shown) const
+{
+	constexpr double kIn = 0.12, kOut = 0.3;
+	const double Until = LineUntil + kWordsStay;
+	Shown = LineWords.IsEmpty() ? 0.f : float(FMath::Clamp(FMath::Min((Clock - LineFrom) / kIn, (Until - Clock) / kOut), 0.0, 1.0));
+	return Shown > 0.f ? LineWords : FString();
 }
 
 void USDSounds::Music(const FString& Place, bool bAnother)
@@ -185,9 +205,10 @@ void USDSounds::Music(const FString& Place, bool bAnother)
 		USoundBase* Wave = FindObject<USoundBase>(Package, *FPackageName::GetShortName(Wanted));
 		Wanted.Empty();
 		HoldPeaks();
-		Song = Wave ? UGameplayStatics::SpawnSound2D(GetGameInstance(), Wave, 1.f, 1.f, 0.f, nullptr, true, false) : nullptr;
+		Song = Wave ? UGameplayStatics::CreateSound2D(GetGameInstance(), Wave, 1.f, 1.f, 0.f, nullptr, true, false) : nullptr;
 		if (Song)
 		{
+			Song->bIsUISound = true;   // (it goes on while the fight is stopped)
 			Loudness();
 			Song->FadeIn(0.4f);
 		}
@@ -227,7 +248,16 @@ void USDSounds::Loudness()
 {
 	if (Song)
 	{
-		Song->SetVolumeMultiplier(FMath::Max(0.0001f, SongVolume * DuckNow * Gain(FSDSettings::Get().MusicVolume())));   // (0 would end it)
+		Song->SetVolumeMultiplier(FMath::Max(0.0001f, SongVolume * DuckNow * MenuShare * Gain(FSDSettings::Get().MusicVolume())));   // (0 would end it)
+	}
+}
+
+void USDSounds::Behind(float Share)
+{
+	if (MenuShare != Share)
+	{
+		MenuShare = Share;
+		Loudness();
 	}
 }
 
@@ -246,6 +276,12 @@ void USDSounds::Duck(float To, float Seconds)
 bool USDSounds::Tick(float DeltaSeconds)
 {
 	Clock += DeltaSeconds;
+	if (const UWorld* World = GetGameInstance()->GetWorld(); World && World->IsPaused())
+	{
+		// (the voice waits with the fight, and so do its words)
+		LineFrom += DeltaSeconds;
+		LineUntil += DeltaSeconds;
+	}
 	if (DuckNow != DuckTo)
 	{
 		DuckTime += DeltaSeconds;

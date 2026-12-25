@@ -144,6 +144,18 @@ std::string RoomCode::tidy(const std::string& typed) {
     return code.size() == kLength ? code : std::string();
 }
 
+bool nameTakes(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_' || c == '.';
+}
+
+std::string tidyName(const std::string& typed) {
+    std::string name;
+    for (const char c : typed)
+        if (nameTakes(c) && name.size() < kNameLength && !(c == ' ' && (name.empty() || name.back() == ' '))) name += c;
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    return name;
+}
+
 std::string toHex(const Bytes& b) {
     static const char* digits = "0123456789abcdef";
     std::string s;

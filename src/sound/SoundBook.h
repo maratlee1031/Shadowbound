@@ -12,6 +12,7 @@ struct Sound {
     double volume = 1.0;
     double pitch = 0.0;               // up to this share higher or lower each time
     double gap = 0.03;                // seconds before it may be heard again: two at once are only louder
+    std::string words;                // what is said in it (a line somebody speaks): shown while it is heard
 };
 
 struct Song {

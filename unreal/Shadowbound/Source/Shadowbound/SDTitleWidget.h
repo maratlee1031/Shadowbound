@@ -10,10 +10,14 @@ class UTexture;
 class USDAskPage;
 class USDControlsPage;
 class USDSettingsPage;
+class USDNamePage;
+class USDProfilePage;
+class USDPicturePage;
+class UImage;
 class USDPadsPage;
 class USDSidesPage;
 class USDStoryPage;
-class USDEndlessPage;
+class USDGauntletPage;
 class USDOnlinePage;
 class USDTitleMenuPage;
 class USDTitlePage;
@@ -23,7 +27,7 @@ class USDTitlePage;
 // stage, each a class of its own: the menu (USDTitleMenuPage), Controls, Settings and the questions (USDAskPage).
 // The page shown gets the menu buttons and goes to the
 // others through this screen. Always there: the page's heading at the top left, the date and time at the
-// top right, the buttons' hints at the bottom left. Behind every page but the menu the stage is blurred.
+// top right beside the player's card (picture and name), the buttons' hints at the bottom left. Behind every page but the menu the stage is blurred.
 UCLASS()
 class USDTitleWidget : public USDScreenWidget
 {
@@ -36,12 +40,18 @@ public:
 	// the Controls page, on that tab of it
 	void OpenControls(int32 View);
 	void OpenSettings();
+	// the player's picture, name and record; where the name is written, where the picture is chosen
+	void OpenProfile();
+	void OpenName();
+	void OpenPicture();
+	// the card at the top right, which opens the profile: the menu's cursor is on it
+	void ChooseCard(bool bChosen);
 	// two play: who holds what, then on to the fighters
 	void OpenPads();
 	void OpenSides();
 	// playing alone
-	void OpenStory();
-	void OpenEndless();
+	void OpenGauntlet();
+	void OpenStory();   // (out of the menu: for -sdpage=story only)
 	// against someone on another computer
 	void OpenOnline();
 	// before the game is left
@@ -72,6 +82,8 @@ private:
 	// shows Page alone and gives it the menu buttons from now on
 	void OpenPage(USDTitlePage* Page);
 	void BuildClock(UCanvasPanel* Root);
+	void BuildCard(UCanvasPanel* Root);
+	void RefreshCard();
 	void BuildHints(UCanvasPanel* Root);
 	void UpdateClock();
 
@@ -96,7 +108,20 @@ private:
 	TObjectPtr<UTextBlock> Heading;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Clock;
-
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> CardBar;
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> CardLineRed;
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> CardEdge;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> CardFace;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> CardName;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> CardLine;
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> TabHint;   // LB RB Tabs, on the pages that have some
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USDTitlePage>> Pages;
 	UPROPERTY(Transient)
@@ -110,11 +135,17 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USDPadsPage> PadsPage;
 	UPROPERTY(Transient)
+	TObjectPtr<USDNamePage> NamePage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDProfilePage> ProfilePage;
+	UPROPERTY(Transient)
+	TObjectPtr<USDPicturePage> PicturePage;
+	UPROPERTY(Transient)
 	TObjectPtr<USDSidesPage> SidesPage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDStoryPage> StoryPage;
 	UPROPERTY(Transient)
-	TObjectPtr<USDEndlessPage> EndlessPage;
+	TObjectPtr<USDGauntletPage> GauntletPage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDOnlinePage> OnlinePage;
 	UPROPERTY(Transient)

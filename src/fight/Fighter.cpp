@@ -29,6 +29,7 @@ bool Fighter::crouching() const { return state_->crouching(); }
 bool Fighter::linking() const { return state_->linking(); }
 void Fighter::keepReeling() { state_->keepReeling(); }
 bool Fighter::lying() const { return state_->lying(); }
+bool Fighter::onFloor() const { return state_->onFloor(); }
 bool Fighter::inCombo() const { return state_->inCombo(); }
 bool Fighter::invulnerable() const { return state_->invulnerable(); }
 bool Fighter::hidden() const { return state_->hidden(); }
@@ -124,6 +125,7 @@ void Fighter::readInput(const FrameInput& in, bool ageBuffer) {
     held_ = in.held;
     if (ageBuffer) {
         ++sinceBlock_;
+        ++sincePerfect_;
         ++sinceThrow_;
     }
     if (pressed(kBlock)) {
@@ -213,6 +215,14 @@ void Fighter::awaken(double x) {
     ++boostCount_;
 }
 
+bool Fighter::blinks() const {
+    return std::any_of(powers_.begin(), powers_.end(), [](const auto& p) { return p->blinks(); });
+}
+
+void Fighter::blinked() {
+    for (auto& p : powers_) p->blinked();
+}
+
 double Fighter::boostPower() const { return 1.0 + lib_.rules().boostPower * boost_; }
 
 void Fighter::update() {
@@ -221,6 +231,7 @@ void Fighter::update() {
     if (boostLeft_ > 0 && --boostLeft_ == 0) boost_ = 0;
     if (health_ > 0 && opponent_ && opponent_->health() > 0) {
         ++fought_;
+        for (auto& p : powers_) p->update();
         healing_ += ((sinceStruck_ >= FightTerms::kCalm ? terms_.regen : 0.0) - terms_.drain) * kFrameTime;
         const int whole = static_cast<int>(healing_);
         healing_ -= whole;
@@ -317,6 +328,7 @@ void Fighter::takeHit(const HitInfo& blow) {
 void Fighter::takeBlock(const HitInfo& hit, bool perfect) {
     sinceStruck_ = 0;
     addMeter(perfect ? 10 : 4);
+    if (perfect) sincePerfect_ = 0;
     if (perfect) freshBlock_ = false;   // (one press, one perfect block)
     setState(std::make_unique<BlockstunState>(perfect ? kPerfectStun : std::max(kPerfectStun, hit.blockstun - data_.guardQuick), perfect ? 0.0 : hit.pushBlock * data_.guardPush, state_->crouching()));
     applyNext();

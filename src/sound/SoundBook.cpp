@@ -29,6 +29,7 @@ SoundBook SoundBook::parse(const std::string& json) {
         s.volume = v.number("volume", 1.0);
         s.pitch = v.number("pitch", 0.0);
         s.gap = v.number("gap", s.gap);
+        if (const JsonValue* words = v.find("words")) s.words = words->asString();
         book.sounds_[sounds.keys()[n]] = s;
     }
     const JsonValue& music = root.at("music");

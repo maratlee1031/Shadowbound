@@ -50,11 +50,16 @@ void USDEmblemColumn::Init(const TArray<FString>& IconNames, int32 InColumns, fl
 	Sparkle = LoadBrush(TEXT("sparkle"));
 }
 
+UTexture2D* USDEmblemColumn::PictureOf(const FString& Name)
+{
+	const FString File = FSDFiles::At(TEXT("ui/emblems") / (Name + TEXT(".png")));
+	return FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr;
+}
+
 FSlateBrush USDEmblemColumn::LoadBrush(const FString& Name)
 {
 	FSlateBrush Brush;
-	const FString File = FSDFiles::At(TEXT("ui/emblems") / (Name + TEXT(".png")));
-	if (UTexture2D* Picture = FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr)
+	if (UTexture2D* Picture = PictureOf(Name))
 	{
 		Textures.Add(Picture);
 		Brush.SetResourceObject(Picture);

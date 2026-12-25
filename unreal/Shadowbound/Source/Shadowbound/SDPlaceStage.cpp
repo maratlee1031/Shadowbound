@@ -73,7 +73,7 @@ namespace
 			{TEXT("/Game/YunseondoGarden/Material/MI_Ground02A.MI_Ground02A"), 52.0, 260.0, FVector(0.111609, -1.05860e-4, 5.76297e-5), FVector(1.025796, -5.82234e-5, -1.05559e-4), FVector(70.0, 50.0, 205.0),
 				FColor(70, 120, 120), FColor(0, 15, 15)},
 			FVector4f(0.21f, 0.23f, 0.24f, 0.062f), {},
-			{{FVector(-800.0, 340.0, 340.0), FLinearColor(1.f, 0.47f, 0.27f), 70.f, 34.f}}, false, 2.8f},
+			{{FVector(-800.0, 340.0, 340.0), FLinearColor(1.f, 0.47f, 0.27f), 70.f, 34.f}}, false, 1.9f},
 		// the ASIAN_Cave pack's temple at night (SD_Stage_1, a 35 mm lens 7.2 m up, looking at the temple's whole front):
 		// the fighters on the stone terrace 29 m off, flat to a few cm, their feet 7% up the
 		// picture. (Further than 5.6 m from the middle is deep in the bushes.) Without the cave's mist, and without a bush that stood in front of the left end

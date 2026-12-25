@@ -1,5 +1,5 @@
 // The story mode's core (src/story): the story as written in data/story.json, a fight's own terms, the goals and their
-// stars, what is open, the saved progress, the Endless mode, and the computer that learns.
+// stars, what is open, the saved progress, and the computer that learns.
 #include <set>
 #include <string>
 
@@ -7,7 +7,6 @@
 #include "fight/CpuController.h"
 #include "fight/Fight.h"
 #include "fight/KombatData.h"
-#include "story/Endless.h"
 #include "story/MatchTally.h"
 #include "story/StoryBook.h"
 #include "story/StoryProgress.h"
@@ -357,32 +356,6 @@ TEST("story: a shadow gets up from every execution, and is beaten by being left 
         CHECK(!executed && dazed > 0);
         CHECK((fight.winner() == 0) == !strike);
         CHECK((fight.fighter(1).health() == fight.fighter(1).maxHealth()) == strike);
-    }
-}
-
-TEST("story: endless goes on and repeats by seed") {
-    EndlessRun a("oni", 7, 100), b("oni", 7, 100);
-    std::string last;
-    for (int i = 1; i <= 30; ++i) {
-        CHECK(a.next().rival == b.next().rival && a.next().rival != last);
-        last = a.next().rival;
-        CHECK(a.floor() == i && a.next().boss == (i % EndlessRun::kBossEvery == 0));
-        a.won(0.5);
-        b.won(0.5);
-        CHECK(a.choosing() && a.offers() == b.offers());
-        CHECK(std::set<std::string>(a.offers().begin(), a.offers().end()).size() == a.offers().size());
-        a.take(0);
-        b.take(0);
-        CHECK(!a.choosing());
-    }
-    for (const Boon& boon : EndlessRun::boons()) CHECK(a.taken(boon.id) <= boon.most);
-    CHECK(EndlessRun("oni", 3, 0).terms().deals == 1.0);
-    // with no stars only the first boons are on offer
-    EndlessRun poor("oni", 11, 0);
-    for (int i = 0; i < 20; ++i) {
-        poor.won(0.4);
-        for (const std::string& id : poor.offers()) CHECK(EndlessRun::boon(id)->stars == 0);
-        poor.take(0);
     }
 }
 

@@ -10,7 +10,7 @@ class UImage;
 class UTextBlock;
 class UTexture2D;
 
-// Which fighter to play: their names in a row, left and right choose (a chapter for anyone, and the Endless mode)
+// Which fighter to play: their names in a row, left and right choose (a chapter for anyone)
 USTRUCT()
 struct FSDHeroRow
 {
@@ -112,27 +112,4 @@ private:
 	TObjectPtr<UTextBlock> Rule;
 	UPROPERTY(Transient)
 	FSDHeroRow Heroes;
-};
-
-// The title screen's Endless page: the fighter, its best run, and how the mode goes
-UCLASS()
-class USDEndlessPage : public USDTitlePage
-{
-	GENERATED_BODY()
-
-public:
-	virtual FString Heading() const override { return TEXT("Endless"); }
-	virtual void OnOpened() override { Refresh(); }
-	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
-
-protected:
-	virtual void BuildLayout(UCanvasPanel* Root) override;
-
-private:
-	void Refresh();
-
-	UPROPERTY(Transient)
-	FSDHeroRow Heroes;
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Boons;
 };

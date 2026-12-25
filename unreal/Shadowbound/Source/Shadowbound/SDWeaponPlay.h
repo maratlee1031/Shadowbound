@@ -26,6 +26,7 @@ struct FSDWeaponPlay
 	double Turned(double Time) const;    // 0: held as ever, 1: turned over
 	double Meeting(double Time) const;   // 0: the scabbard hangs at the hip, 1: it is in line with the blade
 	bool IsSheathed(double Time) const { return InTo > InFrom && Time >= InFrom && Time <= InTo; }
+	bool IsDrawing() const { return InTo > InFrom && LeaveFrom >= InTo; }   // (it is in there to be drawn, not put away)
 	double SinceSheathed(double Time) const { return Time - InFrom; }
 };
 
@@ -58,7 +59,9 @@ public:
 	bool IsOn() const { return Own.IsValid(); }
 	// the blade as the clip has it: on the hand's bone, turned over or not, or in here (bIn: it was, and now is or is not)
 	void Follow(const USkeletalMeshComponent& Body, UMeshComponent& Blade, FName Hand, const FTransform& Held, const FTransform& Fist,
-		bool& bIn, const FSDWeaponPlay* Play, double Time) const;
+		bool& bIn, const FSDWeaponPlay* Play, double Time, bool bAway = false) const;   // (bAway: it is in here whatever the clip does)
+	// where it hangs from these hips: neither end of it goes into the floor (it lies flat beside a body that lies)
+	FTransform Hung(const FTransform& Hips) const;
 	// the blade in here for good
 	void Keep(UMeshComponent& Blade) const;
 

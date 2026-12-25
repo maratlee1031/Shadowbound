@@ -147,6 +147,34 @@ void FSDControls::MoveSide(int32 Device, int32 Way)
 		if (SideOf(d) == To) SideRef(d) = SideTaken(1 - To) ? kNobody : 1 - To;
 	}
 	Mine = To;
+	// (in the middle the player still has the side they came from)
+	if (SideOf(HomeDevice) != kNobody) Home = SideOf(HomeDevice);
+}
+
+void FSDControls::FindHome()
+{
+	HomeDevice = 0;
+	for (int32 d = 0; d < DeviceCount(); ++d)
+	{
+		if (SideOf(d) == Home)
+		{
+			HomeDevice = d;
+			break;
+		}
+	}
+}
+
+void FSDControls::TakeUpPad(int32 Index)
+{
+	const int32 Owner = OwnerOfPad(Index);
+	if (Owner == kNobody) return;
+	Players[Owner].bKeyboard = false;
+	Players[Owner].Kind = DeviceKind(Index);
+}
+
+void FSDControls::PreferPads()
+{
+	for (int32 i = Pads.Num() - 1; i >= 0; --i) TakeUpPad(i);
 }
 
 void FSDControls::FillSides()
@@ -154,10 +182,12 @@ void FSDControls::FillSides()
 	if (!bChosen)
 	{
 		for (int32 d = 0; d < DeviceCount(); ++d) SideRef(d) = kNobody;
+		Home = 0;
 	}
 	for (int32 Side = 0; Side < 2; ++Side)
 		for (int32 d = 0; d < DeviceCount() && !SideTaken(Side); ++d)
 			if (SideOf(d) == kNobody) SideRef(d) = Side;
+	FindHome();
 }
 
 void FSDControls::BeginSides() { FillSides(); }
@@ -208,6 +238,8 @@ void FSDControls::Update(const UObject* World, bool bMayScan)
 				if (!SideTaken(Side)) Pads[New].Side = Side;
 		}
 		else FillSides();
+		FindHome();
+		TakeUpPad(New);
 	}
 	bAny = false;
 	KeyPressed.Reset();
@@ -231,6 +263,7 @@ void FSDControls::Update(const UObject* World, bool bMayScan)
 				HalfSide[0] = KeysSide == 1 ? 1 : 0;   // (the player on the keyboard stays where they were)
 				HalfSide[1] = 1 - HalfSide[0];
 			}
+			FindHome();
 			bLost = true;
 			continue;
 		}

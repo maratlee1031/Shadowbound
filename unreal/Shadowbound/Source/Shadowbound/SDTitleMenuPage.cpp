@@ -6,6 +6,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "SDControlsPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleWidget.h"
 
@@ -19,7 +20,7 @@ namespace
 	constexpr double kIconStep = 130.0;
 	constexpr double kIconBox = 70.0;    // the rounded square behind the chosen icon
 
-	const TCHAR* kTabNames[] = {TEXT("Story"), TEXT("Versus"), TEXT("Learn")};
+	const TCHAR* kTabNames[] = {TEXT("Conquest"), TEXT("Versus"), TEXT("Learn")};
 	constexpr int32 kTabCount = UE_ARRAY_COUNT(kTabNames);
 
 	// the icons: a pictogram of Segoe Fluent Icons, its caption
@@ -32,8 +33,8 @@ namespace
 static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 {
 	return {
-		{{TEXT("Story"), 7}, {TEXT("Endless"), 8}},
-		{{TEXT("Player vs Player"), 0}, {TEXT("Player vs CPU"), 1}, {TEXT("Online"), 9}},
+		{{TEXT("New Run"), 7}},
+		{{TEXT("Player vs Player"), 0}, {TEXT("Player vs CPU"), 1}, {TEXT("Online"), 8}},
 		{{TEXT("How to Play"), 2}, {TEXT("Combo Trainer"), 3}},
 	};
 }
@@ -83,7 +84,7 @@ void USDTitleMenuPage::Refresh()
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		SetText(Items[i], Mine.IsValidIndex(i) ? FString(Mine[i].Get<0>()) : FString());
-		SetTextColor(Items[i], !bOnIcons && i == Item ? kRed : kWhite);
+		SetTextColor(Items[i], !bOnIcons && !bOnCard && i == Item ? kRed : kWhite);
 	}
 	for (int32 i = 0; i < kIconCount; ++i)
 	{
@@ -92,6 +93,7 @@ void USDTitleMenuPage::Refresh()
 		SetTextColor(IconGlyphs[i], kWhite);
 		SetTextColor(IconLabels[i], bChosen ? kRed : kWhite);
 	}
+	if (TitleScreen) TitleScreen->ChooseCard(bOnCard);
 }
 
 bool USDTitleMenuPage::OnMenuInput(int32 Player, ESDMenuInput Input)
@@ -100,27 +102,32 @@ bool USDTitleMenuPage::OnMenuInput(int32 Player, ESDMenuInput Input)
 	const int32 Count = TabEntries()[Tab].Num();
 	switch (Input)
 	{
-	case ESDMenuInput::PrevTab: bOnIcons = false; ShowTab(Tab - 1); return true;
-	case ESDMenuInput::NextTab: bOnIcons = false; ShowTab(Tab + 1); return true;
+	case ESDMenuInput::PrevTab: bOnIcons = bOnCard = false; ShowTab(Tab - 1); return true;
+	case ESDMenuInput::NextTab: bOnIcons = bOnCard = false; ShowTab(Tab + 1); return true;
 	case ESDMenuInput::Left:
+		if (bOnCard) { bOnCard = false; break; }   // (back to the list)
 		if (bOnIcons) Icon = FMath::Max(Icon - 1, 0);
 		else { ShowTab(Tab - 1); return true; }
 		break;
 	case ESDMenuInput::Right:
+		if (bOnCard) return false;
 		if (bOnIcons) Icon = FMath::Min(Icon + 1, kIconCount - 1);
 		else { ShowTab(Tab + 1); return true; }
 		break;
 	case ESDMenuInput::Up:
+		if (bOnCard) return false;
 		if (bOnIcons) { bOnIcons = false; Item = Count - 1; }
-		else Item = FMath::Max(Item - 1, 0);
+		else if (Item > 0) --Item;
+		else bOnCard = true;   // past the tab's first entry: up to the player's card
 		break;
 	case ESDMenuInput::Down:
 		// past the tab's last entry: down into the icons
-		if (!bOnIcons && Item == Count - 1) bOnIcons = true;
+		if (bOnCard) bOnCard = false;
+		else if (!bOnIcons && Item == Count - 1) bOnIcons = true;
 		else if (!bOnIcons) ++Item;
 		break;
 	case ESDMenuInput::Confirm:
-		Run(bOnIcons ? kIconActions[Icon] : EAction(TabEntries()[Tab][Item].Get<1>()));
+		Run(bOnCard ? EAction::Profile : bOnIcons ? kIconActions[Icon] : EAction(TabEntries()[Tab][Item].Get<1>()));
 		return true;
 	default: return false;
 	}
@@ -134,13 +141,13 @@ void USDTitleMenuPage::Run(EAction Action)
 	switch (Action)
 	{
 	case EAction::Versus: if (TitleScreen) TitleScreen->OpenSides(); break;
-	case EAction::Story: if (TitleScreen) TitleScreen->OpenStory(); break;
-	case EAction::Endless: if (TitleScreen) TitleScreen->OpenEndless(); break;
+	case EAction::Gauntlet: if (TitleScreen) TitleScreen->OpenGauntlet(); break;
 	case EAction::Online: if (TitleScreen) TitleScreen->OpenOnline(); break;
 	case EAction::VersusCpu: if (GM) GM->StartSelect(true); break;
 	case EAction::HowToPlay: if (GM) GM->StartTutorial(); break;
 	case EAction::ComboTrainer: if (GM) GM->StartSelect(true, true); break;   // the move lessons, with the fighter one picks
-	case EAction::Controls: if (TitleScreen) TitleScreen->OpenControls(0); break;
+	case EAction::Controls: if (TitleScreen) TitleScreen->OpenControls(USDControlsPage::Held()); break;
+	case EAction::Profile: if (TitleScreen) TitleScreen->OpenProfile(); break;
 	case EAction::Pads: if (TitleScreen) TitleScreen->OpenPads(); break;
 	case EAction::Settings: if (TitleScreen) TitleScreen->OpenSettings(); break;
 	case EAction::Quit: if (TitleScreen) TitleScreen->AskToQuit(); break;

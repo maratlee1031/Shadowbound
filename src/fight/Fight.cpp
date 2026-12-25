@@ -30,6 +30,7 @@ void Fight::step(const FrameInput& left, const FrameInput& right) {
     resolveDoom();
     at(0).update();
     at(1).update();
+    resolveBlinks();
     resolvePaired();
     resolveEnders();
     resolveEscapes();
@@ -243,6 +244,23 @@ void Fight::resolvePaired() {
     }
 }
 
+// Back from a blink: behind the other one, turned round to it. With no room there, between it and the wall, that one is
+// pushed off the wall
+void Fight::resolveBlinks() {
+    for (int i = 0; i < 2; ++i) {
+        Fighter& a = at(i);
+        Fighter& d = at(1 - i);
+        if (!a.takeComeback()) continue;
+        const int side = d.x() >= a.x() ? 1 : -1;   // the one it comes out on
+        const double apart = a.data().width + d.data().width + kBlinkApart;
+        const double most = stageHalf_ - a.data().width - apart;
+        if (d.x() * side > most) d.setX(side * most);
+        a.setX(d.x() + side * apart);
+        a.setFacing(-side);
+        lastX_ = {at(0).x(), at(1).x()};
+    }
+}
+
 // The one last kill, from wherever the two stand
 void Fight::execute(int attacker, const Paired& p) {
     at(1 - attacker).setFinished();
@@ -377,9 +395,13 @@ void Fight::dealPairedDamage() {
         std::vector<PairedBlow>& out = at(i).outgoingBlows();
         for (const auto& [planned, quick, last, cut] : out) {
             Fighter& d = at(1 - i);
-            const int damage = static_cast<int>(std::lround(planned * at(i).terms().deals * at(i).terms().throws * d.terms().takes));
+            Strike blow;
+            blow.damage = static_cast<int>(std::lround(planned * at(i).terms().deals * at(i).terms().throws * d.terms().takes));
+            blow.paired = true;
+            if (d.health() > 0) at(i).strengthen(blow);   // (not an execution's)
+            const int damage = blow.damage;
             d.takeDamage(damage);
-            at(i).heal(static_cast<int>(damage * at(i).terms().leech));
+            at(i).heal(static_cast<int>(damage * at(i).terms().leech) + blow.heals);
             at(i).addMeter(5);
             std::size_t ai = static_cast<std::size_t>(i);
             combo_[ai] += 1;
@@ -394,6 +416,7 @@ void Fight::dealPairedDamage() {
             e.paired = true;
             e.last = last;
             e.cut = cut;
+            e.powers = std::move(blow.uses);
             e.hitstop = quick ? 2 : 6;   // each blow of a throw lands heavy, but for those of a flurry
             hitstop_ = std::max(hitstop_, e.hitstop);
             emit(e);
@@ -487,7 +510,10 @@ void Fight::checkHits() {
             // (a combo that worked), or the string's ender, once a round
             const bool last = c.attack->more.empty() ? c.hit == &c.attack->hit : c.hit == &c.attack->more.back();
             const KomboString* string = last ? a.fullString() : nullptr;
-            const int damage = static_cast<int>(std::lround(hit.damage * scale));
+            Strike blow;
+            blow.damage = static_cast<int>(std::lround(hit.damage * scale));
+            a.strengthen(blow);
+            const int damage = blow.damage;
             const bool ender = string && string->ender.valid() && !d.airborne() && d.health() > damage
                 && shown_[ai].insert(string->name).second;
             e.closeup = last && !ender && (string || c.attack->closeup);
@@ -521,13 +547,15 @@ void Fight::checkHits() {
             if (!ender && !d.airborne() && dealt.launch <= 0.0 && dealt.nextIn == 0 && free > 0)
                 dealt.hitstun = std::min(dealt.hitstun, free + a.lib().rules().hitAdvantage);
             if (e.counter) dealt.hitstun += 8;   // a Kounter leaves it reeling longer
+            dealt.hitstun += blow.stun;
             d.takeHit(dealt);
-            a.heal(static_cast<int>(dealt.damage * a.terms().leech));
+            a.heal(static_cast<int>(dealt.damage * a.terms().leech) + blow.heals);
             a.addMeter(6);
             comboDamage_[ai] += dealt.damage;
             e.type = dealt.launch > 0.0 ? FightEvent::Type::Launch
                    : dealt.reaction == "knockdown" ? FightEvent::Type::Knockdown : FightEvent::Type::Hit;
             e.damage = dealt.damage;
+            e.powers = std::move(blow.uses);
             e.combo = combo_[ai];
             e.hitstop = stop;
         }

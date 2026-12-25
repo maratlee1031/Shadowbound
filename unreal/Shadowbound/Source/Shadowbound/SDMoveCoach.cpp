@@ -19,6 +19,7 @@ namespace
 	constexpr float kRepeatAfter = 0.4f;   // a step held down moves again after this ...
 	constexpr float kRepeatEvery = 0.09f;  // ... and then this often
 	constexpr float kSkipAll = 0.9f;       // seconds the skip button is held to be through with the course
+	constexpr float kCueStays = 0.2f;     // the moment to press may be a tenth of a second: shown a little longer
 	constexpr float kStepStays = 1.1f;     // a step of the course that is done, before the next one comes
 }
 
@@ -154,7 +155,17 @@ void USDMoveCoach::Tick(float DeltaSeconds)
 	// the lesson played on the pad
 	Playback.advance(DeltaSeconds);
 	const PressMoment* Now = Playback.moment();
-	Pad->ShowPress(Now ? OnScreen(Now->dir, Now->held, Facing) : FSDPadPress(), Now ? Now->part : -1);
+	if (L->needs.when != MoveLesson::Needs::When::Any)
+	{
+		// one that has its moment: the pad lights up when it comes, not round and round
+		CueFor = M->IsLessonMoment() ? kCueStays : FMath::Max(0.f, CueFor - DeltaSeconds);
+		const PressPart& Press = L->notation[0];
+		Pad->ShowPress(CueFor > 0.f ? OnScreen(Press.dir, Press.buttons, Facing) : FSDPadPress(), CueFor > 0.f ? 0 : -1);
+	}
+	else
+	{
+		Pad->ShowPress(Now ? OnScreen(Now->dir, Now->held, Facing) : FSDPadPress(), Now ? Now->part : -1);
+	}
 	// the player did it: a cheer, once each time
 	const bool bDoing = L->doneBy(F);
 	const bool bJustDone = bDoing && !bWasDoing && !bCourseOver;
@@ -324,7 +335,14 @@ FString USDMoveCoach::NoteFor(const MoveLesson& L)
 		return L.notation.size() > 1 ? TEXT("Tap the stick twice, quickly: a fast glide")
 			: L.notation[0].dir == 2 ? TEXT("Hold the stick down: high blows go over you")
 			: TEXT("Flick the stick up");
-	case MoveLesson::Kind::Defence: return TEXT("The dummy attacks: hold the guard till its blow lands on it");
+	case MoveLesson::Kind::Defence:
+		switch (L.needs.when)
+		{
+		case MoveLesson::Needs::When::BlowComes: return TEXT("Tap the guard just before the blow lands: you are free to strike back at once");
+		case MoveLesson::Needs::When::Grabbed: return TEXT("The dummy throws you: press throw as it takes hold of you");
+		case MoveLesson::Needs::When::Down: return TEXT("The dummy sweeps you off your feet: get up with a blow");
+		default: return TEXT("The dummy attacks: hold the guard till its blow lands on it");
+		}
 	case MoveLesson::Kind::Execution: return TEXT("The dummy is finished: press the button to execute it");
 	case MoveLesson::Kind::Boost: return TEXT("Click the right stick: one bar of meter, and every blow hits harder");
 	case MoveLesson::Kind::Special: return TEXT("Roll the stick through the arrows, then the button");

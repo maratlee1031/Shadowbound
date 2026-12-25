@@ -5,7 +5,7 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "SDStoryMode.generated.h"
 
-// What came of a story or Endless fight, for the screen after it
+// What came of a story fight, for the screen after it
 struct FSDSoloOutcome
 {
 	bool bWon = false;
@@ -15,11 +15,9 @@ struct FSDSoloOutcome
 	bool bChapterDone = false; // the chapter's last fight is behind one
 	bool bStoryDone = false;   // the last fight of the way that was taken
 	bool bGoOn = false;        // story: on to the next fight at once, without a screen in between
-	bool bNewBest = false;     // Endless: more wins than ever with this fighter
-	int32 Wins = 0;            // Endless: fights won in this run
 };
 
-// Playing alone (the Story and Endless modes): the story itself, what the player has done in it (saved in the game's own
+// The story mode: the story itself, what the player has done in it (saved in the game's own
 // Saved folder), the fight being played and what it changes. The menus choose a fight here, the fight GameMode asks it for
 // each side's terms and the computer's skill, and the screen after the fight asks it what came of it. What the rules are
 // is the core's (src/story); this only holds them for the length of the game.
@@ -38,19 +36,15 @@ public:
 
 	// going to a fight (each opens the fight's map)
 	void StartFight(const FString& FightId, const FString& Hero);
-	void StartEndless(const FString& Hero);
-	void Again();                     // the same fight once more (Endless: a new run)
+	void Again();                     // the same fight once more
 	bool HasNext() const;             // story: another fight of the chapter is open after this one
 	void Next();
-	void TakeBoon(int32 Offer);       // Endless: one of the three, and on to the next rival
-	// testing: -sdstory=shura_1 or shura_1,oni (Endless: endless,oni) as the fight's map is opened by itself
+	// testing: -sdstory=shura_1 or shura_1,oni as the fight's map is opened by itself
 	void ReadCommandLine();
 
 	// ---- during the fight (IsOn: the match being played is one of these)
 	bool IsOn() const;
-	bool IsEndless() const { return IsOn() && Run.IsValid(); }
-	const sd::story::StoryFight* Fight() const;       // the story's fight (nullptr: Endless)
-	const sd::story::EndlessRun* Endless() const { return Run.Get(); }
+	const sd::story::StoryFight* Fight() const;
 	const FString& Hero() const { return HeroId; }
 	sd::fight::FightTerms TermsOf(int32 Side) const;
 	double Skill() const;
@@ -81,13 +75,10 @@ public:
 private:
 	void Open(const FString& Rival, const FString& Stage, int32 Rounds, int32 Seconds);
 	bool bHere = false;   // (the map is open already)
-	void OpenEndless();
 	void Save() const;
-	static FString SavePath();
 
 	TSharedPtr<sd::story::StoryBook> Story;
 	TSharedPtr<sd::story::StoryProgress> Done;
-	TSharedPtr<sd::story::EndlessRun> Run;            // an Endless run (else a story fight)
 	TSharedPtr<sd::story::MatchTally> Tally;
 	FString FightId;
 	FString HeroId = TEXT("oni");

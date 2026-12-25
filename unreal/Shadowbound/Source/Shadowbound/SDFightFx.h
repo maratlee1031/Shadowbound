@@ -31,6 +31,7 @@ public:
 	// fighter F (Index), before it is shown: has it vanished, or come back? A puff of smoke; one that blinks behind the
 	// other instead leaves a blur of itself along the way (ASDAfterimage). True when it changed
 	bool NoteHidden(const sd::fight::Fighter& F, int32 Index);
+	void NoteBlinked(const sd::fight::Fighter& F, int32 Index);   // ... by its power: USDPowerFx shows that
 	// what the blows will show, to be had ready before the first one; and each drawn once at At, where the camera sees
 	// it (behind the black: their shaders get ready), then taken off again
 	static void WantAll(FSDPreload& Preload);

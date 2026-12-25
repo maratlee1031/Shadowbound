@@ -31,6 +31,7 @@ struct FightEvent {
     bool paired = false;      // a blow of a move for two (a throw, an ender, a fatality)
     bool last = false;        // ... and the last one of it
     bool cut = false;         // ... dealt with a blade, the data says so (false: not known)
+    std::vector<PowerUse> powers;   // the attacker's powers that came with it
     int frames = 0;           // Throw, Fatality: how long the two will be in it
 };
 
@@ -87,6 +88,7 @@ public:
     static constexpr int kEnderSettle = 8;          // frames the two take into the ender's first pose ...
     static constexpr int kWallPush = 30;           // frames after a blow that a wall sends its knockback the other way
     static constexpr int kThrowSettle = 4;          // ... and into a throw's
+    static constexpr double kBlinkApart = 30.0;    // cm between the two bodies when one is back from a blink
     static constexpr int kPatience = 300;
     static constexpr double kAwakeApart = 300.0;   // cm
     static constexpr double kMaxApart = 480.0;      // the picture's edges are walls too: they never part further than it shows (cm)
@@ -97,6 +99,7 @@ private:
     void keepInPicture();
     void resolvePaired();
     void resolveEnders();
+    void resolveBlinks();
     void resolveDoom();
     void execute(int attacker, const Paired& p);
     double roomFor(const Paired& p, double t, double last, double origin, int facing, double width, bool centred = false, double stand = 0.0) const;

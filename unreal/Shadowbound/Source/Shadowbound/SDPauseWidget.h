@@ -9,7 +9,7 @@ class UBorder;
 class UTextBlock;
 
 // What the pause menu shows over the stopped fight: a dark veil, PAUSED, who paused, and the choices
-// (resume, restart the match, character select, main menu). A choice that leaves the fight asks once more
+// (resume, settings, restart the match, character select, main menu). A choice that leaves the fight asks once more
 // ("PRESS A AGAIN") so a slip of the thumb doesn't throw the match away. It only shows; ASDPauseMenu does
 // what is chosen.
 UCLASS()
@@ -18,7 +18,7 @@ class USDPauseWidget : public USDScreenWidget
 	GENERATED_BODY()
 
 public:
-	// before the menu is shown: who opened it ("PLAYER 1") and the actor that does what is chosen
+	// before the menu is shown: who opened it ("GUEST") and the actor that does what is chosen
 	void Init(ASDPauseMenu* InMenu, const FString& InWho);
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
 

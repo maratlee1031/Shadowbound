@@ -263,7 +263,7 @@ void USDFightCamera::Dim(float Lit)
 
 #if !UE_BUILD_SHIPPING
 // -sdthrowcam=Yaw,Pitch,Far,Fov (testing): a move for two from close by, wherever that is (yaw 0: from the side, as the
-// fight; 90: from behind the one who does it)
+// fight; 90: from behind the one who does it). A fifth number: all the time, looking at that height (0: the floor)
 void USDFightCamera::TestThrowView(FVector& Loc, FRotator& Rot, float& Fov) const
 {
 	static TArray<FString> V;
@@ -272,8 +272,9 @@ void USDFightCamera::TestThrowView(FVector& Loc, FRotator& Rot, float& Fov) cons
 	if (V.Num() < 4 || Fighters.Num() < 2) return;
 	for (int32 i = 0; i < 2; ++i)
 	{
-		if (!Fight->fighter(i).pairedVictim()) continue;
-		const FVector Mid = 0.5 * (Fighters[i]->Mesh->GetBoneLocation(TEXT("spine_03")) + Fighters[1 - i]->Mesh->GetBoneLocation(TEXT("spine_03")));
+		if (!Fight->fighter(i).pairedVictim() && V.Num() < 5) continue;
+		FVector Mid = 0.5 * (Fighters[i]->Mesh->GetBoneLocation(TEXT("spine_03")) + Fighters[1 - i]->Mesh->GetBoneLocation(TEXT("spine_03")));
+		if (V.Num() > 4) Mid.Z = FCString::Atof(*V[4]);
 		Rot = FRotator(FCString::Atof(*V[1]), -90.0 + Fight->fighter(1 - i).facing() * FCString::Atof(*V[0]), 0.0);
 		Loc = Mid - Rot.Vector() * FCString::Atof(*V[2]);
 		Fov = FCString::Atof(*V[3]);

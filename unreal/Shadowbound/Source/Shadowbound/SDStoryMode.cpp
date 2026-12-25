@@ -1,11 +1,8 @@
 #include "SDStoryMode.h"
 
 #include "Engine/World.h"
-#include "HAL/PlatformFileManager.h"
 #include "Misc/CommandLine.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
-#include "Misc/Paths.h"
 #include "SDFiles.h"
 #include "SDGameInstance.h"
 
@@ -16,14 +13,6 @@ USDStoryMode* USDStoryMode::Get(const UObject* WorldContext)
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
 	return GI ? GI->GetSubsystem<USDStoryMode>() : nullptr;
-}
-
-FString USDStoryMode::SavePath()
-{
-	// (-sdstorysave=name: a test's own file, the player's is left alone)
-	FString Name = TEXT("Story");
-	FParse::Value(FCommandLine::Get(), TEXT("sdstorysave="), Name);
-	return FPaths::ProjectSavedDir() / FPaths::GetCleanFilename(Name) + TEXT(".json");
 }
 
 void USDStoryMode::Initialize(FSubsystemCollectionBase& Collection)
@@ -39,41 +28,23 @@ void USDStoryMode::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[SD] story.json: %s"), UTF8_TO_TCHAR(E.what()));
 	}
-	FString Text;
-	if (FFileHelper::LoadFileToString(Text, *SavePath()))
-	{
-		try
-		{
-			*Done = StoryProgress::parse(TCHAR_TO_UTF8(*Text));
-		}
-		catch (const std::exception& E)
-		{
-			// a file that can't be read is kept beside the new one, not written over
-			UE_LOG(LogTemp, Warning, TEXT("[SD] saved story: %s"), UTF8_TO_TCHAR(E.what()));
-			FPlatformFileManager::Get().GetPlatformFile().CopyFile(*(SavePath() + TEXT(".broken")), *SavePath());
-		}
-	}
+	FSDFiles::Load(TEXT("Story"), [this](const std::string& Text) { *Done = StoryProgress::parse(Text); });
 }
 
 void USDStoryMode::Save() const
 {
-	// written beside it first: a game that stops half way through leaves the old one whole
-	const FString Path = SavePath(), New = Path + TEXT(".new");
-	if (FFileHelper::SaveStringToFile(UTF8_TO_TCHAR(Done->toJson().c_str()), *New, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
-	{
-		IFileManager::Get().Move(*Path, *New, true, true);
-	}
+	FSDFiles::Keep(TEXT("Story"), Done->toJson());
 }
 
 bool USDStoryMode::IsOn() const
 {
 	const USDGameInstance* GI = Cast<USDGameInstance>(GetGameInstance());
-	return GI && GI->HasMatchSetup() && GI->GetMatchSetup().bSolo && (Run.IsValid() || Fight());
+	return GI && GI->HasMatchSetup() && GI->GetMatchSetup().bSolo && Fight();
 }
 
 const StoryFight* USDStoryMode::Fight() const
 {
-	return Run.IsValid() || FightId.IsEmpty() ? nullptr : Story->fight(TCHAR_TO_UTF8(*FightId));
+	return FightId.IsEmpty() ? nullptr : Story->fight(TCHAR_TO_UTF8(*FightId));
 }
 
 void USDStoryMode::Open(const FString& Rival, const FString& Stage, int32 Rounds, int32 Seconds)
@@ -90,7 +61,7 @@ void USDStoryMode::Open(const FString& Rival, const FString& Stage, int32 Rounds
 	Setup.Characters[1] = Rival.IsEmpty() ? HeroId : Rival;
 	Setup.Stage = Stage;
 	Setup.bVersusCpu = Setup.bSolo = true;
-	Setup.bOnline = false;
+	Setup.bOnline = Setup.bGauntlet = false;
 	Setup.bPractice = Setup.bTutorial = false;
 	Setup.RoundsToWin = Rounds;
 	Setup.RoundSeconds = Seconds;
@@ -114,14 +85,7 @@ void USDStoryMode::ReadCommandLine()
 	What.Split(TEXT(","), &What, &Who);
 	const Chapter* C = Story->chapterOf(TCHAR_TO_UTF8(*What));
 	Who = !Who.IsEmpty() ? Who : C && !C->hero.empty() ? FString(UTF8_TO_TCHAR(C->hero.c_str())) : FString(TEXT("oni"));
-	if (What == TEXT("endless"))
-	{
-		StartEndless(Who);
-	}
-	else
-	{
-		StartFight(What, Who);
-	}
+	StartFight(What, Who);
 	bHere = false;
 }
 
@@ -132,7 +96,6 @@ void USDStoryMode::StartFight(const FString& InFight, const FString& InHero)
 	{
 		return;
 	}
-	Run.Reset();
 	bAgain = bOwed = false;
 	FightId = InFight;
 	HeroId = F->as.empty() ? InHero : FString(UTF8_TO_TCHAR(F->as.c_str()));
@@ -146,32 +109,10 @@ void USDStoryMode::StartFight(const FString& InFight, const FString& InHero)
 	Open(UTF8_TO_TCHAR(F->rival.c_str()), UTF8_TO_TCHAR(F->stage.c_str()), F->rounds, F->seconds);
 }
 
-void USDStoryMode::StartEndless(const FString& InHero)
-{
-	HeroId = InHero;
-	uint32 Seed = uint32(FDateTime::UtcNow().GetTicks() / 10000);
-	FParse::Value(FCommandLine::Get(), TEXT("sdseed="), Seed);
-	Run = MakeShared<EndlessRun>(TCHAR_TO_UTF8(*HeroId), Seed, Stars());
-	OpenEndless();
-}
-
-void USDStoryMode::OpenEndless()
-{
-	const EndlessFight& F = Run->next();
-	Open(UTF8_TO_TCHAR(F.rival.c_str()), UTF8_TO_TCHAR(F.stage.c_str()), 1, 90);
-}
-
 void USDStoryMode::Again()
 {
-	if (Run)
-	{
-		StartEndless(HeroId);
-	}
-	else
-	{
-		StartFight(FString(FightId), FString(HeroId));
-		bAgain = true;
-	}
+	StartFight(FString(FightId), FString(HeroId));
+	bAgain = true;
 }
 
 bool USDStoryMode::HasNext() const
@@ -209,33 +150,20 @@ void USDStoryMode::TakeWay(int32 Answer)
 	Save();
 }
 
-void USDStoryMode::TakeBoon(int32 Offer)
-{
-	if (Run && Run->choosing())
-	{
-		Run->take(Offer);
-		OpenEndless();
-	}
-}
-
 sd::fight::FightTerms USDStoryMode::TermsOf(int32 Side) const
 {
-	if (Run)
-	{
-		return Side == 0 ? Run->terms() : Run->next().foe;
-	}
 	const StoryFight* F = Fight();
 	return !F ? sd::fight::FightTerms() : Side == 0 ? Done->heroTerms(*F) : F->foe;
 }
 
 double USDStoryMode::Skill() const
 {
-	return Run ? Run->next().skill : Fight() ? Fight()->skill : 0.5;
+	return Fight() ? Fight()->skill : 0.5;
 }
 
 bool USDStoryMode::IsShadow() const
 {
-	return Run ? Run->next().boss : Fight() && Fight()->shadow;
+	return Fight() && Fight()->shadow;
 }
 
 bool USDStoryMode::IsHeroShadow() const
@@ -314,18 +242,6 @@ const FSDSoloOutcome& USDStoryMode::FinishMatch(bool bWon)
 	Last.bWon = bWon;
 	if (!Tally)
 	{
-		return Last;
-	}
-	if (Run)
-	{
-		if (bWon)
-		{
-			Run->won(Tally->healthLeft);
-		}
-		Last.Wins = Run->floor() - 1;
-		// (saved after every fight: a run left half way counts as far as it got)
-		Last.bNewBest = Done->endlessOver(TCHAR_TO_UTF8(*HeroId), Last.Wins);
-		Save();
 		return Last;
 	}
 	const StoryFight* F = Fight();

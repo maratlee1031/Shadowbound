@@ -11,7 +11,7 @@ class UTextBlock;
 class UTexture2D;
 
 // Choose Sides, before two play each other: every pad and the keyboard as a picture in the middle; whoever holds one pushes
-// left or right with it and it slides over to PLAYER 1 or PLAYER 2 (FSDControls keeps who has what). Then on to the fighters
+// left or right with it and it slides over to that side; the first pad is the player whose computer it is, the other one a guest (FSDControls keeps who has what). Then on to the fighters
 UCLASS()
 class USDSidesPage : public USDTitlePage
 {

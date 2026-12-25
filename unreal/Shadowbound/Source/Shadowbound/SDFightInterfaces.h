@@ -17,11 +17,20 @@ struct FSDMatchResult;
 // These are plain C++ interfaces (no UObject reflection), so any class can implement them,
 // a UUserWidget or an actor alike.
 
+// One of a fighter's powers (the gauntlet)
+struct FSDPowerStatus
+{
+	FString Name;              // "THUNDER II"
+	float Ready = 1.f;         // how near it is to its next use (0 .. 1) ...
+	bool bWaits = false;       // ... if it has to wait for that at all
+};
+
 // One fighter, as the HUD needs it
 struct FSDFighterStatus
 {
 	FString Id;                // character id in data/kombat.json ("murdock")
 	FString Name;              // the name to show (may be Chinese: needs a font with Chinese glyphs)
+	FString Player;            // what the one who plays it is called ("": nobody, or no name)
 	int32 Health = 0;
 	int32 MaxHealth = 1;
 	int32 Meter = 0;           // 0 .. MeterBars * MeterPerBar
@@ -30,6 +39,7 @@ struct FSDFighterStatus
 	bool bDazed = false;       // at no health, waiting for its EXECUTION
 	int32 Combo = 0;           // hits of this fighter's current combo (0 when not comboing)
 	int32 ComboDamage = 0;     // damage that combo has done, in health points
+	TArray<FSDPowerStatus> Powers;
 
 	float HealthFraction() const { return FMath::Clamp(float(Health) / float(FMath::Max(1, MaxHealth)), 0.f, 1.f); }
 	float MeterFraction() const { return FMath::Clamp(float(Meter) / float(FMath::Max(1, MeterBars * MeterPerBar)), 0.f, 1.f); }
@@ -142,6 +152,8 @@ public:
 	virtual void TakeTerms() = 0;
 	// the left one awakens (sd::fight::Fight::awaken): both stand ready again, and its next blow is the last one
 	virtual void Awaken() = 0;
+	// the gauntlet: this fighter's power number N comes up on its body (before the fight)
+	virtual void IgnitePowers(int32 Who, int32 N) = 0;
 	// the match is over: the fight stands still, and its result comes up over the last picture (ASDResultMenu)
 	virtual void EndMatch(const FSDMatchResult& Result) = 0;
 

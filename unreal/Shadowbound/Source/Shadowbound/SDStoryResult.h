@@ -8,9 +8,9 @@
 class UBorder;
 class UTextBlock;
 
-// After a Story or Endless fight, over its last picture. Story: the goals met, then the next fight, the same again or
-// back to the story; after the King's last fight what becomes of the throne, and that ending. Endless: one of three boons
-// after a win, how far the run got after the loss. What came of the fight is USDStoryMode's.
+// After a story fight, over its last picture: the goals met, then the next fight, the same again or
+// back to the story; after the King's last fight what becomes of the throne, and that ending.
+// What came of the fight is USDStoryMode's.
 UCLASS()
 class ASDStoryResult : public ASDFightMenu
 {
@@ -41,7 +41,6 @@ protected:
 
 private:
 	void BuildStory(UCanvasPanel* Root);
-	void BuildEndless(UCanvasPanel* Root);
 	void AddChoice(UCanvasPanel* Root, const FString& What, const FString& Words, const FString& Note = FString());
 	void Refresh();
 

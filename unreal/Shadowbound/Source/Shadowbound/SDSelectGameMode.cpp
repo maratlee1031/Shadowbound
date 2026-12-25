@@ -509,7 +509,7 @@ void ASDSelectGameMode::StartFight()
 	}
 	FSDMatchSetup Setup = GI->GetMatchSetup();
 	Setup.bVersusCpu = bVersusCpu;
-	Setup.bSolo = Setup.bOnline = false;
+	Setup.bSolo = Setup.bGauntlet = Setup.bOnline = false;
 	Setup.RoundsToWin = FSDMatchSetup().RoundsToWin;
 	Setup.RoundSeconds = FSDMatchSetup().RoundSeconds;
 	Setup.Characters[0] = Roster[Cursor[0]].Id;

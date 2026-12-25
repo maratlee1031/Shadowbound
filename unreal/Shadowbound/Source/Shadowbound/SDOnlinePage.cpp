@@ -195,7 +195,9 @@ void USDOnlinePage::Refresh()
 	for (int32 s = 0; s < 2; ++s)
 	{
 		const sd::net::LobbyState* Who = Part == EPart::Room ? (s == 0 ? Mine : Theirs) : nullptr;
-		SetText(Sides[s * 3], !Who ? FString() : s == 0 ? FString(TEXT("YOU")) : FString::Printf(TEXT("THE OTHER PLAYER     %d MS"), Online->PingMs()));
+		const FString Name = Who ? FString(UTF8_TO_TCHAR(Who->name.c_str())).ToUpper() : FString();
+		SetText(Sides[s * 3], !Who ? FString() : s == 0 ? (Name.IsEmpty() ? FString(TEXT("YOU")) : Name + TEXT("     YOU"))
+			: FString::Printf(TEXT("%s     %d MS"), Name.IsEmpty() ? TEXT("THE OTHER PLAYER") : *Name, Online->PingMs()));
 		SetText(Sides[s * 3 + 1], Who ? NameOf(Who->hero) : FString());
 		SetText(Sides[s * 3 + 2], Who && Who->ready ? FString(TEXT("READY")) : FString());
 	}

@@ -107,3 +107,36 @@ void FSDPairFit::Apply(FPoseContext& Pose, const UAnimSequence& Clip, double Tim
 		FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Pose.Pose);
 	}
 }
+
+double FSDPairFit::Calm(const UAnimSequence& Clip, double Time)
+{
+	struct FLoop
+	{
+		const TCHAR* Clip;
+		double From, To;   // seconds of the clip it goes round in ...
+		double Once;       // ... how long once round is ...
+		double Rounds;     // ... and how many times round it is to be drawn (whole ones: it ends in the pose it goes on from)
+	};
+	static const FLoop All[] = {
+		{TEXT("DF_Damage_Rapid_Combo_ALL_Root"), 1.26667, 3.56667, 0.1, 7.0},
+		{TEXT("SC_TB5_Hit"), 1.76667, 3.76667, 0.4, 3.0},
+	};
+	const FString Name = Clip.GetName();
+	for (const FLoop& L : All)
+	{
+		if (Name == L.Clip && Time > L.From && Time < L.To)
+		{
+			const double Round = (Time - L.From) / (L.To - L.From) * L.Rounds;
+			const double Recorded = FMath::RoundToDouble((L.To - L.From) / L.Once);
+			// (each round drawn is another one of the recorded ones, spread over all of them: the body sinks slowly meanwhile)
+			const double Which = FMath::RoundToDouble(FMath::Min(FMath::Floor(Round), L.Rounds - 1.0) * (Recorded - 1.0) / (L.Rounds - 1.0));
+			double At = FMath::Frac(Round) * L.Once;
+			// (a recording has thirty poses a second. Drawn this slowly each is seen by itself: from one to the next softly)
+			constexpr double kPose = 1.0 / 30.0;
+			const double Into = FMath::Frac(At / kPose);
+			At += (FMath::SmoothStep(0.0, 1.0, Into) - Into) * kPose * 0.7;
+			return L.From + Which * L.Once + At;
+		}
+	}
+	return Time;
+}

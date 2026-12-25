@@ -20,6 +20,9 @@ public:
 	// back to the fight (the other choices: ASDFightMenu)
 	void Resume();
 
+protected:
+	virtual float MusicBehind() const override { return 0.45f; }
+
 private:
 	enum class EState : uint8
 	{
@@ -33,4 +36,8 @@ private:
 	bool AnyMenuButtonHeld() const;
 
 	EState State = EState::Closed;
+	// testing: -sdpausepress=down,ok,... pauses by itself after -sdpauseat= frames (600), presses one every 40, takes a picture
+	// (m%02d.png) of each and closes the game
+	void PressForTest();
+	int32 TestFrames = 0;
 };

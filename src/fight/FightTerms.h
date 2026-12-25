@@ -2,7 +2,7 @@
 
 namespace sd::fight {
 
-// What is different for one fighter in this fight (the story's rules, the Endless mode's boons). As it is made,
+// What is different for one fighter in this fight (the story's rules, how strong a rival of the gauntlet is). As it is made,
 // nothing is: the fight goes by the character's own numbers.
 struct FightTerms {
     double health = 1.0;       // its whole health, times the character's

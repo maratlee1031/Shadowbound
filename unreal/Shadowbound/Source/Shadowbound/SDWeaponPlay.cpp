@@ -23,7 +23,7 @@ const FSDWeaponPlay* FSDWeaponPlay::Of(const FString& Clip)
 		// ONI wipes the blade, turns it over and puts it away
 		{TEXT("C_Frank_Damage_Critical_Katana"), 3.62, 3.90, 0.0, 0.0, 4.86, 99.0, 4.25, 4.50, 4.98, 5.30},
 		// ONI draws
-		{TEXT("Frank_RPG_Katana_Stance1_Equip"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.50, 0.25, 0.46, 0.52, 0.64},
+		{TEXT("Frank_RPG_Katana_Stance1_Equip"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.50, 0.02, 0.16, 0.52, 0.64},
 		// GEMINI comes down on both blades, and pulls them out
 		{TEXT("C_Frank_Damage_Critical_Dual"), 4.22, 4.46, 6.10, 6.36, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
 		// STILETTO carries her knife with the blade down, out of the little finger's side; when she stabs with it
@@ -110,6 +110,29 @@ void FSDSaya::Hang(UMeshComponent* InOwn, FName InBone)
 	Bone = InBone;
 }
 
+FTransform FSDSaya::Hung(const FTransform& Hips) const
+{
+	constexpr double kOver = 2.5;     // cm over the floor
+	constexpr double kHilt = 6.0;     // the sword in it reaches this far back of its own middle
+	const FTransform At = AtHip * Hips;
+	const FVector Pin = At.TransformPosition(FVector(23.5, 0.0, 0.0));
+	const FVector End = At.TransformPosition(FVector(Own->CalcBounds(FTransform::Identity).GetBox().Max.X, 0.0, 0.0));
+	const FVector Hilt = At.TransformPosition(FVector(-kHilt, 0.0, 0.0));
+	const FVector Along = (End - Pin).GetSafeNormal();
+	const double Room = FMath::Max(0.0, Pin.Z - kOver);
+	const double Z = FMath::Clamp(Along.Z, -FMath::Min(1.0, Room / FMath::Max(1.0, FVector::Dist(End, Pin))), FMath::Min(1.0, Room / FMath::Max(1.0, FVector::Dist(Hilt, Pin))));
+	if (FMath::Abs(Z - Along.Z) < 1e-4)
+	{
+		return AtHip;
+	}
+	const FVector Flat = FVector(Along.X, Along.Y, 0.0).GetSafeNormal(1e-4, Hips.GetUnitAxis(EAxis::X).GetSafeNormal2D());
+	const FQuat Turn = FQuat::FindBetweenNormals(Along, Flat * FMath::Sqrt(1.0 - Z * Z) + FVector(0.0, 0.0, Z));
+	FTransform Out(Turn * At.GetRotation(), Pin + Turn.RotateVector(At.GetLocation() - Pin), At.GetScale3D());
+	Out = Out.GetRelativeTransform(Hips);
+	Out.SetScale3D(AtHip.GetScale3D());
+	return Out;
+}
+
 void FSDSaya::Keep(UMeshComponent& Blade) const
 {
 	Blade.AttachToComponent(Own.Get(), FAttachmentTransformRules::KeepRelativeTransform);
@@ -117,10 +140,10 @@ void FSDSaya::Keep(UMeshComponent& Blade) const
 }
 
 void FSDSaya::Follow(const USkeletalMeshComponent& Body, UMeshComponent& Blade, FName Hand, const FTransform& Held, const FTransform& Fist,
-	bool& bIn, const FSDWeaponPlay* Play, double Time) const
+	bool& bIn, const FSDWeaponPlay* Play, double Time, bool bAway) const
 {
 	// (it was made in the sword's own space: the sword is in it when both are at the same place)
-	const bool bNow = Play && Play->IsSheathed(Time);
+	const bool bNow = bAway || (Play && Play->IsSheathed(Time));
 	if (bNow != bIn)
 	{
 		bIn = bNow;
@@ -136,19 +159,25 @@ void FSDSaya::Follow(const USkeletalMeshComponent& Body, UMeshComponent& Blade, 
 	const FTransform InHand = Play ? FSDScabbard::Turn(Held, Fist, Play->Turned(Time)) : Held;
 	Blade.SetRelativeTransform(bNow ? FTransform::Identity : InHand);
 	const double Share = Play ? Play->Meeting(Time) : 0.0;
-	FTransform At = AtHip;
+	const FTransform Hangs = Hung(Body.GetSocketTransform(Bone));
+	FTransform At = Hangs;
 	if (Share > 0.0)
 	{
 		// brought to the blade, which is still as far out of it as its guard is ahead of the mouth
 		constexpr double kMouth = 23.5;
 		const FTransform Hips = Body.GetSocketTransform(Bone);
-		const FTransform Hang = AtHip * Hips, Sword = InHand * Body.GetSocketTransform(Hand);
+		const FTransform Hang = Hangs * Hips, Sword = InHand * Body.GetSocketTransform(Hand);
 		const FVector Along = Sword.TransformVectorNoScale(FVector::XAxisVector);
 		const FVector Mouth(kMouth, 0.0, 0.0);
 		const double Out = FMath::Max(0.0, (Hang.TransformPosition(Mouth) - Sword.TransformPosition(Mouth)) | Along);
 		FTransform InLine = Sword;
 		InLine.AddToTranslation(Along * Out);
-		At.Blend(AtHip, InLine.GetRelativeTransform(Hips), float(Share));
+		if (bNow && !bAway && Play->IsDrawing())
+		{
+			// the hand has it by the grip from the first moment and draws it out of there (it stayed in, and the open hand went along it)
+			Blade.SetRelativeLocation(FVector(-Out * Share / FMath::Max(0.01, Own->GetComponentScale().X), 0.0, 0.0));
+		}
+		At.Blend(Hangs, InLine.GetRelativeTransform(Hips), float(Share));
 		At.SetScale3D(AtHip.GetScale3D());
 	}
 	Own->SetRelativeTransform(At);

@@ -17,7 +17,14 @@
 #include "SDSettingsPage.h"
 #include "SDSidesPage.h"
 #include "SDOnlinePage.h"
+#include "SDNamePage.h"
+#include "SDProfile.h"
+#include "SDProfilePage.h"
+#include "SDPicturePage.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "SDPadsPage.h"
+#include "SDGauntletPage.h"
 #include "SDStoryPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleMenuPage.h"
@@ -29,6 +36,13 @@ namespace
 	constexpr double kPressNameY = 165.0;     // the press screen's name: below the middle
 	constexpr float kPressFadeOut = 0.3f;     // seconds for the press screen's words to go once it is left
 	constexpr float kFadeIn = 1.2f;
+	// the card at the top right
+	constexpr double kCardRight = 58.0;
+	constexpr double kCardY = 84.0;
+	constexpr double kCardWidth = 320.0;
+	constexpr double kClockRight = kCardWidth + kCardRight + 34.0;   // (left of the card)
+	constexpr double kCardFace = 82.0;
+	const FLinearColor kCardEdge(0.75f, 0.75f, 0.77f);
 }
 
 // Widget over the whole of Root
@@ -64,14 +78,19 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
 	PressLayer = AddLayer(WidgetTree, Whole);
 	UCanvasPanel* Root = MenuLayer;
 	Heading = AddText(Root, kGameName, MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
+	CastChecked<UCanvasPanelSlot>(Heading->Slot)->SetZOrder(1);   // (over the shade some pages lay on the stage)
 	MenuPage = AddPage<USDTitleMenuPage>(Root);
 	BuildClock(Root);
+	BuildCard(Root);
 	ControlsPage = AddPage<USDControlsPage>(Root);
 	SettingsPage = AddPage<USDSettingsPage>(Root);
 	PadsPage = AddPage<USDPadsPage>(Root);
+	NamePage = AddPage<USDNamePage>(Root);
+	ProfilePage = AddPage<USDProfilePage>(Root);
+	PicturePage = AddPage<USDPicturePage>(Root);
 	SidesPage = AddPage<USDSidesPage>(Root);
 	StoryPage = AddPage<USDStoryPage>(Root);
-	EndlessPage = AddPage<USDEndlessPage>(Root);
+	GauntletPage = AddPage<USDGauntletPage>(Root);
 	OnlinePage = AddPage<USDOnlinePage>(Root);
 	AskPage = AddPage<USDAskPage>(Root);
 	BuildHints(Root);
@@ -102,6 +121,19 @@ void USDTitleWidget::OpenPage(USDTitlePage* Page)
 	{
 		GM->SetPageOpen(Page != MenuPage);
 	}
+	if (TabHint)
+	{
+		TabHint->SetVisibility(Page->HasTabs() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	RefreshCard();
+	ChooseCard(false);
+	// (the pages about the player show all of it larger)
+	const bool bCard = Page != ProfilePage && Page != PicturePage;
+	for (UWidget* W : TArray<UWidget*>{CardBar, CardLineRed, CardEdge, CardFace, CardName, CardLine})
+	{
+		if (W) W->SetVisibility(bCard ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	}
+	CastChecked<UCanvasPanelSlot>(Clock->Slot)->SetPosition(FVector2D(bCard ? -kClockRight : -kMargin, kCardY));
 	Page->OnOpened();
 }
 
@@ -119,6 +151,21 @@ void USDTitleWidget::OpenControls(int32 View)
 void USDTitleWidget::OpenSettings()
 {
 	OpenPage(SettingsPage);
+}
+
+void USDTitleWidget::OpenProfile()
+{
+	OpenPage(ProfilePage);
+}
+
+void USDTitleWidget::OpenName()
+{
+	OpenPage(NamePage);
+}
+
+void USDTitleWidget::OpenPicture()
+{
+	OpenPage(PicturePage);
 }
 
 void USDTitleWidget::OpenPads()
@@ -141,9 +188,9 @@ void USDTitleWidget::OpenOnline()
 	OpenPage(OnlinePage);
 }
 
-void USDTitleWidget::OpenEndless()
+void USDTitleWidget::OpenGauntlet()
 {
-	OpenPage(EndlessPage);
+	OpenPage(GauntletPage);
 }
 
 void USDTitleWidget::AskToQuit()
@@ -181,6 +228,18 @@ void USDTitleWidget::OpenPageForTest(const FString& Name)
 	{
 		OpenSettings();
 	}
+	else if (Name == TEXT("name"))
+	{
+		OpenName();
+	}
+	else if (Name == TEXT("profile"))
+	{
+		OpenProfile();
+	}
+	else if (Name == TEXT("picture"))
+	{
+		OpenPicture();
+	}
 	else if (Name == TEXT("pads"))
 	{
 		OpenPads();
@@ -197,9 +256,9 @@ void USDTitleWidget::OpenPageForTest(const FString& Name)
 	{
 		OpenOnline();
 	}
-	else if (Name == TEXT("endless"))
+	else if (Name == TEXT("gauntlet"))
 	{
-		OpenEndless();
+		OpenGauntlet();
 	}
 	else if (Name == TEXT("quit"))
 	{
@@ -255,16 +314,48 @@ void USDTitleWidget::SetBlackout(float Alpha)
 
 void USDTitleWidget::BuildClock(UCanvasPanel* Root)
 {
-	// a dark bar with the date and time; a white disc with a clock on it over its right end
-	const FVector2D Anchor(1.0, 0.0);
-	const FVector2D At(-96.0, 84.0);   // the disc's centre
-	constexpr double Disc = 76.0;
-	AddBox(Root, FLinearColor(0.13f, 0.13f, 0.14f, 0.9f), Anchor, At, FVector2D(300.0, 52.0), FVector2D(1.0, 0.5));
-	Clock = AddText(Root, TEXT(""), MenuFont(16, true, 40), kWhite, Anchor, At + FVector2D(-280.0, 0.0), kLeft);
-	UBorder* Round = AddBox(Root, FLinearColor::White, Anchor, At, FVector2D(Disc, Disc));
-	Round->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, Disc / 2));
-	AddText(Root, TEXT("\xE121"), IconFont(30), FLinearColor(0.08f, 0.08f, 0.09f), Anchor, At, FVector2D(0.5, 0.5));   // a clock
+	// the date and the time, plain, beside the card
+	Clock = AddText(Root, TEXT(""), MenuFont(17, true, 60), kWhite, FVector2D(1.0, 0.0), FVector2D(-kClockRight, kCardY), FVector2D(1.0, 0.5));
 	UpdateClock();
+}
+
+void USDTitleWidget::BuildCard(UCanvasPanel* Root)
+{
+	// a dark bar with the player's name and record, their picture over its right end
+	const FVector2D Anchor(1.0, 0.0);
+	const FVector2D Right(-kCardRight, kCardY);
+	const FVector2D Middle(1.0, 0.5);
+	CardBar = AddBox(Root, kPanel, Anchor, Right, FVector2D(kCardWidth, 62.0), Middle);
+	CardLineRed = AddBox(Root, kDeepRed, Anchor, Right - FVector2D(kCardWidth, 0.0), FVector2D(4.0, 62.0), Middle);
+	const double TextX = -kCardWidth - kCardRight + 22.0;
+	CardName = AddText(Root, TEXT(""), MenuFont(19, true, 40), kWhite, Anchor, FVector2D(TextX, kCardY - 11.0), kLeft);
+	CardLine = AddText(Root, TEXT(""), MenuFont(13, false, 60), kGrey, Anchor, FVector2D(TextX, kCardY + 14.0), kLeft);
+	CardEdge = AddBox(Root, kCardEdge, Anchor, Right, FVector2D(kCardFace + 6.0, kCardFace + 6.0), Middle);
+	CardFace = AddImage(Root, nullptr, Anchor, Right - FVector2D(3.0, 0.0), FVector2D(kCardFace, kCardFace), Middle);
+	RefreshCard();
+}
+
+void USDTitleWidget::RefreshCard()
+{
+	USDProfile* Profile = USDProfile::Get(this);
+	if (!Profile || !CardFace)
+	{
+		return;
+	}
+	CardFace->SetBrushResourceObject(Profile->Face());
+	const int32 Wins = Profile->Record().all.wins;
+	SetText(CardName, FSDSettings::Get().Called(FSDSettings::kMe));
+	SetText(CardLine, FString::Printf(TEXT("PROFILE     %d %s"), Wins, Wins == 1 ? TEXT("WIN") : TEXT("WINS")));
+}
+
+void USDTitleWidget::ChooseCard(bool bChosen)
+{
+	if (CardEdge)
+	{
+		CardEdge->SetBrushColor(bChosen ? kRed : kCardEdge);
+		CardBar->SetBrushColor(bChosen ? kDeepRed : kPanel);
+		SetTextColor(CardLine, bChosen ? kWhite : kGrey);
+	}
 }
 
 void USDTitleWidget::UpdateClock()
@@ -293,7 +384,8 @@ void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 	RowSlot->SetPosition(FVector2D(kMargin, -52.0));
 	RowSlot->SetAlignment(kLeft);
 	RowSlot->SetAutoSize(true);
-	auto Button = [this, Row](const TCHAR* Name, bool bRound)
+	UHorizontalBox* Tabs = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	auto Button = [this, &Row](const TCHAR* Name, bool bRound)
 	{
 		UBorder* Cap = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		Cap->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.7f, 0.7f, 0.72f), bRound ? 13.f : 3.f));
@@ -320,7 +412,7 @@ void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 		S->SetVerticalAlignment(VAlign_Center);
 		S->SetPadding(FMargin(bRound ? 0.f : 2.f, 0.f));
 	};
-	auto Label = [this, Row](const TCHAR* Text)
+	auto Label = [this, &Row](const TCHAR* Text)
 	{
 		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		T->SetText(FText::FromString(Text));
@@ -334,6 +426,9 @@ void USDTitleWidget::BuildHints(UCanvasPanel* Root)
 	Label(TEXT("Confirm"));
 	Button(TEXT("{B}"), true);
 	Label(TEXT("Back"));
+	Row->AddChildToHorizontalBox(Tabs);
+	TabHint = Tabs;
+	Row = Tabs;   // (a row in the row, so the three of them come and go together)
 	Button(TEXT("{LB}"), false);
 	Button(TEXT("{RB}"), false);
 	Label(TEXT("Tabs"));

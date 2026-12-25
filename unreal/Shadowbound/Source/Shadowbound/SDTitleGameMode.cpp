@@ -129,6 +129,7 @@ void ASDTitleGameMode::BeginPlay()
 	if (GI && !GI->bPastPressScreen && !bPage && !FParse::Param(FCommandLine::Get(), TEXT("sdnopress")))
 	{
 		TitleScreen->ShowPressScreen();
+		FSDControls::Get().PreferPads();
 		bOnPress = true;
 		BuildHost();
 		FParse::Value(FCommandLine::Get(), TEXT("sdleaveat="), LeaveAt);
@@ -431,7 +432,7 @@ void ASDTitleGameMode::StartTutorial()
 		Setup.Characters[0] = TEXT("oni");
 		Setup.Characters[1] = TEXT("murdock");
 		Setup.bVersusCpu = Setup.bPractice = Setup.bTutorial = true;
-		Setup.bSolo = Setup.bOnline = false;
+		Setup.bSolo = Setup.bGauntlet = Setup.bOnline = false;
 		GI->SetMatchSetup(Setup);
 		GI->OpenScreen(ESDScreen::Fight);
 	}

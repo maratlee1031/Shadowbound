@@ -18,7 +18,7 @@ class USDResultWidget : public USDScreenWidget
 
 public:
 	// before it is shown: the menu that does what is chosen, the match and its two characters' names (left side first)
-	void Init(class ASDResultMenu* InMenu, const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu);
+	void Init(class ASDResultMenu* InMenu, const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu, const FString& InCalled);
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
 
 protected:
@@ -32,6 +32,7 @@ private:
 	FSDMatchResult Result;
 	FString Names[2];
 	bool bCpu = true;
+	FString Called;   // what the winner calls itself ("": nothing)
 	int32 Choice = 0;
 	float Time = 0.f;
 

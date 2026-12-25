@@ -6,7 +6,7 @@
 namespace sd::net {
 
 namespace {
-constexpr std::uint8_t kProtocol = 1;
+constexpr std::uint8_t kProtocol = 2;
 constexpr std::uint8_t kLeaving = 1, kReady = 2, kInRound = 4, kAnswers = 8;
 
 std::uint16_t pack(const fight::FrameInput& in) {
@@ -39,6 +39,7 @@ void Session::send(double now) {
     w.u32(micros(now));
     w.u32(answers ? static_cast<std::uint32_t>(theirClock_) + micros(now - theirClockAt_) : 0);
     w.u16(static_cast<std::uint16_t>(std::min(ping_ * 1000.0, 5000.0)));
+    w.text(tidyName(mine_.name));
     w.text(mine_.hero);
     w.text(mine_.stage);
     w.u8(static_cast<std::uint8_t>(mine_.rounds));
@@ -82,6 +83,7 @@ bool Session::receive(const Bytes& sealed, double now) {
     const std::uint32_t clock = r.u32(), back = r.u32();
     const double theirPing = r.u16() / 1000.0;
     LobbyState s;
+    s.name = tidyName(r.text());   // (it comes from another computer)
     s.hero = r.text();
     s.stage = r.text();
     s.rounds = r.u8();

@@ -228,7 +228,12 @@ void ASDFighterActor::AddProp(const FSDPropInfo& Prop, const TArray<FString>& Hi
 		FTransform Fist;
 		if (HoldFrame(Shown(), Prop.Socket, TEXT("fist"), Fist))
 		{
-			InHands.Add({Held, Prop.Socket, Held->GetRelativeTransform(), Fist});
+			InHands.Add({Held, Prop.Socket, Held->GetRelativeTransform(), Fist, Prop.Down});
+			if (Prop.Below > 0.0 && HoldFrame(Mesh, Prop.Socket, TEXT("fist"), Fist))   // (the moving body's own fist, not the borrowed look's)
+			{
+				BothHands = FSDHandGrip(Fist.TransformPosition(FVector(-Prop.Below, 0.0, 0.0)), Fist.TransformPosition(FVector(8.0, 0.0, 0.0)), 2.2);
+				bHasBoth = true;
+			}
 			if (Anim && !Look && Mesh->GetBoneIndex(FSDScabbard::Bone) != INDEX_NONE)
 			{
 				FSDScabbard Scabbard;
@@ -570,7 +575,7 @@ void ASDFighterActor::HandleBlades()
 		}
 		if (Saya.IsOn())
 		{
-			Saya.Follow(*Shown(), *Blade, H.Hand, H.Held, H.Fist, H.bSheathed, Play, Time);
+			Saya.Follow(*Shown(), *Blade, H.Hand, H.Held, H.Fist, H.bSheathed, Play, Time, bSwordAway);
 			continue;
 		}
 		const bool bIn = Play && Play->IsSheathed(Time) && Shown()->GetBoneIndex(FSDScabbard::Bone) != INDEX_NONE;
@@ -588,7 +593,12 @@ void ASDFighterActor::HandleBlades()
 		}
 		else
 		{
-			Blade->SetRelativeTransform(Play ? FSDScabbard::Turn(H.Held, H.Fist, Play->Turned(Time)) : H.Held);
+			FTransform InHand = Play ? FSDScabbard::Turn(H.Held, H.Fist, Play->Turned(Time)) : H.Held;
+			if (bInBoth)
+			{
+				InHand.AddToTranslation(-H.Down * H.Fist.GetUnitAxis(EAxis::X));
+			}
+			Blade->SetRelativeTransform(InHand);
 		}
 	}
 }
@@ -810,9 +820,16 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 	bHasLoc = true;
 	bWasHidden = F.hidden();
 	Mesh->SetVisibility(!F.hidden(), true);
+	bInBoth = F.paired() && F.paired()->twoHanded && !F.pairedVictim();
+	// one who is being executed fights no more: its sword is in its scabbard, or it would swing about in a hand that is thrown about
+	bSwordAway = F.finished() && (bSwordAway || F.pairedVictim());
 	for (UMeshComponent* Held : OnForearm)
 	{
-		Held->SetVisibility(!F.hidden() && !(F.paired() && F.paired()->twoHanded && !F.pairedVictim()));
+		Held->SetVisibility(!F.hidden() && !bInBoth);
+	}
+	if (USDAnimInstance* Anim = bHasBoth ? Cast<USDAnimInstance>(Mesh->GetAnimInstance()) : nullptr)
+	{
+		Anim->SetGrip(bInBoth ? BothHands : FSDHandGrip());
 	}
 	Facing = F.facing() > 0 ? 1 : -1;
 	bOnFeet = !F.airborne() && !F.lying() && !F.pairedVictim() && !F.hidden() && F.y() < 1.0;

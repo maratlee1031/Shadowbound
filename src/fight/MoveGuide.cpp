@@ -102,6 +102,12 @@ private:
     bool low_;
 };
 
+// a blow caught on a guard that went up only just before it
+class PerfectGoal : public LessonGoal {
+public:
+    bool reachedBy(const Fighter& f) const override { return f.sincePerfect() < kJustNow; }
+};
+
 class ThrowGoal : public LessonGoal {
 public:
     explicit ThrowGoal(bool back) : back_(back) {}
@@ -185,14 +191,14 @@ MoveGuide::MoveGuide(const KombatLibrary& lib, const std::string& character)
     : lib_(lib), ch_(lib.character(character)), id_(character) {
     addMovement();
     addDefence();
+    addBasics();
+    addPaired();
+    addJumps();
+    addDash();
+    addKombos();
+    addSpecials();
     addBoost();
     addExecutions();
-    addSpecials();
-    addKombos();
-    addPaired();
-    addDash();
-    addJumps();
-    addBasics();
 }
 
 MoveLesson& MoveGuide::add(MoveLesson::Kind kind, const std::string& title, std::shared_ptr<const LessonGoal> goal) {
@@ -283,6 +289,17 @@ void MoveGuide::addDefence() {
         MoveLesson& l = addPress(MoveLesson::Kind::Defence, low ? "Crouch Block" : "Block", std::make_shared<GuardGoal>(low), {low ? 2 : 5, kBlock}, kHeld);
         l.needs.blow = low ? "D3" : "1";
     }
+    using When = MoveLesson::Needs::When;
+    auto timed = [this](const std::string& title, std::shared_ptr<const LessonGoal> goal, PressPart press, const char* blow, When when) {
+        MoveLesson& l = addPress(MoveLesson::Kind::Defence, title, std::move(goal), press, kPress);
+        l.needs.blow = blow;
+        l.needs.when = when;
+    };
+    timed("Perfect Block", std::make_shared<PerfectGoal>(), {5, kBlock}, "1", When::BlowComes);
+    timed("Throw Escape", std::make_shared<StateGoal>("throw_break"), {5, kThrow}, "T", When::Grabbed);
+    // up from the floor with a blow, in place of only getting up
+    if (ch_.attack(ch_.wakeupMid)) timed("Wake-Up Attack", std::make_shared<AttackGoal>(ch_.wakeupMid), {5, kButton3}, "D4", When::Down);
+    if (ch_.attack(ch_.wakeupLow)) timed("Low Wake-Up Attack", std::make_shared<AttackGoal>(ch_.wakeupLow), {2, kButton3}, "D4", When::Down);
 }
 
 void MoveGuide::addExecutions() {
@@ -300,7 +317,9 @@ void MoveGuide::addBoost() {
 }
 
 void MoveGuide::addSpecials() {
-    for (const Special& s : ch_.specials) {
+    std::vector<Special> specials(ch_.specials.begin(), ch_.specials.end());
+    std::stable_sort(specials.begin(), specials.end(), [](const Special& a, const Special& b) { return a.motion.size() < b.motion.size(); });
+    for (const Special& s : specials) {
         const AttackData* a = ch_.attack(s.attack);
         if (!a || s.motion.empty()) continue;
         // the motion, a direction at a time, then the button with the stick still on the last of it
@@ -321,8 +340,11 @@ void MoveGuide::addSpecials() {
 }
 
 void MoveGuide::addKombos() {
+    // the short ones first, and numbered so
+    std::vector<KomboString> strings(ch_.strings.begin(), ch_.strings.end());
+    std::stable_sort(strings.begin(), strings.end(), [](const KomboString& a, const KomboString& b) { return a.steps.size() < b.steps.size(); });
     int n = 0;
-    for (const KomboString& s : ch_.strings) {
+    for (const KomboString& s : strings) {
         ++n;
         if (s.steps.empty()) continue;
         const std::vector<int> beats = komboBeats(s);
@@ -491,7 +513,7 @@ const PressMoment* LessonPlayback::moment() const {
 // ---------------------------------------------------------------- LessonPartner, LessonDrill
 
 void LessonPartner::choose(const std::string& blow) {
-    blow_ = partFor(blow);
+    blow_ = blow == "T" ? PressPart{5, kThrow} : partFor(blow);
     waited_ = 0;
 }
 
@@ -499,7 +521,9 @@ FrameInput LessonPartner::nextInput(const Fight& fight, int self) {
     const Fighter& me = fight.fighter(self);
     ++waited_;
     if (!me.canAct() || waited_ < kRest) return FrameInput{};
-    if (std::abs(me.x() - fight.fighter(1 - self).x()) > kReach) return toInput(6, 0, me.facing());
+    const Fighter& player = fight.fighter(1 - self);
+    if (player.lying() || player.invulnerable()) return FrameInput{};   // (till it is up again)
+    if (std::abs(me.x() - player.x()) > (blow_.buttons == kThrow ? kGrabs : kReach)) return toInput(6, 0, me.facing());
     // the stick a frame before the button, so that the two are read together
     if (blow_.dir != 5 && !leaned_) {
         leaned_ = true;
@@ -513,6 +537,21 @@ FrameInput LessonPartner::nextInput(const Fight& fight, int self) {
 void LessonDrill::choose(const MoveLesson* lesson) {
     lesson_ = lesson;
     partner_.choose(lesson ? lesson->needs.blow : "");
+}
+
+bool LessonDrill::isNow(const Fight& fight) const {
+    if (!lesson_) return false;
+    const Fighter& player = fight.fighter(0);
+    const Fighter& other = fight.fighter(1);
+    switch (lesson_->needs.when) {
+    case MoveLesson::Needs::When::BlowComes: {
+        const int left = other.framesToBlow();
+        return left >= 0 && left < player.data().perfectBlock - 1;
+    }
+    case MoveLesson::Needs::When::Grabbed: return player.canEscape();
+    case MoveLesson::Needs::When::Down: return player.onFloor();
+    default: return false;
+    }
 }
 
 bool LessonDrill::keepReady(Fight& fight) {

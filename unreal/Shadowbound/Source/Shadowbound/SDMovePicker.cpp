@@ -50,7 +50,7 @@ void USDMovePicker::Step(int32 Delta)
 	// the first step only opens it, on the move already chosen
 	if (bOpen)
 	{
-		Choice = (Choice + Delta + Items.Num()) % Items.Num();
+		Choice = FMath::Clamp(Choice + Delta, 0, Items.Num() - 1);   // (it ends at both ends)
 	}
 	bOpen = true;
 	Idle = 0.f;

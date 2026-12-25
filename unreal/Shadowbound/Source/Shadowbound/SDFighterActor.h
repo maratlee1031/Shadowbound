@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "SDCoreIncludes.h"
 #include "GameFramework/Actor.h"
+#include "SDHandGrip.h"
 #include "SDWeaponPlay.h"
 #include "SDFighterActor.generated.h"
 
@@ -192,12 +193,16 @@ private:
 		TWeakObjectPtr<UMeshComponent> Blade;
 		FName Hand;
 		FTransform Held, Fist;
+		double Down = 0.0;    // moved so far down through the fist while both hands hold it
 		bool bSheathed = false;
 		FTransform Entered;   // ... on the scabbard's bone as it went in
 	};
 	TArray<FHeld> InHands;
 	// every blade as the clip has it at the moment drawn: turned over in the hand, or in its scabbard (FSDWeaponPlay)
 	void HandleBlades();
+	FSDHandGrip BothHands;   // the grip of a sword for one hand, for the clips that hold it in both (its prop's "below")
+	bool bHasBoth = false, bInBoth = false;
+	bool bSwordAway = false;
 	bool bPosed = false;
 	FSDSaya Saya;   // (its prop's hold: "scabbard")
 	void ShowAfterFight(USkeletalMeshComponent* Body);   // its pose is worked out once the GameMode has ticked

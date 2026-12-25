@@ -7,6 +7,7 @@
 #include "Components/TextBlock.h"
 #include "Blueprint/WidgetTree.h"
 #include "SDControls.h"
+#include "SDSettings.h"
 #include "SDEmblemColumn.h"
 
 namespace
@@ -166,7 +167,7 @@ void USDSelectWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	{
 		if (Holding[s])
 		{
-			SetText(Holding[s], FString::Printf(TEXT("PLAYER %d    %s"), s + 1, *FSDControls::Get().Holds(s)));   // (a pad may come or go)
+			SetText(Holding[s], FString::Printf(TEXT("%s    %s"), *FSDSettings::Get().Called(s), *FSDControls::Get().Holds(s)));   // (a pad may come or go)
 		}
 	}
 	if (Emblems)

@@ -61,12 +61,20 @@ bool USDSettingsPage::OnMenuInput(int32 Player, ESDMenuInput Input)
 	case ESDMenuInput::Left:
 	case ESDMenuInput::Right:
 		if (Row < kRows) FSDSettings::Get().Change(ERow(Row), Input == ESDMenuInput::Left ? -1 : 1);
+		if (Row == int32(ERow::Sound)) USDSounds::Sample(this, TEXT("hit_heavy"));   // (a blow, as loud as it will be)
 		break;
 	case ESDMenuInput::Confirm:
 		if (Row < kRows) FSDSettings::Get().Change(ERow(Row), 1);
 		else FSDSettings::Get().ResetToDefault();
 		break;
-	case ESDMenuInput::Back: if (TitleScreen) TitleScreen->ShowMenu(); return true;
+	case ESDMenuInput::Back:
+		if (Leave)
+		{
+			const TFunction<void()> Go = Leave;   // (this page is gone after it)
+			Go();
+		}
+		else if (TitleScreen) TitleScreen->ShowMenu();
+		return true;
 	default: return false;
 	}
 	Refresh();

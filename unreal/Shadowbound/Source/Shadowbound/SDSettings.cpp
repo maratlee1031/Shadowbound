@@ -8,6 +8,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Scalability.h"
+#include "SDControls.h"
+#include "SDCoreIncludes.h"
 
 namespace
 {
@@ -76,7 +78,10 @@ void FSDSettings::Begin()
 		GConfig->GetInt(kSection, TEXT("CpuLevel"), LastCpuLevel, GGameUserSettingsIni);
 		GConfig->GetInt(kSection, TEXT("Music"), Music, GGameUserSettingsIni);
 		GConfig->GetInt(kSection, TEXT("Sound"), Sound, GGameUserSettingsIni);
+		GConfig->GetString(kSection, TEXT("Name1"), Name, GGameUserSettingsIni);
 	}
+	FParse::Value(FCommandLine::Get(), TEXT("sdname="), Name, false);   // (testing)
+	Name = UTF8_TO_TCHAR(sd::net::tidyName(TCHAR_TO_UTF8(*Name)).c_str());
 	KeepFocus();
 	const bool bFilmed = IsFilmed();
 	if (bFilmed || FParse::Param(FCommandLine::Get(), TEXT("sdnosave")))
@@ -252,6 +257,21 @@ void FSDSettings::SetCpuLevel(int32 Level)
 	Save();
 }
 
+void FSDSettings::SetPlayerName(const FString& NewName)
+{
+	Name = UTF8_TO_TCHAR(sd::net::tidyName(TCHAR_TO_UTF8(*NewName)).c_str());
+	Save();
+}
+
+FString FSDSettings::Called(int32 Side) const
+{
+	if (Side != kMe && Side != FSDControls::Get().HomeSide())
+	{
+		return TEXT("GUEST");
+	}
+	return Name.IsEmpty() ? FString(TEXT("PLAYER")) : Name.ToUpper();
+}
+
 void FSDSettings::Save() const
 {
 	if (!GConfig || IsFilmed())
@@ -264,5 +284,6 @@ void FSDSettings::Save() const
 	GConfig->SetInt(kSection, TEXT("CpuLevel"), LastCpuLevel, GGameUserSettingsIni);
 	GConfig->SetInt(kSection, TEXT("Music"), Music, GGameUserSettingsIni);
 	GConfig->SetInt(kSection, TEXT("Sound"), Sound, GGameUserSettingsIni);
+	GConfig->SetString(kSection, TEXT("Name1"), *Name, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }

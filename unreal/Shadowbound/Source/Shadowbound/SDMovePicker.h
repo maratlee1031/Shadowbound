@@ -22,7 +22,7 @@ class USDMovePicker : public USDHudPart
 
 public:
 	void SetItems(const TArray<FSDPickerItem>& InItems);
-	// to the next (+1) or an earlier (-1) move, wrapping round; opens the list
+	// to the next (+1) or an earlier (-1) move, no further than the last and the first; opens the list
 	void Step(int32 Delta);
 	// open it, or shut it at once
 	void Toggle();

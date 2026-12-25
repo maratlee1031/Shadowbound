@@ -34,6 +34,13 @@ public:
 	void SetTutorialOffered();
 	int32 CpuLevel() const { return LastCpuLevel; }
 	void SetCpuLevel(int32 Level);
+	// what the one player this computer has calls themself (empty: nothing yet)
+	const FString& PlayerName() const { return Name; }
+	void SetPlayerName(const FString& NewName);
+	// how the game speaks of who holds a side: by that name, or as the guest who plays against them here (FSDControls knows
+	// which is which). kMe: the player, wherever they sit
+	static constexpr int32 kMe = -1;
+	FString Called(int32 Side) const;
 
 private:
 	static UGameUserSettings* Engine();
@@ -47,4 +54,5 @@ private:
 	int32 Sound = kUsualVolume;
 	bool bTutorialOffered = false;
 	int32 LastCpuLevel = 1;
+	FString Name;
 };

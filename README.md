@@ -353,7 +353,7 @@ public:
 ```
 
 `LessonDrill` keeps the fight ready for the lesson: a full meter for the power-up, a dazed opponent for an execution, a
-`LessonPartner` that attacks for the guard. A unit test plays **every lesson of every character** into a fight and checks
+`LessonPartner` that attacks or throws for a defence. A unit test plays **every lesson of every character** into a fight and checks
 that the move really comes out.
 
 ### 11. Moves are data, not code

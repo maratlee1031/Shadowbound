@@ -102,6 +102,7 @@ private:
 		FRange VictimRate{1.0, 1.0};
 		FRange KillerAt{-250.0, -250.0}, VictimAt{250.0, 250.0};
 		bool bKeep = false;          // the same camera goes on: no cut, the focus travels
+		bool bBust = false;          // on the two: from the belly up is enough, so the camera may stand nearer
 	};
 	const FShot& Now() const { return Shots[Current]; }
 	double Progress() const;   // 0..1 through the shot ...
@@ -126,6 +127,7 @@ private:
 	bool bCleared = false;
 	double FallsAt = -1.0;
 	double HeadCut = -1.0, HeadFalls = -1.0;   // the clip's times (below 0: no head is cut)
+	FVector HeadFlies = FVector::ZeroVector;   // cm/s (nothing: it slides off the neck by itself)
 	double LiftFrom = 0.0, LiftTo = -1.0, LiftBy = 0.0;   // the killer raised so far (cm) between these times: the blade at the neck
 	double Colour = 1.0;          // how much of the colours is left
 	double HeadClock = 0.0;
@@ -138,6 +140,7 @@ private:
 	double Clock = 0.0;        // the clip's time, moving on between two fight frames too
 	FVector Aim = FVector::ZeroVector;
 	double Back = 0.0;         // cm from what it looks at to the camera
+	FRotator Turned = FRotator::ZeroRotator;   // which way it looks, but for the hand's sway
 	TWeakObjectPtr<APointLight> Lamp;
 	double FocusAway = 300.0;  // cm to what is sharp
 	float Shake = 0.f;         // what is left of the last blow

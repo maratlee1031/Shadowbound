@@ -69,6 +69,11 @@ struct RoomCode {
     static std::string tidy(const std::string& typed);
 };
 
+// A player's name as the game can show it: letters, digits, spaces and - _ . in one line, no longer than kNameLength
+constexpr std::size_t kNameLength = 12;
+bool nameTakes(char c);
+std::string tidyName(const std::string& typed);
+
 // To and from text, for places that only carry text
 std::string toHex(const Bytes& b);
 std::optional<Bytes> fromHex(const std::string& s);

@@ -17,7 +17,7 @@ using namespace SDTitleLook;
 
 namespace
 {
-	const TCHAR* kViews[] = {TEXT("Xbox"), TEXT("PlayStation"), TEXT("Switch"), TEXT("Keyboard 1P"), TEXT("Keyboard 2P")};
+	const TCHAR* kViews[] = {TEXT("Xbox"), TEXT("PlayStation"), TEXT("Switch"), TEXT("Keyboard"), TEXT("Guest keys")};
 	constexpr int32 kViewCount = UE_ARRAY_COUNT(kViews);
 	constexpr int32 kRows = int32(ESDAction::Count) + 1;
 	constexpr double kRowsTop = 246.0;
@@ -75,6 +75,12 @@ void USDControlsPage::ShowView(int32 InView)
 	View = (InView + kViewCount) % kViewCount;
 	Row = FMath::Min(Row, ActionCount());
 	Refresh();
+}
+
+int32 USDControlsPage::Held()
+{
+	const FSDControls& Controls = FSDControls::Get();
+	return Controls.OnKeyboard(0) ? kFirstKeys : Controls.PadKind(0) == ESDPadKind::Other ? int32(ESDPadKind::Xbox) : int32(Controls.PadKind(0));
 }
 
 void USDControlsPage::StopListening()
@@ -138,7 +144,7 @@ void USDControlsPage::Refresh()
 	SetText(Hint, bListening ? FString(IsPad() ? TEXT("Press the new button on the controller") : TEXT("Press the new key (Esc: leave it)"))
 		: FString(TEXT("Confirm changes the button")));
 	SetText(Fixed, IsPad() ? FString::Printf(TEXT("Move: left stick or D-pad      Dash: twice forward or back      Pause: %s"), *SDPadLook::NameOf(ESDPadButton::Menu, Kind()))
-		: View == kFirstKeys ? FString(TEXT("Player 1, or whoever plays on the keyboard      Pause: Esc")) : FString(TEXT("Player 2, when nobody has a controller")));
+		: View == kFirstKeys ? FString(TEXT("Pause: Esc")) : FString(TEXT("For a guest on the same keyboard, when there is no controller")));
 }
 
 bool USDControlsPage::OnMenuInput(int32 Player, ESDMenuInput Input)

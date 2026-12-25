@@ -14,7 +14,8 @@ class FSDHandGrip
 public:
 	FSDHandGrip() = default;
 	// the grip's two ends as the right hand's bone has them: the pommel's, and the guard's
-	FSDHandGrip(const FVector& InPommel, const FVector& InGuard) : Pommel(InPommel), Guard(InGuard), bHeld(true) {}
+	// (Reach: the left hand finds it from so many times further away)
+	FSDHandGrip(const FVector& InPommel, const FVector& InGuard, double InReach = 1.0) : Pommel(InPommel), Guard(InGuard), Finds(InReach), bHeld(true) {}
 
 	// changes the left arm of `Pose`; Most: no more than this share of the way (0: the clip's own); Reach:
 	// it finds the grip from so many times further away
@@ -36,5 +37,6 @@ private:
 
 	FVector Pommel = FVector::ZeroVector;
 	FVector Guard = FVector::ZeroVector;
+	double Finds = 1.0;
 	bool bHeld = false;
 };

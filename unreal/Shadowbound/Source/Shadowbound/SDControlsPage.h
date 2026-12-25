@@ -11,7 +11,7 @@ class UTextBlock;
 class UTexture2D;
 
 // The title screen's Controls page: what every button does, and changing it. A tab for each kind of pad (the same
-// buttons, called and drawn as they are on it) and one for each player's keys. Up / down choose an action, confirm
+// buttons, called and drawn as they are on it) and one for the player's keys and one for a guest's. Up / down choose an action, confirm
 // waits for the new button or key, left / right (or the shoulder buttons) change the tab.
 UCLASS()
 class USDControlsPage : public USDTitlePage
@@ -23,9 +23,11 @@ public:
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
 	virtual void OnOpened() override;
 	virtual void Update(float DeltaTime, bool bOpen) override;
-	// the tab (other numbers wrap round): Xbox, PlayStation, Switch, the first player's keys, the second one's
+	// the tab (other numbers wrap round): Xbox, PlayStation, Switch, the player's keys, a guest's
 	void ShowView(int32 View);
 	static constexpr int32 kFirstKeys = 3;
+	// the tab of what the player holds now
+	static int32 Held();
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;

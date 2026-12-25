@@ -84,6 +84,10 @@ bool USDFightSounds::IsCut(const FightEvent& E) const
 
 void USDFightSounds::onFightEvent(const FightEvent& E)
 {
+	for (const sd::fight::PowerUse& Use : E.powers)   // (each power's sound has its name)
+	{
+		USDSounds::Play(this, *FString(UTF8_TO_TCHAR(Use.id.c_str())));
+	}
 	switch (E.type)
 	{
 	case FightEvent::Type::Hit:
@@ -145,6 +149,10 @@ void USDFightSounds::Execute(const FightEvent& E, bool bCut)
 	{
 		USDSounds::Play(this, bCut ? TEXT("gore") : TEXT("crack"));
 	}
+	else if (bCut)   // (one of many stabs, each in and out again: steel and flesh, no two the same)
+	{
+		USDSounds::Play(this, TEXT("stab"), FMath::FRandRange(0.85f, 1.15f));
+	}
 	if (E.last)
 	{
 		USDSounds::Play(this, bCut ? TEXT("crack") : TEXT("gore"), 0.6f);
@@ -182,7 +190,15 @@ void USDFightSounds::NoteFrame()
 		if (F.hidden() != B.bHidden)
 		{
 			B.bHidden = F.hidden();
-			USDSounds::Play(this, TEXT("vanish"), 1.f, B.bHidden ? 1.f : 1.2f);
+			const bool bBlink = FCStringAnsi::Strcmp(F.stateName(), "blink") == 0;   // (one sound for going and coming back)
+			if (!bBlink)
+			{
+				USDSounds::Play(this, TEXT("vanish"), 1.f, B.bHidden ? 1.f : 1.2f);
+			}
+			else if (B.bHidden)
+			{
+				USDSounds::Play(this, TEXT("blink"));
+			}
 		}
 		if (F.boostCount() > B.Boosts)
 		{

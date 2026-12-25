@@ -26,9 +26,12 @@ namespace
 	constexpr float kSensor = 60.f;      // mm: the sensor's width at a blur of 1 (a bigger one blurs more and lets in no more light)
 	constexpr double kRoomAcross = 45.0; // cm of picture beyond the hips and heads of the two, across ...
 	constexpr double kRoomUp = 26.0;     // ... and above and below
+	constexpr double kCrown = 9.0;       // cm from the head's bone to the head's middle ...
+	constexpr double kHeadRoom = 24.0;   // ... and from there to the picture's edge at least
 	constexpr double kBackMost = 950.0;
 	constexpr double kFollow = 18.0;     // how quickly the picture goes after what it looks at ...
 	constexpr double kFollowFace = 45.0; // ... and after a face: it stays sharp in the middle, whatever the body does
+	constexpr double kSwing = 5.0;       // how softly a camera that goes on without a cut takes up another way round
 	// the hand that holds it: degrees it sways by, how often a second; and on the hardest blow, the shake that
 	// dies down this fast (1/s), the share the lens jumps in by
 	constexpr float kSway = 0.45f;
@@ -116,6 +119,12 @@ bool FSDKillFilm::Start(const FString& Clip, bool bKeepHead)
 	(*Film)->TryGetNumberField(TEXT("head_cut"), HeadCut);
 	(*Film)->TryGetNumberField(TEXT("head_falls"), HeadFalls);
 	FallsAt = HeadFalls;
+	HeadFlies = FVector::ZeroVector;
+	const TArray<TSharedPtr<FJsonValue>>* Flies = nullptr;
+	if ((*Film)->TryGetArrayField(TEXT("head_flies"), Flies) && Flies->Num() == 3)   // cm/s: [on past the victim, away from the camera, up]
+	{
+		HeadFlies = FVector((*Flies)[0]->AsNumber(), (*Flies)[1]->AsNumber(), (*Flies)[2]->AsNumber());
+	}
 	if (bKeepHead)
 	{
 		HeadCut = HeadFalls = -1.0;
@@ -175,6 +184,7 @@ bool FSDKillFilm::Start(const FString& Clip, bool bKeepHead)
 		Read(TEXT("vat"), S.VictimAt);
 		O->TryGetBoolField(TEXT("staged"), S.bStaged);
 		O->TryGetBoolField(TEXT("keep"), S.bKeep);
+		O->TryGetBoolField(TEXT("bust"), S.bBust);
 	}
 	Whole = 0.0;
 	StagedAt = StagedFor = 0.0;
@@ -326,7 +336,7 @@ void FSDKillFilm::View(ASDFighterActor& Killer, ASDFighterActor& Victim, double 
 	for (const ASDFighterActor* Body : {&Killer, &Victim})
 	{
 		Two += Body->Mesh->GetBoneLocation(TEXT("head"));
-		Two += Body->Mesh->GetBoneLocation(TEXT("pelvis"));
+		Two += Body->Mesh->GetBoneLocation(S.bBust ? TEXT("spine_02") : TEXT("pelvis"));
 	}
 	const bool bTwo = S.Who == TEXT("both");
 	const FVector At = S.Who == TEXT("killer") ? K : S.Who == TEXT("victim") ? V : Two.GetCenter();
@@ -334,14 +344,26 @@ void FSDKillFilm::View(ASDFighterActor& Killer, ASDFighterActor& Victim, double 
 	const bool bCut = Seen != Current && !(S.bKeep && Seen >= 0);
 	Seen = Current;
 	const FVector Look = Aim + FVector(Side * S.Along.At(U), 0.0, S.Up.At(U));
-	Rot = FRotator(S.Pitch.At(U), -90.0 + Side * S.Yaw.At(U), S.Roll);
+	const FRotator Way(S.Pitch.At(U), -90.0 + Side * S.Yaw.At(U), S.Roll);
+	Turned = bCut || S.bSnap ? Way : FMath::RInterpTo(Turned, Way, DeltaSeconds, kSwing);
+	Rot = Turned;
 	double Far = S.Far.At(U);
 	if (bTwo)
 	{
 		const double Wide = FMath::Tan(FMath::DegreesToRadians(S.Fov.At(U) * 0.5));
 		const FVector Half = Two.GetExtent();
 		const double Across = Half.X * FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Rot.Yaw))) + Half.Y * FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Rot.Yaw)));
-		Far = FMath::Clamp(FMath::Max((Across + kRoomAcross) / Wide, (Half.Z + kRoomUp) * kWide / Wide), Far, kBackMost);
+		Far = FMath::Max3(Far, (Across + kRoomAcross) / Wide, (Half.Z + kRoomUp) * kWide / Wide);
+		// (the nearer of the two is the bigger: no head is cut off by the picture's edge, however near it stands)
+		const FRotationMatrix Eye(FRotator(Rot.Pitch, Rot.Yaw, 0.0));
+		for (const ASDFighterActor* Body : {&Killer, &Victim})
+		{
+			const FVector To = Body->Mesh->GetBoneLocation(TEXT("head")) + FVector(0.0, 0.0, kCrown) - Look;
+			const double Nearer = To | Eye.GetUnitAxis(EAxis::X);
+			Far = FMath::Max3(Far, (FMath::Abs(To | Eye.GetUnitAxis(EAxis::Y)) + kHeadRoom) / Wide - Nearer,
+				(FMath::Abs(To | Eye.GetUnitAxis(EAxis::Z)) + kHeadRoom) * kWide / Wide - Nearer);
+		}
+		Far = FMath::Min(Far, kBackMost);
 	}
 	Back = bCut ? Far : FMath::FInterpTo(Back, Far, DeltaSeconds, kFollow);
 	Loc = Look + FRotationMatrix(Rot).GetUnitAxis(EAxis::Y) * S.Aside.At(U) - Rot.Vector() * Back * (1.0 - kCreep * (1.0 - FMath::Exp(-Over * 3.0 / kCreepFor)));
@@ -352,7 +374,7 @@ void FSDKillFilm::View(ASDFighterActor& Killer, ASDFighterActor& Victim, double 
 	}
 	if (!bCleared)
 	{
-		Clear.Begin(Killer.GetWorld());
+		Clear.Begin(Killer.GetWorld(), (Killer.GetActorLocation() + Victim.GetActorLocation()) * 0.5);
 		bCleared = true;
 	}
 	else if (bCut)
@@ -429,7 +451,12 @@ void FSDKillFilm::CutHead(ASDFighterActor& Victim, double Side, double Seconds)
 	if (Beat() >= HeadFalls && !Head->IsFalling())
 	{
 		const APlayerCameraManager* Eye = UGameplayStatics::GetPlayerCameraManager(&Victim, 0);
-		Head->Fall(Eye && Eye->GetCameraLocation().Y < Victim.GetActorLocation().Y ? -1.0 : 1.0);
+		const double Here = Eye && Eye->GetCameraLocation().Y < Victim.GetActorLocation().Y ? -1.0 : 1.0;   // the camera's side
+		if (!HeadFlies.IsNearlyZero())
+		{
+			Head->Fly(FVector(Side * HeadFlies.X, -Here * HeadFlies.Y, HeadFlies.Z));
+		}
+		Head->Fall(Here);   // (one that flies is falling already)
 		if (ASDBlood* Blood = ASDBlood::In(Victim.GetWorld()))   // the heart goes on for a few beats
 		{
 			// (staged: the body kneels with its head hung forward, so out of the neck itself and more upright, and over before the body falls)

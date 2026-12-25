@@ -59,6 +59,7 @@ private:
 	sd::fight::LessonPlayback Playback;
 	int32 Lesson = -1;
 	int32 Facing = 1;          // the player's fighter's, when the lesson's notation was last drawn
+	float CueFor = 0.f;        // seconds the pad still shows the press of a defence that has its moment
 	int32 Done = 0;            // times the player has done the chosen move
 	bool bWasDoing = false;    // ... and was doing it last frame
 	int32 HeldStep = 0;        // the list's step held down (+1, -1, 0 none) ...

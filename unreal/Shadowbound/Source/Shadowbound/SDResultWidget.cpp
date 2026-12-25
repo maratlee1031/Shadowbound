@@ -28,8 +28,9 @@ namespace
 	constexpr int32 kChoiceCount = UE_ARRAY_COUNT(kChoices);
 }
 
-void USDResultWidget::Init(ASDResultMenu* InMenu, const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu)
+void USDResultWidget::Init(ASDResultMenu* InMenu, const FSDMatchResult& InResult, const FString& LeftName, const FString& RightName, bool bVersusCpu, const FString& InCalled)
 {
+	Called = InCalled;
 	Menu = InMenu;
 	Result = InResult;
 	Names[0] = LeftName.ToUpper();
@@ -40,7 +41,7 @@ void USDResultWidget::Init(ASDResultMenu* InMenu, const FSDMatchResult& InResult
 void USDResultWidget::BuildLayout(UCanvasPanel* Root)
 {
 	const int32 W = Result.Winner == 1 ? 1 : 0;
-	const FString Side = W == 0 ? TEXT("PLAYER 1") : bCpu ? TEXT("CPU") : TEXT("PLAYER 2");
+	const FString Side = !Called.IsEmpty() ? Called : W == 1 && bCpu ? TEXT("CPU") : TEXT("PLAYER");
 	const TCHAR* How = Result.Finish == ESDFinishKind::Fatality ? TEXT("WINS BY EXECUTION")
 		: Result.Finish == ESDFinishKind::TimeOver ? TEXT("WINS ON TIME") : TEXT("WINS BY KNOCKOUT");
 

@@ -11,6 +11,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SDBloodFloor.h"
 #include "SDFateStage.h"
 #include "SDPreload.h"
 
@@ -19,10 +20,15 @@ namespace
 	const TCHAR* const kLook = TEXT("/Game/SD/Materials/M_Blood.M_Blood");
 	const TCHAR* const kWound = TEXT("/Game/SD/Materials/M_Wound.M_Wound");
 	const TCHAR* const kDrop = TEXT("/Engine/BasicShapes/Sphere.Sphere");   // 1 m across
+	const TCHAR* const kTube = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");   // 1 m wide and high
 	constexpr double kFall = 980.0;         // cm/s2
 	constexpr double kAir = 2.1e-4;         // the air's hold on a drop of 1 cm radius, 1/cm (3/8 x air's density over blood's x 0.5)
 	constexpr double kStep = 1.0 / 120.0;   // seconds
 	constexpr double kFloor = 0.3;
+	constexpr float kDrawnFor = 1.4f;      // seconds after which what is drawn to a body only falls
+	constexpr int32 kDrawnBeads = 10;
+	constexpr double kLink = 7.0;          // cm between two of its beads
+	constexpr double kInto = 13.0;         // cm from where it goes: it is in it
 	constexpr double kTears = 11.0;         // cm between two beads: the thread between them is torn
 	constexpr double kPull = 26.0;          // 1/s2: what holds a thread together before that
 	// drawn thicker than it flies the farther it is seen from, or none of it would show in a fight: at kNear cm as it is
@@ -34,10 +40,17 @@ namespace
 	constexpr float kSpotDries = 2.f;       // ... the last of which it shrinks away in
 	constexpr int32 kMostThreads = 420;
 	constexpr int32 kMostSpots = 800;
-	// what drips onto a spot that lies there makes it wider: a small pool under one who bleeds and stands still
 	constexpr float kSoaked = 0.4f;         // how bright it is once it lies there (1: as it flies)
-	constexpr double kSameSpot = 6.0;       // cm
-	constexpr double kWidestSpot = 11.0;    // cm, half of it
+	constexpr double kSpeck = 1.5;          // cm, half its width: anything wider is poured onto the floor's liquid
+	// times a drop's own volume, for what is seen of it on the floor: of a string, so that a pool grows under it; of the rest
+	constexpr double kStringFills = 10.0;
+	constexpr double kSpreads = 2.0;
+	// a string: how often it is fed (1/s), the most of its links, how fast it leaves (cm/s) and how thin it gets as it falls
+	constexpr float kFed = 80.f;
+	constexpr int32 kLongestString = 70;
+	constexpr float kLeaves = 14.f;
+	constexpr float kThinnest = 0.42f;
+	constexpr double kSlow = 60.0;          // cm/s: what runs off slower than this does it in a string
 	constexpr int32 kMostSources = 12;
 	// a wound: its decal's half sizes (into the body, across, down: M_Wound's 20 x 60 cm), the opening 12 cm from its top
 	const FVector kWoundSize(13.0, 10.0, 30.0);
@@ -45,8 +58,7 @@ namespace
 	constexpr double kWoundOut = 9.0;       // its middle, this far out from the bone
 	constexpr double kSameWound = 9.0;      // cm: a blow nearer than this opens the old one again
 	constexpr int32 kMostWounds = 7;        // on a body
-	// drops a second from it: at once, how soon that is over (s), and from then on
-	constexpr float kDripsFirst = 17.f, kDripsFor = 1.6f, kDripsOn = 3.2f;
+	constexpr float kPoursFor = 2.2f;       // seconds till its first gush is mostly over
 }
 
 ASDBlood::ASDBlood()
@@ -54,10 +66,14 @@ ASDBlood::ASDBlood()
 	PrimaryActorTick.bCanEverTick = false;
 	Tags.Add(USDFateStage::KeepTag);   // (seen on the execution's black stage too)
 	Liquid = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Liquid"));
+	Strings = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Strings"));
 	Lying = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Lying"));
+	Floor = CreateDefaultSubobject<USDBloodFloor>(TEXT("Floor"));
 	RootComponent = Liquid;
+	Strings->SetupAttachment(Liquid);
 	Lying->SetupAttachment(Liquid);
-	for (UInstancedStaticMeshComponent* Drawn : {Liquid.Get(), Lying.Get()})
+	Floor->SetupAttachment(Liquid);
+	for (UInstancedStaticMeshComponent* Drawn : {Liquid.Get(), Strings.Get(), Lying.Get()})
 	{
 		Drawn->SetMobility(EComponentMobility::Movable);
 		Drawn->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -65,7 +81,7 @@ ASDBlood::ASDBlood()
 		Drawn->SetCastShadow(false);
 		Drawn->SetAffectDistanceFieldLighting(false);
 		Drawn->SetLightingChannels(true, true, true);   // (whatever lights the fighters lights it too)
-		Drawn->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, kDrop));
+		Drawn->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, Drawn == Strings ? kTube : kDrop));
 		Drawn->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, kLook));
 	}
 }
@@ -74,6 +90,7 @@ void ASDBlood::WantAll(FSDPreload& Preload)
 {
 	Preload.Want(kLook);
 	Preload.Want(kWound);
+	USDBloodFloor::WantAll(Preload);
 }
 
 ASDBlood* ASDBlood::In(const UWorld* World)
@@ -95,6 +112,7 @@ void ASDBlood::Clear()
 		}
 	}
 	Wounds.Reset();
+	Floor->Clear();
 	bSpotsMove = true;
 	Show();
 }
@@ -121,6 +139,38 @@ void ASDBlood::Throw(const FVector& At, const FVector& V, double Wide, float Siz
 		B.V = Way * Fast * (1.0 - 0.42 * Back) + Sway * FMath::Sin(i * 1.3) + FMath::VRand() * Fast * 0.02;
 		// a heavy front, thin behind it
 		B.R = Size * (i == 0 ? 1.f : FMath::FRandRange(0.38f, 0.55f)) * (Count == 1 ? FMath::FRandRange(0.4f, 0.9f) : 1.f);
+	}
+}
+
+void ASDBlood::Draw(const FVector& At, USceneComponent* To, FName Bone, int32 Count)
+{
+	if (!To)
+	{
+		return;
+	}
+	const FVector Off = (At - To->GetSocketLocation(Bone)).GetSafeNormal(1e-4, FVector::UpVector);
+	for (int32 i = 0; i < Count; ++i)
+	{
+		if (Threads.Num() >= kMostThreads)
+		{
+			Threads.RemoveAt(0);
+		}
+		// (its front flies, the rest is pulled out of the wound after it)
+		const FVector From = At + FMath::VRand() * 5.0;
+		const FVector V = (Off * 0.4 + FMath::VRand()) * 340.0;
+		const float Size = FMath::FRandRange(0.35f, 0.75f);
+		FThread& T = Threads.AddDefaulted_GetRef();
+		for (int32 b = 0; b < kDrawnBeads; ++b)
+		{
+			FBead& B = T.Beads.AddDefaulted_GetRef();
+			B.P = From;
+			B.V = V;
+			B.R = Size * (1.f - 0.7f * b / kDrawnBeads);
+			B.Neck = Size;
+		}
+		T.To = To;
+		T.ToBone = Bone;
+		T.Winds = FMath::VRand();
 	}
 }
 
@@ -235,29 +285,75 @@ void ASDBlood::Run(FWound& W, float Seconds)
 	{
 		W.Look->SetScalarParameterValue(TEXT("Age"), W.Age);
 	}
-	W.Owed += Seconds * W.Hard * (kDripsOn + kDripsFirst * FMath::Exp(-W.Fresh / kDripsFor));
 	const FVector At = W.Body->GetSocketTransform(W.Bone).TransformPosition(W.Offset);
-	for (; W.Owed >= 1.f; W.Owed -= 1.f)
+	const float Gush = FMath::Exp(-W.Fresh / kPoursFor);
+	if (W.Runs <= 0.f)
 	{
-		// (from the opening, or from where what ran down has got to)
-		const double Down = FMath::FRand() * FMath::Min(24.0, W.Age * 9.0);
-		Throw(FVector(At.X + FMath::FRandRange(-2.5, 2.5), At.Y, FMath::Max(2.0, At.Z - Down)), FVector(0.0, 0.0, -12.0), 0.3, FMath::FRandRange(0.5f, 1.f));
+		W.Out.Id = 0;   // (its string has let go)
+		W.Rests -= Seconds * FMath::Clamp(W.Hard, 0.4f, 1.8f);
+		if (W.Rests > 0.f)
+		{
+			return;
+		}
+		// the next: long and thick at first, then short and thin. It leaves from the opening, or from where what ran down
+		// has got to
+		W.Runs = FMath::Lerp(FMath::FRandRange(0.10f, 0.22f), FMath::FRandRange(0.8f, 1.5f), Gush);
+		W.Rests = FMath::Lerp(FMath::FRandRange(0.5f, 1.5f), 0.06f, Gush);
+		W.Size = FMath::Lerp(0.27f, 0.46f, Gush) * FMath::Clamp(FMath::Sqrt(W.Hard), 0.75f, 1.3f);
+		W.From = FVector(FMath::FRandRange(-2.5, 2.5), 0.0, -FMath::FRandRange(0.3, 1.0) * FMath::Min(24.0, W.Age * 9.0));
 	}
+	W.Runs -= Seconds;
+	Feed(W.Out, FVector(At.X + W.From.X, At.Y, FMath::Max(2.0, At.Z + W.From.Z)), FVector(0.0, 0.0, -kLeaves), W.Size, Seconds);
+}
+
+void ASDBlood::Feed(FTrickle& Of, const FVector& At, const FVector& V, float Size, float Seconds)
+{
+	FThread* T = Of.Id ? Threads.FindByPredicate([&Of](const FThread& One) { return One.Id == Of.Id; }) : nullptr;
+	if (!T || T->Beads.Num() >= kLongestString || FVector::Dist(Of.Was, At) > 3.0 * kTears)
+	{
+		const bool bGoesOn = T != nullptr && FVector::Dist(Of.Was, At) <= 3.0 * kTears;
+		FBead Last;
+		if (bGoesOn)
+		{
+			Last = T->Beads.Last();
+		}
+		if (Threads.Num() >= kMostThreads)
+		{
+			Threads.RemoveAt(0);
+		}
+		T = &Threads.AddDefaulted_GetRef();
+		T->Id = Of.Id = ++LastId;
+		if (bGoesOn && !Last.bGone)
+		{
+			T->Beads.Add(Last);   // (a long one is drawn in two pieces that share a link)
+		}
+		else
+		{
+			Of.Was = At;
+			Of.Waves = FMath::FRandRange(0.f, 6.f);
+		}
+	}
+	Of.Owed += Seconds * kFed;
+	const int32 Count = FMath::FloorToInt32(Of.Owed);
+	Of.Owed -= Count;
+	const FVector Moves = Seconds > 0.f ? ((At - Of.Was) / Seconds).GetClampedToMaxSize(500.0) * 0.5 : FVector::ZeroVector;
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const double Part = double(i + 1) / Count;
+		const double Late = (1.0 - Part) * Seconds;   // (it left a little before this picture)
+		Of.Waves += 0.33f;
+		FBead& B = T->Beads.AddDefaulted_GetRef();
+		B.V = V + Moves + FVector(FMath::Sin(Of.Waves * 0.43f), FMath::Cos(Of.Waves * 0.31f), 0.0) * 1.6 - FVector(0.0, 0.0, kFall * Late);
+		B.P = FMath::Lerp(Of.Was, At, Part) + B.V * Late;
+		// thicker and thinner by turns: where it is thin it tears further down
+		B.R = B.Neck = Size * (0.74f + 0.2f * FMath::Sin(Of.Waves) + 0.12f * FMath::Sin(Of.Waves * 2.3f + 1.f));
+	}
+	Of.Was = At;
 }
 
 void ASDBlood::Pool(const FVector& At, float Radius)
 {
-	// a few flat ones that run into each other, no two alike, each in its own time
-	for (int32 i = 0; i < 9; ++i)
-	{
-		const double Turn = UE_DOUBLE_TWO_PI * (i + FMath::FRand()) / 9.0;
-		const double Off = i == 0 ? 0.0 : Radius * FMath::FRandRange(0.3, 0.75);
-		const double Wide = Radius * (i == 0 ? 0.75 : FMath::FRandRange(0.3, 0.55));
-		FSpot& S = Spots.AddDefaulted_GetRef();
-		S.Lies = FTransform(FRotator(0.0, FMath::FRandRange(0.0, 180.0), 0.0), FVector(At.X + FMath::Cos(Turn) * Off, At.Y + FMath::Sin(Turn) * Off * 0.6, kFloor),
-			FVector(Wide * FMath::FRandRange(1.0, 1.5), Wide, 0.3) * 2.0 / 100.0);
-		S.Opens = FMath::FRandRange(2.5f, 5.f);
-	}
+	Floor->Seep(At, Radius, FMath::FRandRange(4.0, 5.5));
 }
 
 void ASDBlood::Land(FBead& B)
@@ -268,26 +364,24 @@ void ASDBlood::Land(FBead& B)
 	const double Speed = FMath::Max(1.0, B.V.Size());
 	const double Steep = FMath::Clamp(FMath::Abs(B.V.Z) / Speed, 0.22, 1.0);
 	const double Wide = B.R * 1.9 * FMath::Clamp(1.4 + Speed / 420.0, 1.5, 3.2);
-	if (Steep > 0.85)
+	// all of it goes into the liquid there; a fine drop that falls on a dry floor is seen as a speck of its own
+	const double Yaw = B.V.Rotation().Yaw;
+	Floor->Pour(B.P, (B.Neck > 0.f ? kStringFills : kSpreads) * 4.0 / 3.0 * UE_DOUBLE_PI * B.R * B.R * B.R, Wide / Steep, Wide, Yaw);
+	if (Wide < kSpeck && !Floor->IsWet(B.P))
 	{
-		for (FSpot& There : Spots)
+		if (Spots.Num() >= kMostSpots)
 		{
-			const FVector Size = There.Lies.GetScale3D() * 50.0;   // (half its length, width and height, cm)
-			if (Size.Y < kWidestSpot && FVector::DistSquared2D(There.Lies.GetLocation(), B.P) < FMath::Square(kSameSpot))
-			{
-				const double By = FMath::Sqrt(1.0 + 0.6 * Wide * Wide / (Size.X * Size.Y));   // (nearly all of the drop's own area more)
-				There.Lies.SetScale3D(There.Lies.GetScale3D() * FVector(By, By, 1.0));
-				bSpotsMove = true;
-				return;
-			}
+			Spots.RemoveAt(0, 20);
 		}
+		FSpot& S = Spots.AddDefaulted_GetRef();
+		S.Lies = FTransform(FRotator(0.0, Yaw, 0.0), FVector(B.P.X, B.P.Y, kFloor), FVector(Wide / Steep, Wide, 0.12) * 2.0 / 100.0);
+		bSpotsMove = true;
 	}
-	if (Spots.Num() >= kMostSpots)
+	// a string breaks up into a few fine ones where it lands
+	if (B.Neck > 0.f && FMath::FRand() < 0.07f)
 	{
-		Spots.RemoveAt(0, 20);
+		Throw(B.P + FVector(0.0, 0.0, 0.5), FVector(FMath::FRandRange(-1.0, 1.0), FMath::FRandRange(-1.0, 1.0), 1.3) * 60.0, 0.5, 0.2f);
 	}
-	FSpot& S = Spots.AddDefaulted_GetRef();
-	S.Lies = FTransform(FRotator(0.0, B.V.Rotation().Yaw, 0.0), FVector(B.P.X, B.P.Y, kFloor), FVector(Wide / Steep, Wide, 0.12) * 2.0 / 100.0);
 	// a hard one throws up a few of its own
 	if (Speed > 380.0 && B.R > 0.6f && FMath::FRand() < 0.35f)
 	{
@@ -319,6 +413,12 @@ void ASDBlood::Advance(double Seconds)
 		// less and less of it; a pump's strokes
 		const double Still = FMath::Max(0.0, S.Left / S.All);
 		const double Beat = S.Beats > 0.0 ? FMath::Pow(0.5 + 0.5 * FMath::Cos((S.All - S.Left) * S.Beats * UE_DOUBLE_TWO_PI), 2.0) : 1.0;
+		if (S.Speed < kSlow)
+		{
+			const FVector V = S.Way * S.Speed * (0.35 + 0.65 * Still);
+			Feed(S.Out, Now, V, float((0.24 + 0.2 * Still) * FMath::Clamp(FMath::Sqrt(S.PerSecond / 30.0), 0.7, 1.4)), float(Seconds));
+			continue;
+		}
 		S.Owed += S.PerSecond * Seconds * (0.25 + 0.75 * Still) * (S.Beats > 0.0 ? 0.15 + 1.7 * Beat : 1.0);
 		for (; S.Owed >= 1.0; S.Owed -= 1.0)
 		{
@@ -337,12 +437,34 @@ void ASDBlood::Advance(double Seconds)
 		for (int32 t = Threads.Num() - 1; t >= 0; --t)
 		{
 			FThread& T = Threads[t];
-			TArray<FBead, TInlineAllocator<4>> Down;
+			TArray<FBead, TInlineAllocator<8>> Down;
+			const bool bDrawn = T.To.IsValid() && T.Age < kDrawnFor;
+			const FVector Goal = bDrawn ? T.To->GetSocketLocation(T.ToBone) : FVector::ZeroVector;
 			for (int32 i = 0; i < T.Beads.Num(); ++i)
 			{
 				FBead& B = T.Beads[i];
 				if (B.bGone)
 				{
+					continue;
+				}
+				if (bDrawn)   // (faster and faster, round and round its way, and into the body)
+				{
+					if (i > 0 && !T.Beads[i - 1].bGone)
+					{
+						const FVector On = T.Beads[i - 1].P - B.P;
+						if (On.Size() > kLink)
+						{
+							B.V = On.GetSafeNormal() * (On.Size() - kLink) / Dt;
+							B.P += B.V * Dt;
+						}
+						continue;
+					}
+					const FVector D = Goal - B.P;
+					const FVector Side = FVector::CrossProduct(D.GetSafeNormal(), T.Winds) * FMath::Min(1.0, D.Size() / 90.0) * 0.75;
+					const FVector Want = (D.GetSafeNormal() + Side) * (90.0 + 850.0 * FMath::Max(0.f, T.Age));
+					B.V += (Want - B.V) * FMath::Min(1.0, 9.0 * Dt);
+					B.P += B.V * Dt;
+					B.bGone = D.Size() < kInto;
 					continue;
 				}
 				FVector A(0.0, 0.0, -kFall);
@@ -352,11 +474,16 @@ void ASDBlood::Advance(double Seconds)
 					if (T.Beads.IsValidIndex(j) && !T.Beads[j].bGone)
 					{
 						const FVector D = T.Beads[j].P - B.P;
-						A += D.SizeSquared() < FMath::Square(kTears) ? D * kPull : FVector::ZeroVector;
+						A += B.Neck <= 0.f && D.SizeSquared() < FMath::Square(kTears) ? D * kPull : FVector::ZeroVector;
 					}
 				}
 				B.V += A * Dt;
 				B.P += B.V * Dt;
+				if (B.Neck > 0.f)
+				{
+					// (as much of it goes by everywhere: the faster, the thinner)
+					B.R = B.Neck * FMath::Clamp(FMath::Sqrt(kLeaves / FMath::Max(1.f, float(B.V.Size()))), kThinnest, 1.f);
+				}
 				if (B.P.Z <= kFloor && B.V.Z < 0.0)
 				{
 					Down.Add(B);
@@ -375,6 +502,14 @@ void ASDBlood::Advance(double Seconds)
 			}
 		}
 	}
+	Floor->Advance(Seconds);
+	// specks the liquid has run over are part of it now
+	Looked += float(Seconds);
+	if (Looked > 0.2f && Floor->IsMoving())
+	{
+		Looked = 0.f;
+		bSpotsMove |= Spots.RemoveAll([this](const FSpot& S) { return Floor->IsWet(S.Lies.GetLocation()); }) > 0;
+	}
 	for (int32 i = Spots.Num() - 1; i >= 0; --i)
 	{
 		float& Age = Spots[i].Age;
@@ -388,6 +523,15 @@ void ASDBlood::Advance(double Seconds)
 	Show();
 }
 
+// What a component draws from now on. It is never quite empty (a speck stays under the floor): one with nothing to draw is
+// taken out of the scene, and the first drop after that would be seen white for a frame, before its material is there.
+static void Put(UInstancedStaticMeshComponent* In, const TArray<FTransform>& All)
+{
+	In->ClearInstances();
+	In->AddInstance(FTransform(FQuat::Identity, FVector(0.0, 0.0, -200.0), FVector(0.001)), true);
+	In->AddInstances(All, false, true);
+}
+
 void ASDBlood::Show()
 {
 	if (bSpotsMove)
@@ -397,9 +541,10 @@ void ASDBlood::Show()
 	}
 	if (Threads.IsEmpty())
 	{
-		if (Liquid->GetInstanceCount() > 0)
+		if (Liquid->GetInstanceCount() != 1)
 		{
-			Liquid->ClearInstances();
+			Put(Liquid, {});
+			Put(Strings, {});
 		}
 		return;
 	}
@@ -411,10 +556,22 @@ void ASDBlood::Show()
 	}
 	TArray<FTransform> All;
 	All.Reserve(Threads.Num() * 8);
-	const auto Between = [&All](const FVector& A, const FVector& B, float Thick)
+	TArray<FTransform> Tubes;
+	Tubes.Reserve(Threads.Num() * 8);
+	const auto Between = [&Tubes](const FVector& A, const FVector& B, float Thick)
 	{
 		const FVector D = B - A;
-		All.Add(FTransform(D.Rotation(), (A + B) / 2.0, FVector(D.Size() * 1.25 + Thick, Thick * 2.0, Thick * 2.0) / 100.0));
+		Tubes.Add(FTransform(FRotationMatrix::MakeFromZ(D).ToQuat(), (A + B) / 2.0, FVector(Thick * 2.0, Thick * 2.0, D.Size()) / 100.0));
+	};
+	// two links hang together: closer than where they would tear, which is sooner where they are thin
+	const auto Holds = [](const FThread& T, int32 i)
+	{
+		if (!T.Beads.IsValidIndex(i) || !T.Beads.IsValidIndex(i + 1) || T.Beads[i].bGone || T.Beads[i + 1].bGone)
+		{
+			return false;
+		}
+		const float Thin = FMath::Min(T.Beads[i].Neck, T.Beads[i + 1].Neck);
+		return FVector::Dist(T.Beads[i].P, T.Beads[i + 1].P) < kTears * (Thin > 0.f ? FMath::Clamp(Thin / 0.22f, 0.45f, 1.2f) : 1.f);
 	};
 	for (const FThread& T : Threads)
 	{
@@ -428,23 +585,44 @@ void ASDBlood::Show()
 			// the drop, a little longer than wide on its way (its volume stays)
 			const float Thick = FMath::Clamp(float(FVector::Dist(Eye, B.P) / kNear), 1.f, kMostThick);
 			const float Round = B.R * 2.f * Thick;
+			if (B.Neck > 0.f)
+			{
+				// a string: one smooth thing, a little heavier at the end that falls first
+				const bool bFront = !Holds(T, i - 1);
+				const float Here = Round * (bFront ? 1.25f : 1.f);
+				All.Add(FTransform(B.V.Rotation(), B.P, FVector(bFront ? FMath::Min(kLongest, Here + float(B.V.Size()) * kShutter) : Here, Here, Here) / 100.0));
+				if (Holds(T, i))
+				{
+					Between(B.P, T.Beads[i + 1].P, (B.R + T.Beads[i + 1].R) * 0.5f * Thick);
+				}
+				continue;
+			}
+			if (Holds(T, i - 1))
+			{
+				// (within a thread only as wide as what it hangs on: no beads on a wire)
+				All.Add(FTransform(FQuat::Identity, B.P, FVector(Round * 0.85f / 100.f)));
+				if (Holds(T, i))
+				{
+					Between(B.P, T.Beads[i + 1].P, (B.R + T.Beads[i + 1].R) * 0.425f * Thick);
+				}
+				continue;
+			}
 			const float Long = FMath::Min(kLongest, Round + float(B.V.Size()) * kShutter);
 			const float Thin = Round * FMath::Clamp(FMath::Sqrt(Round / Long), 0.38f, 1.f);
 			All.Add(FTransform(B.V.Rotation(), B.P, FVector(Long, Thin, Thin) / 100.0));
 			// and what still hangs between it and the next
-			if (T.Beads.IsValidIndex(i + 1) && !T.Beads[i + 1].bGone)
+			if (Holds(T, i))
 			{
 				const FBead& Next = T.Beads[i + 1];
 				const double Gap = FVector::Dist(B.P, Next.P);
-				if (Gap < kTears)
 				{
-					Between(B.P, Next.P, FMath::Min(B.R, Next.R) * Thick * float(1.0 - 0.6 * Gap / kTears));
+					Between(B.P, Next.P, (B.R + Next.R) * 0.5f * Thick * float(1.0 - 0.4 * Gap / kTears));
 				}
 			}
 		}
 	}
-	Liquid->ClearInstances();
-	Liquid->AddInstances(All, false, true);
+	Put(Liquid, All);
+	Put(Strings, Tubes);
 }
 
 void ASDBlood::ShowSpots()

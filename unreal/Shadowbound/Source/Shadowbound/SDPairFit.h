@@ -17,4 +17,7 @@ class FSDPairFit
 public:
 	// `Pose` is `Clip` at `Time`, on the body that plays it; bHands: the one who does it, not the one it is done to
 	static void Apply(FPoseContext& Pose, const UAnimSequence& Clip, double Time, bool bHands);
+	// Two recordings show a body under a hail of blows as one short loop: its knees bend and stretch five and ten times a
+	// second, which no body does. The moment of the clip to draw instead of Time: the same loop, but slower
+	static double Calm(const UAnimSequence& Clip, double Time);
 };

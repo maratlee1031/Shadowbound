@@ -32,8 +32,19 @@ bool plays(const std::string& id, const MoveLesson& lesson) {
     drill.choose(&lesson);
     // a guard: the lesson round and round, till the other one's blow meets it
     const bool attacked = drill.partner() != nullptr;
+    const int lead = lesson.moments[0].frames;   // (let go before its first press)
+    int now = 0;
     for (int frame = 0; frame < (attacked ? 1200 : lesson.frames() + 60); ++frame) {
         const FrameInput other = attacked ? drill.partner()->nextInput(fight, 1) : FrameInput{};
+        // (one that has its moment: pressed when the lesson says so, not by luck)
+        if (lesson.needs.when != MoveLesson::Needs::When::Any) {
+            now = drill.isNow(fight) ? now + 1 : 0;
+            FrameInput in = now ? lesson.inputAt(lead, fight.fighter(0).facing()) : FrameInput{};
+            if (now == 1 && lesson.moments[1].dir != 5) in.held = 0;   // the stick first
+            fight.step(in, other);
+            if (lesson.doneBy(fight.fighter(0))) return true;
+            continue;
+        }
         fight.step(lesson.inputAt(attacked ? frame % lesson.frames() : frame, fight.fighter(0).facing()), other);
         if (lesson.doneBy(fight.fighter(0))) return true;
     }
@@ -54,7 +65,7 @@ const MoveLesson* find(const MoveGuide& g, const std::string& title) {
 
 }  // namespace
 
-TEST("move guide: every playable character's moves are taught, a kind at a time in a move list's order") {
+TEST("move guide: every playable character's moves are taught, a kind at a time, the easiest first") {
     int characters = 0;
     for (const auto& [id, ch] : kombat().characters()) {
         if (!ch.selectable) continue;
@@ -65,15 +76,21 @@ TEST("move guide: every playable character's moves are taught, a kind at a time 
         CHECK_EQ(count(g, MoveLesson::Kind::Basic), static_cast<int>(ch.buttons.size()));
         CHECK(count(g, MoveLesson::Kind::Jump) >= 1);
         CHECK_EQ(count(g, MoveLesson::Kind::Movement), 5);   // jump, jump forward, crouch, dash forward, dash back
-        CHECK_EQ(count(g, MoveLesson::Kind::Defence), 2);    // standing and crouched
+        // the guard standing and crouched, the perfect block, out of a throw, up from the floor with a blow, mid and low
+        CHECK_EQ(count(g, MoveLesson::Kind::Defence), 6);
         CHECK_EQ(count(g, MoveLesson::Kind::Boost), 1);
         CHECK_EQ(count(g, MoveLesson::Kind::Dash), ch.dashAttack.empty() ? 0 : 1);
         int kind = 0;
+        std::size_t presses = 0;
         for (const MoveLesson& l : g.lessons()) {
             // grouped, in order
             const int rank = static_cast<int>(l.kind);
             CHECK(rank >= kind);
             kind = rank;
+            if (l.kind == MoveLesson::Kind::Kombo) {
+                CHECK(l.notation.size() >= presses);   // the short ones first
+                presses = l.notation.size();
+            }
             CHECK(!l.title.empty());
             CHECK(!l.notation.empty());
             CHECK(l.frames() > 0);
@@ -199,6 +216,35 @@ TEST("move guide: the guard's partner attacks only for a guard, and a player who
     for (int frame = 0; frame < 600; ++frame) fight.step({}, drill.partner()->nextInput(fight, 1));
     CHECK(fight.fighter(0).health() < health);
     CHECK(!block->doneBy(fight.fighter(0)));
+}
+
+TEST("move guide: a defence that has its moment is not done by a player who does nothing, or who only holds the guard") {
+    for (const char* id : {"murdock", "monk", "oni", "knight", "twinblast", "cyborg"}) {
+        const MoveGuide g(kombat(), id);
+        for (const char* title : {"Perfect Block", "Throw Escape", "Wake-Up Attack", "Low Wake-Up Attack"}) {
+            const MoveLesson* l = find(g, title);
+            CHECK(l != nullptr);
+            if (!l) continue;
+            for (const bool holds : {false, true}) {
+                LessonDrill drill;
+                drill.choose(l);
+                Fight fight(kombat(), id, "oni", 200);
+                int moments = 0;
+                bool was = false;
+                for (int frame = 0; frame < 1200; ++frame) {
+                    CHECK(!drill.keepReady(fight));   // (its health comes back)
+                    FrameInput in;
+                    if (holds) in.held = kBlock;
+                    fight.step(in, drill.partner()->nextInput(fight, 1));
+                    CHECK(!l->doneBy(fight.fighter(0)));
+                    const bool now = drill.isNow(fight);
+                    moments += now && !was;
+                    was = now;
+                }
+                if (!holds) CHECK(moments >= 3);   // the chance comes again and again
+            }
+        }
+    }
 }
 
 TEST("move guide: the beginners' course teaches everybody the same basics, and each step can be done") {

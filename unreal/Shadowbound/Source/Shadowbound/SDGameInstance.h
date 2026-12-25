@@ -28,7 +28,8 @@ struct FSDMatchSetup
 	bool bVersusCpu = true;    // the right side is played by the computer
 	bool bPractice = false;    // lessons: the right side is a dummy that never runs out of health (a list of the moves, a pad showing how to do each)
 	bool bTutorial = false;    // ... the beginners' course instead of the list
-	bool bSolo = false;        // a Story or Endless fight (USDStoryMode has the rest)
+	bool bSolo = false;        // a story fight (USDStoryMode has the rest)
+	bool bGauntlet = false;    // a fight of the gauntlet (USDGauntlet has the rest)
 	bool bOnline = false;      // against someone on another computer (USDOnline has the rest)
 	int32 CpuLevel = 1;        // 0 easy, 1 normal, 2 hard
 	int32 RoundsToWin = 2;     // best of three
@@ -58,6 +59,8 @@ struct FSDPropInfo
 	bool bWorn = false;         // on the whole body, moving with its bones (hair, a hat), not at a socket
 	FVector Pommel = FVector::ZeroVector;   // a weapon for both hands: its grip's two ends (CharacterData::Prop)
 	FVector Guard = FVector::ZeroVector;
+	double Down = 0.0;          // for one hand, but held in both by some clips (CharacterData::Prop::down, below)
+	double Below = 0.0;
 	FString Hold;               // "fist" or "forearm": held as the model's own hand shows (CharacterData::Prop::hold)
 
 	// the ones in data/kombat.json, and what the character wears

@@ -107,6 +107,7 @@ void USDFightFx::Rehearse(const FVector& At)
 		}
 	}
 	Blood->Splash(At, FVector::UpVector, 60.0, 1.0, 12);
+	Blood->Pool(At, 20.f);   // (the floor's liquid is made ready with it)
 	Blood->Advance(1.0 / 60.0);
 	Rehearsed.Add(ASDShockwave::Spawn(World, At, kWaveHeavy, kPushHeavy));
 	for (int32 i = 0; i < Fighters.Num(); ++i)
@@ -135,6 +136,11 @@ void USDFightFx::EndRehearsal()
 	}
 	Rehearsed.Reset();
 	RehearsedFx.Reset();
+}
+
+void USDFightFx::NoteBlinked(const Fighter& F, int32 Index)
+{
+	bShownHidden[Index] = F.hidden();
 }
 
 bool USDFightFx::NoteHidden(const Fighter& F, int32 Index)
@@ -207,15 +213,15 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	const FVector At = E.paired ? WhereHeld(E.attacker) : FVector(E.x, 0.0, Z);
 	// the air bends round where it lands: ripples running out, more on a heavy blow, the most on a close-up. No flash
 	const bool bHard = E.heavy || (E.paired && E.hitstop > 2);   // (a throw's blows are heavy but for those of a flurry)
+	const bool Fatal = E.paired && Camera && Camera->IsFatalityPlaying();
 	if (E.closeup)
 	{
 		ASDShockwave::Spawn(GetWorld(), At, kWaveClose, kPushClose, 0.26f);
 	}
-	else
+	else if (!Fatal || (E.last && !E.cut))   // (seen this near it bends the faces and bodies the film is about: only the last blow of bare hands)
 	{
 		ASDShockwave::Spawn(GetWorld(), At, bHard ? kWaveHeavy : kWaveLight, bHard ? kPushHeavy : kPushLight, bHard ? 0.42f : 0.32f);
 	}
-	const bool Fatal = E.paired && Camera && Camera->IsFatalityPlaying();
 	const FVector Wound = E.paired ? At : FVector(WoundX, 0.0, Z);
 	Bleed(E, Wound, Fatal);
 	if (Fatal && E.last)

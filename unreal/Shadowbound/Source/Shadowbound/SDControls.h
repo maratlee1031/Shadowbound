@@ -49,6 +49,11 @@ public:
 	bool HasPad(int32 Player) const;
 	// ... and what it is, in words, when two play ("XBOX CONTROLLER", "KEYBOARD: ARROWS")
 	FString Holds(int32 Player) const;
+	// the side of the player whose computer it is (alone: 0). Of two it is the first pad's, wherever that went on the Choose
+	// Sides page; the other one is a guest
+	int32 HomeSide() const { return bTwoPlayers ? Home : 0; }
+	// the game starts: whoever has a pad plays with it, and the screens name its buttons, till a key is pressed
+	void PreferPads();
 	// a pad was unplugged, or the game's window left, since last asked: the fight should pause
 	bool TakeLost();
 
@@ -107,6 +112,8 @@ private:
 	};
 	static constexpr int32 kNobody = -1;
 	int32& SideRef(int32 Device);
+	void FindHome();
+	void TakeUpPad(int32 Index);   // its player's screens name its buttons from now on
 	void FillSides();
 	int32 OwnerOfPad(int32 Index) const;
 	int32 OwnerOfKeys(int32 Set) const;
@@ -126,6 +133,8 @@ private:
 	int32 KeysSide = kNobody;       // the keyboard's, while there is a pad
 	int32 HalfSide[2] = {0, 1};     // ... and its halves', while there is none
 	int32 KeysPush[2] = {0, 0};     // each half
+	int32 Home = 0;                 // the player's side, of two ...
+	int32 HomeDevice = 0;           // ... and what they hold
 	bool bChosen = false;           // the players chose their sides
 	bool bTwoPlayers = false;
 	bool bAny = false;

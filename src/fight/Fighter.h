@@ -10,6 +10,7 @@
 #include "fight/FightTerms.h"
 #include "fight/FightTypes.h"
 #include "fight/KombatData.h"
+#include "fight/Power.h"
 
 namespace sd::fight {
 
@@ -65,6 +66,7 @@ public:
     bool linking() const;         // an attack that goes on from a landed blow, its own blow still to come
     void keepReeling();           // the other one is linking: in hitstun a little longer
     bool lying() const;           // down on the floor or getting up: blows pass over it
+    bool onFloor() const;         // ... its fall over: it can get up with an attack
     bool inCombo() const;         // reeling from a hit: the next hit adds to the combo
     bool invulnerable() const;    // in a throw, an ender or an execution: nothing touches it
     bool hidden() const;          // vanished in a teleport: not to be drawn
@@ -75,6 +77,7 @@ public:
     bool blocking() const;        // holding 擋 (or stuck in guard by a blocked blow)
     double guardKnock() const;    // how hard a blocked blow is knocking its guard back now (0 none, 1 a usual blow)
     bool perfectBlock() const;    // ... pressed only just now (FightRules::perfectBlock)
+    int sincePerfect() const { return sincePerfect_; }   // frames since it last made one
     bool opensJuggle() const;     // the launcher it is doing lets other attacks follow the body
     const KomboString* fullString() const;   // the string its attack is the last of, every blow before it landed
     const AttackData* liveAttack() const;   // an attack whose blow is live this frame and hasn't connected
@@ -97,6 +100,14 @@ public:
     // this fight's own terms for it, given before the first frame: its health and meter start by them
     void setTerms(const FightTerms& terms);
     const FightTerms& terms() const { return terms_; }
+    // its powers in this round, new ones in place of those it had
+    void setPowers(std::vector<std::unique_ptr<Power>> powers) { powers_ = std::move(powers); }
+    const std::vector<std::unique_ptr<Power>>& powers() const { return powers_; }
+    void strengthen(Strike& blow) { for (auto& p : powers_) p->strike(blow); }   // a blow of its own is about to land
+    bool blinks() const;                    // its dash forward would be a blink now
+    void blinked();
+    void comesBack() { back_ = true; }      // from a blink, this frame: Fight puts it behind the other one
+    bool takeComeback() { return std::exchange(back_, false); }
     double power() const;                   // what the damage of all its blows is multiplied by: the boost, its terms
     void faceTowards(double otherX);
 
@@ -202,8 +213,10 @@ private:
     int health_;
     int maxHealth_;
     FightTerms terms_;
+    std::vector<std::unique_ptr<Power>> powers_;
     int fought_ = 0;         // frames both have fought (FightTerms::grows)
     bool felled_ = false;    // out of health, but it will get up again (FightTerms::rises)
+    bool back_ = false;      // (comesBack)
     bool awake_ = false;     // its next blow is its execution (Fight::awaken)
     double healing_ = 0.0;   // parts of a health point won back (or lost, below 0) so far
     int sinceStruck_ = 1000;
@@ -222,6 +235,7 @@ private:
     std::uint8_t held_ = 0;
     std::uint8_t pressedNow_ = 0;
     int sinceBlock_ = 1000, sinceThrow_ = 1000;   // frames since 擋 / 摔 went down (hit stop not counted)
+    int sincePerfect_ = 1000;
     bool freshBlock_ = false;                     // 擋 wasn't mashed
     int clock_ = 0;
     std::deque<std::pair<int, int>> dirs_;   // (frame, numpad direction) each time the stick changed

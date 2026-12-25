@@ -33,6 +33,8 @@ namespace
 	constexpr double kSlides = 7.5;
 	constexpr double kDips = 1.5;
 	constexpr double kTips = 38.0;
+	constexpr double kTumbles = 7.0;      // rad/s: how fast one that flies off turns over
+	constexpr double kClear = 0.35;       // s, till it may touch the body again
 	constexpr double kChest = 13.5;       // cm: how thick the body is round its spine, for a head falling past it
 	constexpr double kThigh = 9.0;
 	constexpr double kOnward = 165.0;     // cm/s, as it leaves the neck
@@ -237,6 +239,22 @@ void ASDCutHead::Fall(double Aside)
 	}
 }
 
+void ASDCutHead::Fly(const FVector& Off)
+{
+	if (Slid >= 0.0)
+	{
+		return;
+	}
+	Rest();
+	Fall(Off.Y < 0.0 ? -1.0 : 1.0);
+	Slid = kSlideFor;   // (it does not slide first)
+	Flown = 0.0;
+	At = RestsAt;
+	Speed = Off;
+	// over and over the way it goes, and a little round
+	Spin = FVector::CrossProduct(FVector::UpVector, FVector(Off.X, Off.Y, 0.0).GetSafeNormal(1e-4, FVector(Front, 0.0, 0.0))) * kTumbles + RestsUp * kTumbles * 0.45;
+}
+
 void ASDCutHead::KeepOff(const FVector& From, const FVector& To, double Thick)
 {
 	const FVector On = FMath::ClosestPointOnSegment(At, From, To);
@@ -292,6 +310,7 @@ void ASDCutHead::Advance(double Seconds)
 	}
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Seconds * 120.0), 1, 8);
 	const double Dt = Seconds / Steps;
+	Flown += Flown >= 0.0 ? Seconds : 0.0;
 	for (int32 n = 0; n < Steps; ++n)
 	{
 		Speed.Z -= kFall * Dt;
@@ -299,11 +318,14 @@ void ASDCutHead::Advance(double Seconds)
 		const bool bDownNow = At.Z < kRadius + 3.0;
 		const USkeletalMeshComponent* Whole = Body.Get();
 		const auto Bone = [Whole](const TCHAR* Name) { return Whole->GetBoneLocation(Name); };
-		KeepOff(Bone(TEXT("spine_03")), Bone(TEXT("pelvis")), kChest);
-		const FVector Neck = Bone(TEXT("neck_01"));
-		KeepOff(Neck + Up() * 12.0, Bone(TEXT("spine_03")), bDownNow ? kChest + 6.0 : 4.0);
-		KeepOff(Bone(TEXT("thigh_l")), Bone(TEXT("calf_l")), kThigh);
-		KeepOff(Bone(TEXT("thigh_r")), Bone(TEXT("calf_r")), kThigh);
+		if (Flown < 0.0 || Flown > kClear)   // (one that flew off is clear of its own body: it was on it a moment ago)
+		{
+			KeepOff(Bone(TEXT("spine_03")), Bone(TEXT("pelvis")), kChest);
+			const FVector Neck = Bone(TEXT("neck_01"));
+			KeepOff(Neck + Up() * 12.0, Bone(TEXT("spine_03")), bDownNow ? kChest + 6.0 : 4.0);
+			KeepOff(Bone(TEXT("thigh_l")), Bone(TEXT("calf_l")), kThigh);
+			KeepOff(Bone(TEXT("thigh_r")), Bone(TEXT("calf_r")), kThigh);
+		}
 		if (At.Z < kRadius)
 		{
 			At.Z = kRadius;

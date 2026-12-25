@@ -10,6 +10,7 @@
 #include "SDControls.h"
 #include "SDFiles.h"
 #include "SDPadPicture.h"
+#include "SDSettings.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleWidget.h"
 
@@ -37,7 +38,7 @@ void USDSidesPage::BuildLayout(UCanvasPanel* Root)
 		const double X = s == 0 ? -kSideX : kSideX;
 		AddBox(Root, FLinearColor(0.f, 0.f, 0.f, 0.68f), kTop, FVector2D(X, (kSideTop + kSideBottom) / 2), FVector2D(kSideWidth, kSideBottom - kSideTop));
 		SideLines.Add(AddBox(Root, kRed, kTop, FVector2D(X, kSideTop), FVector2D(kSideWidth, 3.0)));
-		SideNames.Add(AddText(Root, s == 0 ? TEXT("PLAYER 1") : TEXT("PLAYER 2"), MenuFont(28, true, 60), kWhite, kTop, FVector2D(X, kSideTop + 46.0)));
+		SideNames.Add(AddText(Root, TEXT(""), MenuFont(28, true, 60), kWhite, kTop, FVector2D(X, kSideTop + 46.0)));
 	}
 	for (int32 k = 0; k <= int32(ESDPadKind::Other); ++k)
 	{
@@ -155,6 +156,7 @@ void USDSidesPage::Refresh()
 	{
 		const bool bTaken = C.SideTaken(s);
 		bBoth &= bTaken;
+		SetText(SideNames[s], FSDSettings::Get().Called(s));
 		SetTextColor(SideNames[s], bTaken ? kWhite : kGrey);
 		SideLines[s]->SetBrushColor(bTaken ? kRed : FLinearColor(1.f, 1.f, 1.f, 0.25f));
 	}

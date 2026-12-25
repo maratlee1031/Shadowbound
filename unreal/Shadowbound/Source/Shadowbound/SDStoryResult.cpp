@@ -54,10 +54,6 @@ void ASDStoryResult::Choose(const FString& What)
 	{
 		Solo->Again();
 	}
-	else if (What.StartsWith(TEXT("boon")))
-	{
-		Solo->TakeBoon(FCString::Atoi(*What.RightChop(4)));
-	}
 	else
 	{
 		if (USDGameInstance* GI = USDGameInstance::Get(this))
@@ -76,11 +72,7 @@ void USDStoryResultWidget::BuildLayout(UCanvasPanel* Root)
 	const bool bBlack = Solo && Solo->Fight() && Solo->Outcome().bChapterDone;   // (the last film has just gone to black)
 	AddBox(Root, bBlack ? FLinearColor::Black : FLinearColor::Transparent, FVector2D(0.5, 0.5), FVector2D::ZeroVector, FVector2D(6000.0, 4000.0));
 	AddRightShade(Root, 860.0, 420.0, 0.88f);
-	if (Solo && Solo->Endless())
-	{
-		BuildEndless(Root);
-	}
-	else if (Solo && Solo->Fight())
+	if (Solo && Solo->Fight())
 	{
 		BuildStory(Root);
 	}
@@ -124,48 +116,6 @@ void USDStoryResultWidget::BuildStory(UCanvasPanel* Root)
 		AddChoice(Root, TEXT("again"), What.bWon ? TEXT("Fight Again") : TEXT("Try Again"));
 	}
 	AddChoice(Root, TEXT("story"), TEXT("Back to the Story"));
-}
-
-void USDStoryResultWidget::BuildEndless(UCanvasPanel* Root)
-{
-	const USDStoryMode& Solo = *USDStoryMode::Get(this);
-	const FSDSoloOutcome& What = Solo.Outcome();
-	const sd::story::EndlessRun& Run = *Solo.Endless();
-	AddText(Root, TEXT("ENDLESS"), MenuFont(20, true, 300), kGrey, kTopLeft, FVector2D(kColumn, 170.0), kLeft);
-	AddText(Root, What.bWon ? FString::Printf(TEXT("%d WON"), What.Wins) : FString(TEXT("RUN OVER")), MenuFont(96, true, 40), kWhite, kTopLeft,
-		FVector2D(kColumn - 6.0, 255.0), kLeft);
-	AddBox(Root, kRed, kTopLeft, FVector2D(kColumn, 340.0), FVector2D(70.0, 4.0), kLeft);
-	const int32 Best = Solo.Progress().bestOf(TCHAR_TO_UTF8(*Solo.Hero()));
-	const FString Line = What.bWon ? FString::Printf(TEXT("Health %d%%"), FMath::RoundToInt(Run.health() * 100.0))
-		: FString::Printf(TEXT("%d fights won      best %d"), What.Wins, Best);
-	AddText(Root, Line, MenuFont(24, true, 60), kWhite, kTopLeft, FVector2D(kColumn, 380.0), kLeft);
-	if (What.bNewBest)
-	{
-		AddText(Root, TEXT("NEW BEST"), MenuFont(18, true, 200), kRed, kTopLeft, FVector2D(1640.0, 380.0), kLeft);
-	}
-	if (!What.bWon)
-	{
-		NextY = 480.0;
-		AddChoice(Root, TEXT("again"), TEXT("New Run"));
-		AddChoice(Root, TEXT("story"), TEXT("Back to the Story"));
-		return;
-	}
-	AddText(Root, TEXT("CHOOSE ONE"), MenuFont(18, true, 260), kGrey, kTopLeft, FVector2D(kColumn, 470.0), kLeft);
-	NextY = 530.0;
-	for (int32 i = 0; i < int32(Run.offers().size()); ++i)
-	{
-		const sd::story::Boon& B = *sd::story::EndlessRun::boon(Run.offers()[i]);
-		const int32 Had = Run.taken(B.id);
-		FString Name = UTF8_TO_TCHAR(B.name.c_str());
-		if (Had > 0 && B.id != "rest")
-		{
-			Name += FString::Printf(TEXT("  %d"), Had + 1);
-		}
-		AddChoice(Root, FString::Printf(TEXT("boon%d"), i), Name, UTF8_TO_TCHAR(B.text.c_str()));
-	}
-	const sd::story::EndlessFight& Next = Run.next();
-	AddText(Root, Next.boss ? FString(TEXT("Next: a shadow")) : FString::Printf(TEXT("Next: fight %d"), Run.floor()), MenuFont(19, false, 60), kGrey,
-		kTopLeft, FVector2D(kColumn, NextY + 30.0), kLeft);
 }
 
 void USDStoryResultWidget::AddChoice(UCanvasPanel* Root, const FString& What, const FString& Words, const FString& Note)

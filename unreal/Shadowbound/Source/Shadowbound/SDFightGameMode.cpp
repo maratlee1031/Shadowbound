@@ -13,6 +13,9 @@
 #include "Misc/Parse.h"
 #include "SDFightCamera.h"
 #include "SDFightFx.h"
+#include "SDGauntlet.h"
+#include "SDGauntletResult.h"
+#include "SDPowerFx.h"
 #include "SDFightSounds.h"
 #include "SDFightStage.h"
 #include "SDFiles.h"
@@ -25,8 +28,10 @@
 #include "SDIntroShot.h"
 #include "SDWinShot.h"
 #include "SDOnline.h"
+#include "SDSettings.h"
 #include "SDOnlineDesk.h"
 #include "SDPauseMenu.h"
+#include "SDProfile.h"
 #include "SDResultMenu.h"
 #include "SDShowcaseFighter.h"
 #include "SDStoryMode.h"
@@ -49,6 +54,7 @@ ASDFightGameMode::ASDFightGameMode()
 	Events.Owner = this;
 	FightCamera = CreateDefaultSubobject<USDFightCamera>(TEXT("FightCamera"));
 	Effects = CreateDefaultSubobject<USDFightFx>(TEXT("Effects"));
+	PowerEffects = CreateDefaultSubobject<USDPowerFx>(TEXT("PowerEffects"));
 	Sounds = CreateDefaultSubobject<USDFightSounds>(TEXT("Sounds"));
 	IntroShot = CreateDefaultSubobject<USDIntroShot>(TEXT("IntroShot"));
 	WinShot = CreateDefaultSubobject<USDWinShot>(TEXT("WinShot"));
@@ -75,6 +81,15 @@ void ASDFightGameMode::BeginPlay()
 	{
 		Solo->ReadCommandLine();
 	}
+	const USDGauntlet* Gauntlet = USDGauntlet::Get(this);
+	if (Gauntlet)
+	{
+		USDGauntlet::Get(this)->ReadCommandLine();
+	}
+	if (USDProfile* Profile = USDProfile::Get(this))
+	{
+		Profile->BeginMatch();
+	}
 	// the two characters: from the select screen when the game came through it (the command line still wins)
 	TUniquePtr<InputSource> Cpu;   // the computer, when it plays the right side
 	if (const USDGameInstance* GI = USDGameInstance::Get(this); GI && GI->HasMatchSetup())
@@ -94,7 +109,7 @@ void ASDFightGameMode::BeginPlay()
 		{
 			UE_LOG(LogTemp, Log, TEXT("[SD] the computer plays: %s"), UTF8_TO_TCHAR(CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel).name.c_str()));
 			const USDStoryMode* Solo = USDStoryMode::Get(this);
-			Cpu = MakeUnique<CpuController>(Solo && Solo->IsOn() ? CpuProfile::forSkill(Solo->Skill()) : CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel),
+			Cpu = MakeUnique<CpuController>(Solo && Solo->IsOn() ? CpuProfile::forSkill(Solo->Skill()) : Gauntlet && Gauntlet->IsOn() ? CpuProfile::forSkill(Gauntlet->Skill()) : CpuProfile::forLevel(GI->GetMatchSetup().CpuLevel),
 				static_cast<uint32>(FMath::Rand()));
 		}
 	}
@@ -191,6 +206,7 @@ void ASDFightGameMode::BeginPlay()
 		A->OnTurned.AddUObject(FightCamera, &USDFightCamera::NoBlur);
 	}
 	Effects->Begin(GetWorld(), Fighters, FightCamera);
+	PowerEffects->Begin(Fighters);
 	Sounds->Begin(Fighters, CharacterId(0), CharacterId(1), Effects, FightCamera);
 	IntroShot->Begin(Fighters);
 	WinShot->Begin(Fighters);
@@ -328,7 +344,14 @@ void ASDFightGameMode::WantAll()
 	Sounds->WantAll(Preload);
 	USDAnnouncer::WantAll(Preload);
 	const FVector Seen(0.0, 0.0, 120.0);   // (the middle of the stage, before the fight's camera)
-	Preload.Start([this, Seen] { Effects->Rehearse(Seen); }, [this] { Effects->EndRehearsal(); });
+	const USDGauntlet* Gauntlet = USDGauntlet::Get(this);
+	const bool bPowers = (Gauntlet && Gauntlet->IsOn()) || !PowersForTest().IsEmpty();
+	if (bPowers)
+	{
+		USDPowerFx::WantAll(Preload);
+	}
+	Preload.Start([this, Seen, bPowers] { Effects->Rehearse(Seen); if (bPowers) PowerEffects->Rehearse(Seen); },
+		[this] { Effects->EndRehearsal(); PowerEffects->EndRehearsal(); });
 }
 
 void ASDFightGameMode::StartFight()
@@ -344,16 +367,27 @@ void ASDFightGameMode::StartFight()
 	}
 	// who hears of the fight's events, in this order: the observers (HUD, rounds, announcer), then the
 	// camera, then the effects and the sounds
+	if (USDProfile* Profile = USDProfile::Get(this))
+	{
+		Profile->BeginRound(*Fight);
+	}
 	if (USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn())
 	{
 		Solo->BeginRound(*Fight);   // its own rules for each side, and the goals counted
 	}
+	if (const USDGauntlet* Gauntlet = USDGauntlet::Get(this); Gauntlet && Gauntlet->IsOn())
+	{
+		Gauntlet->BeginRound(*Fight);
+	}
+	GivePowersForTest();
 	Fight->addListener(&Events);
 	Fight->addListener(FightCamera.Get());
 	Fight->addListener(Effects.Get());
+	Fight->addListener(PowerEffects.Get());
 	Fight->addListener(Sounds.Get());
 	FightCamera->Watch(*Fight);
 	Effects->Watch(*Fight);
+	PowerEffects->Watch(*Fight);
 	Sounds->Watch(*Fight);
 	IntroShot->Watch(*Fight);
 	WinShot->Watch(*Fight);
@@ -444,6 +478,17 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 		{
 			Out.Name = i == 1 ? Solo->RivalName(Out.Name) : Solo->HeroName(Out.Name);
 		}
+		if (Online)
+		{
+			const sd::net::LobbyState* Who = i == Online->Self() ? Online->Mine() : Online->Theirs();
+			Out.Player = Who ? FString(UTF8_TO_TCHAR(Who->name.c_str())).ToUpper() : FString();
+		}
+		else if (i == 0 || bSecondPlayer)
+		{
+			// (one who has given no name goes by their fighter's alone)
+			const bool bGuest = i != FSDControls::Get().HomeSide();
+			Out.Player = bGuest ? FSDSettings::Get().Called(i) : FSDSettings::Get().PlayerName().ToUpper();
+		}
 		Out.Health = F.health();
 		Out.MaxHealth = F.maxHealth();
 		Out.Meter = F.meter();
@@ -452,6 +497,10 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 		Out.bDazed = F.dazed();
 		Out.Combo = Fight->combo(i);
 		Out.ComboDamage = Fight->comboDamage(i);
+		for (const std::unique_ptr<sd::fight::Power>& P : F.powers())
+		{
+			Out.Powers.Add({USDGauntlet::NameOf(P->id(), P->level()), float(P->ready()), P->waits()});
+		}
 		// (over two frames before its clips are: the next thing either of them does is not in the last picture)
 		const sd::fight::Paired* Move = F.paired();
 		if (Move && F.opponent() && (F.finished() || F.opponent()->finished()))
@@ -570,6 +619,7 @@ void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 		return;
 	}
 	bPaused = true;
+	CountMatch(Result.Winner);
 	if (PauseMenu)
 	{
 		PauseMenu->Destroy();
@@ -586,6 +636,12 @@ void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 		GetWorld()->SpawnActor<ASDStoryResult>()->Show();
 		return;
 	}
+	if (USDGauntlet* Gauntlet = USDGauntlet::Get(this); Gauntlet && Gauntlet->IsOn())
+	{
+		Gauntlet->FinishMatch(Result.Winner == 0, *Fight);
+		GetWorld()->SpawnActor<ASDGauntletResult>()->Show();
+		return;
+	}
 	if (Online)
 	{
 		Online->MatchOver();
@@ -595,7 +651,23 @@ void ASDFightGameMode::EndMatch(const FSDMatchResult& Result)
 	const USDGameInstance* GI = USDGameInstance::Get(this);
 	const FSDFightStatus Status = GetFightStatus();
 	ResultMenu = GetWorld()->SpawnActor<ASDResultMenu>();
-	ResultMenu->Show(Result, Status.Fighters[0].Name, Status.Fighters[1].Name, GI && GI->GetMatchSetup().bVersusCpu);
+	ResultMenu->Show(Result, Status.Fighters[0].Name, Status.Fighters[1].Name, GI && GI->GetMatchSetup().bVersusCpu, Status.Fighters[Result.Winner == 1 ? 1 : 0].Player);
+}
+
+void ASDFightGameMode::CountMatch(int32 Winner)
+{
+	USDProfile* Profile = USDProfile::Get(this);
+	const USDStoryMode* Solo = USDStoryMode::Get(this);
+	const USDGauntlet* Gauntlet = USDGauntlet::Get(this);
+	const bool bRun = Gauntlet && Gauntlet->IsOn();
+	if (!Profile || (Solo && Solo->IsOn()))
+	{
+		return;
+	}
+	const TCHAR* Against = bRun ? TEXT("gauntlet") : Online ? TEXT("online") : bSecondPlayer ? TEXT("versus") : TEXT("cpu");
+	// the side of the one whose computer it is (a guest's matches are not counted)
+	const int32 Mine = Online ? Online->Self() : FSDControls::Get().HomeSide();
+	Profile->EndMatch(Mine, CharacterId(Mine), CharacterId(1 - Mine), Against, Winner == Mine, bRun ? Gauntlet->Run()->wins() + (Winner == Mine ? 1 : 0) : 0);
 }
 
 void ASDFightGameMode::StandAside(bool bAway)
@@ -622,6 +694,43 @@ void ASDFightGameMode::TakeTerms()
 	if (USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn() && Fight)
 	{
 		Solo->BeginRound(*Fight);
+	}
+}
+
+void ASDFightGameMode::IgnitePowers(int32 Who, int32 N)
+{
+	PowerEffects->Ignite(Who, N);
+}
+
+// -sdpowers=thunder:1,blink:3|leech:2 (testing): the left one's and the right one's, in any fight
+FString ASDFightGameMode::PowersForTest()
+{
+	FString Given;
+#if !UE_BUILD_SHIPPING
+	FParse::Value(FCommandLine::Get(), TEXT("sdpowers="), Given, false);
+#endif
+	return Given;
+}
+
+void ASDFightGameMode::GivePowersForTest()
+{
+	TArray<FString> Sides;
+	PowersForTest().ParseIntoArray(Sides, TEXT("|"), false);
+	for (int32 i = 0; i < FMath::Min(2, Sides.Num()); ++i)
+	{
+		TArray<FString> Names;
+		Sides[i].ParseIntoArray(Names, TEXT(","));
+		std::vector<std::unique_ptr<sd::fight::Power>> Powers;
+		for (const FString& Name : Names)
+		{
+			FString Id = Name, Level = TEXT("1");
+			Name.Split(TEXT(":"), &Id, &Level);
+			if (std::unique_ptr<sd::fight::Power> P = sd::fight::Power::make(TCHAR_TO_UTF8(*Id), FCString::Atoi(*Level)))
+			{
+				Powers.push_back(std::move(P));
+			}
+		}
+		Fight->fighter(i).setPowers(std::move(Powers));
 	}
 }
 
@@ -740,6 +849,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		Stage->Follow(Fighters);
 	}
 	Effects->Advance(DeltaSeconds);
+	PowerEffects->Advance(DeltaSeconds, !FightCamera->IsFilmStaged());
 	Sounds->Advance(DeltaSeconds);
 	IntroShot->Advance(DeltaSeconds);
 	WinShot->Advance(DeltaSeconds);
@@ -861,7 +971,11 @@ void ASDFightGameMode::ShowFight()
 	{
 		const Fighter& F = Fight->fighter(i);
 		// vanished, or back: a puff of smoke and a jolt
-		if (Effects->NoteHidden(F, i))
+		if (PowerEffects->NoteHidden(F, i))
+		{
+			Effects->NoteBlinked(F, i);   // (no smoke)
+		}
+		else if (Effects->NoteHidden(F, i))
 		{
 			FightCamera->AddShake(3.f);
 		}

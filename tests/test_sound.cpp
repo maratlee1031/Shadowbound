@@ -28,7 +28,7 @@ const SoundBook& book() {
 TEST("sounds: all there, none too loud") {
     for (const char* name : {"hit_light", "hit_heavy", "cut_light", "cut_heavy", "block", "block_blade", "perfect", "swing_light", "swing_heavy", "swing_blade",
                              "land", "step", "fall", "grab", "tech", "gore", "crack", "sheathe", "draw", "boom", "round", "fight", "execution", "finish", "win",
-                             "time", "clash", "rush", "heart", "boost", "vanish", "ui_move", "ui_confirm", "ui_back", "ui_tab", "ui_pick", "ui_page", "temple_bell",
+                             "time", "clash", "rush", "heart", "boost", "vanish", "thunder", "spark", "leech", "blink", "ui_move", "ui_confirm", "ui_back", "ui_tab", "ui_pick", "ui_page", "temple_bell",
                              "chains", "iron_door", "breath", "sword_down"}) {
         const Sound* s = book().sound(name);
         CHECK(s != nullptr);
@@ -66,7 +66,10 @@ TEST("sounds: the killer says something of its own over each execution") {
         for (const sd::JsonValue& s : film.at("sounds").asArray()) {
             const std::string play = s.at("play").asString();
             CHECK(book().sound(play) != nullptr);
-            if (play.rfind("say_", 0) == 0) ++lines, said.insert(play);
+            if (play.rfind("say_", 0) == 0) {
+                ++lines, said.insert(play);
+                CHECK(!book().sound(play)->words.empty());   // (written at the foot of the picture while it is heard)
+            }
         }
         CHECK_EQ(lines, 1);
     }

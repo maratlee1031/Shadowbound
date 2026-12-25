@@ -128,7 +128,7 @@ void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	Most = I->BlendMost;
 	const float A = I->RenderAlpha;
 	const float Step = I->CurrentTime - I->StepPrevTime;
-	CurrentTime = float(I->DrawnTime());
+	CurrentTime = float(I->Pair == ESDPair::Done && I->Current ? FSDPairFit::Calm(*I->Current, I->DrawnTime()) : I->DrawnTime());
 	Serial = I->LastSerial;
 	Length = BlendLength(I->BlendFrames > 0 ? FMath::Max(I->BlendFrames, FramesNeeded(Serial)) : 0);
 	Elapsed = float(I->BlendDone) + A;
@@ -527,7 +527,8 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 		{
 			Feet.Apply(Output, Stance, Now, FeetSpeed);
 		}
-		const double OnGrip = Grip.Apply(Output, Play ? 1.0 - FMath::Max(Play->Turned(CurrentTime), Play->Meeting(CurrentTime)) : 1.0);
+		// (a body thrown about has other things to do than to reach for its sword: its arms are the clip's own)
+		const double OnGrip = Pair == ESDPair::Done ? 0.0 : Grip.Apply(Output, Play ? 1.0 - FMath::Max(Play->Turned(CurrentTime), Play->Meeting(CurrentTime)) : 1.0);
 		if (HeldAs && !(Play && Play->IsSheathed(CurrentTime)))
 		{
 			FPoseContext Held(Output);

@@ -12,6 +12,7 @@ namespace sd::net {
 
 // What a player says of itself in the room, over and over (so nothing has to arrive for certain)
 struct LobbyState {
+    std::string name;             // what the player calls itself (tidyName; empty: nothing)
     std::string hero;             // character id
     std::string stage;            // the host's choice counts
     int rounds = 2;               // ... and here: rounds to win

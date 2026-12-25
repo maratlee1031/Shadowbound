@@ -7,6 +7,8 @@
 #include "SDControls.h"
 #include "SDFateStage.h"
 #include "SDFightHUDWidget.h"
+#include "SDGauntlet.h"
+#include "SDGauntletCard.h"
 #include "SDStoryMode.h"
 #include "SDStoryReel.h"
 #include "SDStoryTalk.h"
@@ -14,6 +16,7 @@
 
 namespace
 {
+	constexpr float kBlackBetween = 0.15f;   // the gauntlet: the black between the rival's picture and the fight
 	constexpr float kRoundWordFor = 1.3f;    // "ROUND n" stays this long
 	constexpr float kFightEarly = 0.5f;      // FIGHT comes this long before that is over: the word fades by then
 	constexpr float kFightWordFor = 1.1f;    // "FIGHT" is up this long
@@ -65,6 +68,11 @@ void USDRoundManager::End()
 	{
 		Talk->Close();
 		Talk = nullptr;
+	}
+	if (Card)
+	{
+		Card->RemoveFromParent();
+		Card = nullptr;
 	}
 	if (Stage)
 	{
@@ -249,15 +257,6 @@ bool USDRoundManager::StartTalk(bool bAfter)
 			Beats.Add(Card);
 		}
 	}
-	else if (const sd::story::EndlessRun* Run = Solo->Endless(); Run && !bAfter)
-	{
-		FSDTalkBeat Card;
-		Card.bCard = true;
-		Card.Who = 1;
-		Card.Name = FString::Printf(TEXT("%s %d"), Run->next().boss ? TEXT("Boss  -  Fight") : TEXT("Fight"), Run->floor());
-		Card.Text = Run->next().twist.empty() ? S.Fighters[1].Name.ToUpper() : FString(UTF8_TO_TCHAR(Run->next().twist.c_str()));
-		Beats.Add(Card);
-	}
 	Talk = Beats.Num() ? USDStoryTalk::Show(Hud->GetOwningPlayer(), Host, Beats) : nullptr;
 	if (USDSounds* Sounds = Talk ? USDSounds::Get(Hud) : nullptr)
 	{
@@ -362,6 +361,11 @@ void USDRoundManager::SayRound(bool bOnBlack)
 		Host->HoldBlack(true);
 	}
 	PhaseTime = 0.f;
+	if (const USDGauntlet* Gauntlet = USDGauntlet::Get(Hud); Gauntlet && Gauntlet->IsOn())
+	{
+		PhaseTime = kRoundWordFor - kBlackBetween;   // (which rival it is has been said beside its picture)
+		return;
+	}
 	// both one round from the match: FINAL over ROUND; otherwise ROUND over the number
 	const bool bFinal = RoundsToWin > 1 && Won[0] == RoundsToWin - 1 && Won[1] == RoundsToWin - 1;
 	Say(ESDAnnounceStyle::Round, bFinal ? TEXT("ROUND") : FString::FromInt(Round), kRoundWordFor, FString::Printf(TEXT("Round%d"), Round),
@@ -481,7 +485,11 @@ void USDRoundManager::Tick(float DeltaSeconds)
 				}
 				bWaiting = false;
 				Host->HoldBlack(false);
-				if (!StartReel(false) && !StartTalk(false))
+				if (Card = USDGauntletCard::Show(Hud ? Hud->GetOwningPlayer() : nullptr, Host); Card)
+				{
+					Host->PlayWinShot(1);   // (the rival alone, its powers coming up on it)
+				}
+				else if (!StartReel(false) && !StartTalk(false))
 				{
 					Host->PlayIntroShot(true);
 				}
@@ -505,6 +513,25 @@ void USDRoundManager::Tick(float DeltaSeconds)
 					FinishMatch();
 					break;
 				}
+				Host->PlayWinShot(-1);
+				Host->SkipMeeting();
+				bOpening = false;
+				SayRound(true);
+				break;
+			}
+			if (Card)
+			{
+				const FSDControls& Controls = FSDControls::Get();
+				if (Controls.Menu(0, ESDMenuInput::Confirm))
+				{
+					Card->OnMenuInput(0, ESDMenuInput::Confirm);
+				}
+				if (!Card->IsDone())
+				{
+					break;
+				}
+				Card->RemoveFromParent();
+				Card = nullptr;
 				Host->PlayWinShot(-1);
 				Host->SkipMeeting();
 				bOpening = false;

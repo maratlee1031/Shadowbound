@@ -17,5 +17,5 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	// shows the result; the two names are the left fighter's and the right one's
-	void Show(const FSDMatchResult& Result, const FString& LeftName, const FString& RightName, bool bVersusCpu);
+	void Show(const FSDMatchResult& Result, const FString& LeftName, const FString& RightName, bool bVersusCpu, const FString& WinnerCalled);
 };

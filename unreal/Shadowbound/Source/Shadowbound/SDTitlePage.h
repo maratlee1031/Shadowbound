@@ -18,6 +18,8 @@ namespace SDTitleLook
 	inline const FLinearColor kWhite(0.95f, 0.95f, 0.95f);
 	inline const FLinearColor kGrey(0.58f, 0.58f, 0.6f);
 	inline const FLinearColor kRed(0.9f, 0.1f, 0.08f);
+	inline const FLinearColor kDeepRed(0.55f, 0.022f, 0.018f);        // ... of larger areas and lines
+	inline const FLinearColor kPanel(0.006f, 0.006f, 0.008f, 0.8f);   // a dark ground under words
 	inline const FVector2D kTopLeft(0.0, 0.0);
 	inline const FVector2D kLeft(0.0, 0.5);   // text aligned by its left edge
 	inline constexpr double kMargin = 90.0;
@@ -40,6 +42,8 @@ public:
 	virtual FString Heading() const { return FString(); }
 	// it has just been opened
 	virtual void OnOpened() {}
+	// whether it has a row of tabs (the title screen then says which buttons turn them)
+	bool HasTabs() const { return bTabs; }
 	// every frame, open or not (bOpen: it is the page shown)
 	virtual void Update(float DeltaTime, bool bOpen) {}
 
@@ -53,4 +57,7 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USDTitleWidget> TitleScreen;
+
+private:
+	bool bTabs = false;
 };

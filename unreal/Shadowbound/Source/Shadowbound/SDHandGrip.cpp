@@ -62,7 +62,7 @@ double FSDHandGrip::Apply(FPoseContext& Pose, double Most, double Reach) const
 	Fist.At = Hand.GetLocation() + 0.8 * ToKnuckles - kIntoPalm * Back;
 
 	const FVector Place = PlaceFor(Fist.At, CS.GetComponentSpaceTransform(OtherMiddle).GetLocation(), Low, High);
-	const double Part = Most * Share(FVector::Dist(Fist.At, Place) / Reach, Fist.Along | Up);
+	const double Part = Most * Share(FVector::Dist(Fist.At, Place) / (Reach * Finds), Fist.Along | Up);
 	if (Part <= 0.0)
 	{
 		return 0.0;

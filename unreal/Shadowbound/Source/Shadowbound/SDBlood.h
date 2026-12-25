@@ -6,16 +6,19 @@
 
 class FSDPreload;
 class UDecalComponent;
+class USDBloodFloor;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 
 // The fight's blood, as liquid behaves: a blow throws it out in threads. The front of a thread is faster than its end,
 // so it is drawn out thin, tears, and goes on as single drops; all of it falls as things fall (9.8 m/s2), the small
 // drops held back by the air more than the big ones. On the floor each leaves a spot, long and narrow when it came in
-// flat, round when it came straight down. A wound, or a wet blade, gives off more for a moment (Pour), which starts
+// flat, round when it came straight down: a fine one stays a speck, the others are one liquid there (USDBloodFloor),
+// which runs on and joins what it meets. A wound, or a wet blade, gives off more for a moment (Pour), which starts
 // with the speed of what it comes from.
 // What a hard blow opens stays open (Wound): it lies on the body, blood running down from it further and further, and
-// drops fall from it to the floor, many at first, then one now and then, till the round is over.
+// falls from it in a string that thins out as it falls: without a break at first, then a short one now and then, till
+// the round is over.
 UCLASS()
 class ASDBlood : public AActor
 {
@@ -33,6 +36,8 @@ public:
 	// for Seconds, PerSecond threads out of a moving thing: Offset in the space of its bone or socket (NAME_None: its
 	// own). Beats: a pump's strokes a second (0: evenly)
 	void Pour(USceneComponent* From, FName Bone, const FVector& Offset, const FVector& Way, double Speed, double Wide, double Seconds, double PerSecond, double Beats = 0.0);
+	// Count threads out of At that do not fall: they fly, winding, to To's Bone, and into it (the leech's power)
+	void Draw(const FVector& At, USceneComponent* To, FName Bone, int32 Count);
 	// a body opened at At (near Bone), seen from Out: Hard 1 a usual heavy blow; bCut: a blade's, long, sloping by Slope.
 	// One opened there already is opened again
 	void Wound(USceneComponent* Body, FName Bone, const FVector& At, const FVector& Out, float Hard, bool bCut, float Slope);
@@ -47,12 +52,17 @@ private:
 	{
 		FVector P, V;
 		float R = 0.5f;        // cm
+		float Neck = 0.f;      // of a falling string: how thick it was as it left (0: thrown)
 		bool bGone = false;    // it is on the floor
 	};
 	struct FThread
 	{
+		int32 Id = 0;          // (a string that is still being fed)
 		TArray<FBead, TInlineAllocator<8>> Beads;   // from its front to its end
 		float Age = 0.f;
+		TWeakObjectPtr<USceneComponent> To;   // one that is drawn to a body, and where there
+		FName ToBone;
+		FVector Winds = FVector::ZeroVector;  // (the way it goes round)
 	};
 	struct FSpot
 	{
@@ -60,6 +70,15 @@ private:
 		float Age = 0.f;
 		float Opens = 0.07f;   // seconds till it has spread
 	};
+	// blood running off something without a break: one thread, fed at its end
+	struct FTrickle
+	{
+		int32 Id = 0;
+		FVector Was = FVector::ZeroVector;
+		float Owed = 0.f;
+		float Waves = 0.f;     // where it is in its thicker and thinner stretches
+	};
+	void Feed(FTrickle& Of, const FVector& At, const FVector& V, float Size, float Seconds);
 	struct FWound
 	{
 		TWeakObjectPtr<USceneComponent> Body;
@@ -70,7 +89,11 @@ private:
 		float Hard = 1.f;
 		float Age = 0.f;       // since it was opened first: how far the blood has run
 		float Fresh = 0.f;     // ... and last: how much falls from it
-		float Owed = 0.f;
+		FTrickle Out;
+		float Runs = 0.f;      // seconds it still runs ...
+		float Rests = 0.f;     // ... and then holds back
+		FVector From = FVector::ZeroVector;   // where the string leaves the body, from the opening (cm)
+		float Size = 0.3f;
 	};
 	void Run(FWound& W, float Seconds);
 	struct FSource
@@ -80,6 +103,7 @@ private:
 		FVector Offset, Way, Was;
 		double Speed, Wide, Left, All, PerSecond, Beats, Owed = 0.0;
 		bool bWas = false;
+		FTrickle Out;          // (a slow one runs off in a string)
 	};
 	void Throw(const FVector& At, const FVector& V, double Wide, float Size);
 	void Land(FBead& B);
@@ -89,10 +113,16 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Blood")
 	TObjectPtr<UInstancedStaticMeshComponent> Liquid;   // in the air
 	UPROPERTY(VisibleAnywhere, Category = "Blood")
-	TObjectPtr<UInstancedStaticMeshComponent> Lying;    // on the floor: drawn anew only while it changes
+	TObjectPtr<UInstancedStaticMeshComponent> Strings;  // what hangs between two drops
+	UPROPERTY(VisibleAnywhere, Category = "Blood")
+	TObjectPtr<UInstancedStaticMeshComponent> Lying;    // the specks on the floor: drawn anew only while they change
+	UPROPERTY(VisibleAnywhere, Category = "Blood")
+	TObjectPtr<USDBloodFloor> Floor;                    // ... and what runs there
 	TArray<FThread> Threads;
 	TArray<FSpot> Spots;
 	TArray<FSource> Sources;
 	TArray<FWound> Wounds;
+	int32 LastId = 0;
+	float Looked = 0.f;        // seconds since the specks were last looked over for what has run over them
 	bool bSpotsMove = false;   // one was added, opens, dries or went since they were drawn
 };

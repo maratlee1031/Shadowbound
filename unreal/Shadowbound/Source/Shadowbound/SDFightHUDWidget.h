@@ -12,9 +12,11 @@ class USDComboCounter;
 class USDHealthBar;
 class USDHudPart;
 class USDMeterBar;
+class USDPowerMarks;
 class USDPortrait;
 class UTexture;
 class USDRoundClock;
+class USDSubtitle;
 
 // The fight HUD: both health bars and names across the top, the clock and round marks between them,
 // the meters in the bottom corners, each side's combo counter, and the announcer's words in the middle.
@@ -69,6 +71,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USDPortrait> Portrait[2];
 	UPROPERTY(Transient)
+	TObjectPtr<USDPowerMarks> Marks[2];
+	UPROPERTY(Transient)
 	TObjectPtr<USDComboCounter> Combo[2];
 	UPROPERTY(Transient)
 	TObjectPtr<USDRoundClock> Clock;
@@ -76,6 +80,8 @@ private:
 	float Cover = 0.f;   // how far the call across the picture has hidden the bars (0 .. 1)
 	UPROPERTY(Transient)
 	TObjectPtr<USDAnnouncer> Announcer;
+	UPROPERTY(Transient)
+	TObjectPtr<USDSubtitle> Subtitle;   // what is said, at the foot
 	float IntroTime = 0.f;   // seconds since the round started: the bars slide in from the sides meanwhile
 	bool bWatching = false;
 };

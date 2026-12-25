@@ -26,6 +26,8 @@ TArray<FSDPropInfo> FSDPropInfo::Of(const sd::fight::CharacterData& Character)
 		Prop.Scale = float(P.scale);
 		Prop.Pommel = FVector(P.pommel[0], P.pommel[1], P.pommel[2]);
 		Prop.Guard = FVector(P.guard[0], P.guard[1], P.guard[2]);
+		Prop.Down = P.down;
+		Prop.Below = P.below;
 		Prop.Hold = UTF8_TO_TCHAR(P.hold.c_str());
 		for (const std::string& Word : P.material)
 		{
@@ -106,8 +108,8 @@ void USDGameInstance::OpenScreen(ESDScreen Screen)
 
 void USDGameInstance::Init()
 {
+	FSDSettings::Get().Begin();   // (before the parts of the game that Init makes: they ask it)
 	Super::Init();
-	FSDSettings::Get().Begin();
 	Setup.CpuLevel = FSDSettings::Get().CpuLevel();
 	Loading = MakeShared<FSDLoadingScreen>();
 	Loading->Start(this);

@@ -5,6 +5,7 @@
 #include "Components/TextBlock.h"
 #include "SDGameInstance.h"
 #include "SDPauseMenu.h"
+#include "SDGauntlet.h"
 #include "SDStoryMode.h"
 
 namespace
@@ -23,8 +24,8 @@ namespace
 	constexpr double kChoiceStep = 58.0;
 	constexpr float kFadeIn = 0.18f;    // seconds (the world is stopped: the widget's own clock)
 
-	enum EChoice : int32 { Resume, Again, Leave, Title };
-	const TCHAR* const kChoices[] = {TEXT("Resume"), TEXT("Restart Match"), TEXT("Character Select"), TEXT("Main Menu")};
+	enum EChoice : int32 { Resume, Options, Again, Leave, Title };
+	const TCHAR* const kChoices[] = {TEXT("Resume"), TEXT("Settings"), TEXT("Restart Match"), TEXT("Character Select"), TEXT("Main Menu")};
 }
 
 void USDPauseWidget::Init(ASDPauseMenu* InMenu, const FString& InWho)
@@ -44,9 +45,11 @@ void USDPauseWidget::BuildLayout(UCanvasPanel* Root)
 
 	const USDStoryMode* Solo = USDStoryMode::Get(this);
 	const bool bStory = Solo && Solo->IsOn();
+	const USDGauntlet* Gauntlet = USDGauntlet::Get(this);
+	const bool bRun = Gauntlet && Gauntlet->IsOn();
 	for (int32 i = 0; i < int32(UE_ARRAY_COUNT(kChoices)); ++i)
 	{
-		if (i != Again || !bStory || !Solo->IsLost())   // (what is lost is lost: it is not begun again)
+		if (i != Again || !(bRun || (bStory && Solo->IsLost())))   // (what is lost is lost: it is not begun again; nor is a fight of the gauntlet)
 		{
 			There.Add(i);
 		}
@@ -55,7 +58,7 @@ void USDPauseWidget::BuildLayout(UCanvasPanel* Root)
 	{
 		const double Y = kChoicesTop + i * kChoiceStep;
 		ChoiceBars.Add(AddBox(Root, kRed, kTopLeft, FVector2D(kColumn, Y), FVector2D(5.0, 30.0), kLeft));
-		Choices.Add(AddText(Root, There[i] == Leave && bStory ? TEXT("Back to the Story") : kChoices[There[i]], MenuFont(28, true, 60), kWhite, kTopLeft, FVector2D(kColumn + 24.0, Y), kLeft));
+		Choices.Add(AddText(Root, There[i] != Leave ? kChoices[There[i]] : bStory ? TEXT("Back to the Story") : bRun ? TEXT("End the Run") : kChoices[Leave], MenuFont(28, true, 60), kWhite, kTopLeft, FVector2D(kColumn + 24.0, Y), kLeft));
 	}
 	Ask = AddText(Root, TEXT(""), MenuFont(17, true, 200), kRed, kTopLeft,
 		FVector2D(kColumn + 24.0, kChoicesTop + There.Num() * kChoiceStep + 14.0), kLeft);
@@ -98,6 +101,11 @@ void USDPauseWidget::Choose()
 		M->Resume();
 		return;
 	}
+	if (There[Choice] == Options)
+	{
+		M->OpenSettings();
+		return;
+	}
 	// leaving the fight: only on the second press
 	if (Armed != Choice)
 	{
@@ -112,6 +120,12 @@ void USDPauseWidget::Choose()
 		if (const USDStoryMode* Solo = USDStoryMode::Get(this); Solo && Solo->IsOn())
 		{
 			USDGameInstance::Get(this)->TitlePage = TEXT("story");
+			M->MainMenu();
+			break;
+		}
+		if (const USDGauntlet* Gauntlet = USDGauntlet::Get(this); Gauntlet && Gauntlet->IsOn())
+		{
+			USDGameInstance::Get(this)->TitlePage = TEXT("gauntlet");
 			M->MainMenu();
 			break;
 		}

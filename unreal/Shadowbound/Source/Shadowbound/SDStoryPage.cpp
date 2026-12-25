@@ -23,11 +23,6 @@ using sd::story::StoryProgress;
 namespace
 {
 	const FLinearColor kLocked(0.22f, 0.22f, 0.235f);
-	// the Endless page's list
-	constexpr double kTop = 230.0;
-	constexpr double kLeftX = kMargin + kIndent;
-	constexpr double kHeroStep = 190.0;
-
 	// the still behind the Story page, and how it comes in and slowly draws near
 	const FVector2D kStill(1920.0, 785.0);
 	constexpr float kStillIn = 0.7f;        // seconds
@@ -387,79 +382,6 @@ bool USDStoryPage::OnMenuInput(int32 Player, ESDMenuInput Input)
 		else if (Part != EPart::Chapters) Part = EPart::Chapters;
 		else { if (TitleScreen) TitleScreen->ShowMenu(); return true; }
 		break;
-	default: return false;
-	}
-	Refresh();
-	return true;
-}
-
-// ---- Endless ----
-
-void USDEndlessPage::BuildLayout(UCanvasPanel* Root)
-{
-	AddBox(Root, FLinearColor(0.f, 0.f, 0.f, 0.5f), FVector2D(0.5, 0.5), FVector2D::ZeroVector, FVector2D(6000.0, 4000.0));   // (the words stand out)
-	const TCHAR* Lines[] = {
-		TEXT("One round against one rival after another. Your health is carried on."),
-		TEXT("After each win, choose one of three boons. Every fifth rival is a shadow."),
-		TEXT("Lose once and the run is over."),
-	};
-	double Y = kTop;
-	for (const TCHAR* Line : Lines)
-	{
-		AddText(Root, Line, MenuFont(24, false, 10), kWhite, kTopLeft, FVector2D(kLeftX, Y), kLeft);
-		Y += 42.0;
-	}
-	Boons = AddText(Root, TEXT(""), MenuFont(19, false, 40), kGrey, kTopLeft, FVector2D(kLeftX, Y + 24.0), kLeft);
-	if (USDGameInstance* GI = USDGameInstance::Get(this))
-	{
-		for (const FSDCharacterInfo& Who : GI->GetRoster())
-		{
-			if (Who.IsPlayable())
-			{
-				const double X = kLeftX + Heroes.Ids.Num() * kHeroStep;
-				Heroes.Names.Add(AddText(Root, Who.DisplayName(), MenuFont(27, true, 40), kWhite, kTopLeft, FVector2D(X, 540.0), kLeft));
-				Heroes.Notes.Add(AddText(Root, TEXT(""), MenuFont(18, false, 40), kGrey, kTopLeft, FVector2D(X, 582.0), kLeft));
-				Heroes.Ids.Add(Who.Id);
-			}
-		}
-	}
-}
-
-void USDEndlessPage::Refresh()
-{
-	const USDStoryMode* Solo = USDStoryMode::Get(this);
-	if (!Solo)
-	{
-		return;
-	}
-	for (int32 i = 0; i < Heroes.Names.Num(); ++i)
-	{
-		const int32 Best = Solo->Progress().bestOf(TCHAR_TO_UTF8(*Heroes.Ids[i]));
-		SetTextColor(Heroes.Names[i], i == Heroes.At ? kRed : kWhite);
-		SetText(Heroes.Notes[i], Best > 0 ? FString::Printf(TEXT("Best %d"), Best) : FString());
-	}
-	int32 Open = 0, NextAt = 0;
-	for (const sd::story::Boon& B : sd::story::EndlessRun::boons())
-	{
-		if (Solo->Stars() >= B.stars) ++Open;
-		else if (!NextAt) NextAt = B.stars;
-	}
-	const int32 All = int32(sd::story::EndlessRun::boons().size());
-	SetText(Boons, NextAt ? FString::Printf(TEXT("%d of %d boons open. The next one at %d story stars."), Open, All, NextAt) : FString(TEXT("All boons open.")));
-}
-
-bool USDEndlessPage::OnMenuInput(int32 Player, ESDMenuInput Input)
-{
-	switch (Input)
-	{
-	case ESDMenuInput::Left: Heroes.Step(-1); break;
-	case ESDMenuInput::Right: Heroes.Step(1); break;
-	case ESDMenuInput::Confirm:
-		if (USDStoryMode* Solo = USDStoryMode::Get(this)) Solo->StartEndless(Heroes.Chosen());
-		return true;
-	case ESDMenuInput::Back:
-		if (TitleScreen) TitleScreen->ShowMenu();
-		return true;
 	default: return false;
 	}
 	Refresh();

@@ -34,6 +34,7 @@ public:
     virtual const AttackData* liveAttack() const { return nullptr; }
     virtual const HitInfo* liveHit() const { const AttackData* a = liveAttack(); return a ? &a->hit : nullptr; }
     virtual int framesToFree() const { return 0; }   // till an attack is over
+    virtual bool onFloor() const { return false; }  // knocked down and landed: a wake-up attack may come
     virtual int attackPhase() const { return 0; }   // 1 wind-up, 2 blow, 3 recovery (a counter / a punish)
     virtual const Paired* paired() const { return nullptr; }   // the move for two it is in, on either side of it
     virtual const AttackData* currentAttack() const { return nullptr; }   // the attack being done, from wind-up to recovery
@@ -309,6 +310,21 @@ private:
     double time_ = 0.0;
 };
 
+// A dash forward with the power of it (BlinkPower): a step, gone (nothing touches it), and back on its feet behind the
+// other one, turned round to it
+class BlinkState : public FighterState {
+public:
+    const char* name() const override { return "blink"; }
+    void enter(Fighter& f) override;
+    void update(Fighter& f) override;
+    bool hidden() const override { return frame_ >= kGone && frame_ < kBack; }
+    bool invulnerable() const override { return hidden(); }
+
+    static constexpr int kGone = 4, kBack = 13, kFree = 17;   // frames
+private:
+    int frame_ = 0;
+};
+
 // Blocked a blow: stuck in guard for the blockstun, sliding back
 class BlockstunState : public FighterState {
 public:
@@ -485,6 +501,7 @@ public:
     void enter(Fighter& f) override;
     void update(Fighter& f) override;
     bool lying() const override { return true; }
+    bool onFloor() const override { return frame_ > fallFrames_; }
     static constexpr double kSlideKeep = 0.78;   // of the slide's speed, each frame
 private:
     AnimRef fall_, rise_;

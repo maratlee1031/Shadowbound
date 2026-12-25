@@ -6,6 +6,7 @@
 
 #include "fight/Fight.h"
 #include "fight/Fighter.h"
+#include "fight/FighterStates.h"
 
 namespace sd::fight {
 
@@ -518,6 +519,17 @@ void CpuController::play(const Fight& fight, int self, const CpuView& v) {
         hold({}, 1);
         soft_ = false;
         doing_ = "throw";
+        return;
+    }
+
+    // a blink behind the other one: past the attack it is in, or out of nowhere
+    if (me.blinks() && v.distance > 110.0 && roll(profile_.aggression * (v.phase > 0 ? 0.8 : 0.35))) {
+        hold(forward, 1);
+        hold({}, 1);
+        hold(forward, 1);
+        hold({}, BlinkState::kFree - 2);
+        soft_ = false;
+        doing_ = "blink";
         return;
     }
 

@@ -15,9 +15,9 @@ Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are c
 
 | Area | Owner | Scope | Files and maps | Design |
 |---|---|---|---|---|
-| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDKillFilm.*` (`data/films.json`), `SDAfterimage.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDStageWarmup.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDBlade.*`, `SDWeaponGlow.*`, `SDSwingTrail.*`, `SDAnimInstance.*`, `SDFootPlant.*`, `SDHandGrip.*`, `SDRetargetLook.*`, `SDBoostAura.*`, `SDBloodBurst.*`, `SDShockwave.*`, `SDFightStage.*`, `SDPlaceStage.*`, `SDMovePair.*`, `SDPhotoGameMode.*`, the packing (`SDFiles.*`, `SDCookList.*`, `Shadowbound.Build.cs`), the move lessons (`src/fight/MoveGuide.*`, `tests/test_move_guide.cpp`, `SDMoveCoach.*`, `SDMovePicker.*`, `SDPadLesson.*`), map `Arena` | State pattern for fighter states; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
-| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDFightMenu.*` (`SDPauseMenu.*`, `SDResultMenu.*`), `SDLoadingScreen.*`, `SDLoadingRing.*`, `SDPreload.*`, `SDSelectStrip.*` (`SDLevelPicker.*`, `SDStagePicker.*`), `SDEmblemColumn.*`, `SDShowcaseFighter.*`, `SDMenuGameMode.*`, `SDTitlePage.*` (`SDTitleMenuPage.*`, `SDControlsPage.*`), `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
-| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDPortrait.*`, `SDPortraitStudio.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDLettering.*` (`tools/make_lettering.py`), `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
+| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDKillFilm.*` (`data/films.json`), `SDAfterimage.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDStageWarmup.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDBlade.*`, `SDWeaponGlow.*`, `SDSwingTrail.*`, `SDAnimInstance.*`, `SDFootPlant.*`, `SDHandGrip.*`, `SDRetargetLook.*`, `SDBoostAura.*`, `SDBloodBurst.*`, `SDShockwave.*`, `SDFightStage.*`, `SDPlaceStage.*`, `SDMovePair.*`, `SDPhotoGameMode.*`, the packing (`SDFiles.*`, `SDCookList.*`, `Shadowbound.Build.cs`), the move lessons (`src/fight/MoveGuide.*`, `tests/test_move_guide.cpp`, `SDMoveCoach.*`, `SDMovePicker.*`, `SDPadLesson.*`), the powers and the gauntlet, "Conquest" on the screen (`src/fight/Power.*`, `src/story/Gauntlet.*`, `tests/test_gauntlet.cpp`, `SDGauntlet.*`, `SDGauntletPage.*`, `SDGauntletCard.*`, `SDGauntletResult.*`, `SDPowerFx.*`, `SDPowerMarks.*`), map `Arena` | State pattern for fighter states; each power is a class of its own (`ThunderPower`, `LeechPower`, `BlinkPower` from `Power`) that a fighter is given a list of; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
+| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDFightMenu.*` (`SDPauseMenu.*`, `SDResultMenu.*`), `SDLoadingScreen.*`, `SDLoadingRing.*`, `SDPreload.*`, `SDSelectStrip.*` (`SDLevelPicker.*`, `SDStagePicker.*`), `SDEmblemColumn.*`, `SDShowcaseFighter.*`, `SDMenuGameMode.*`, `SDTitlePage.*` (`SDTitleMenuPage.*`, `SDControlsPage.*`, `SDProfilePage.*`, `SDProfileSheet.*`, `SDPicturePage.*`, `SDPhoto.*`, `SDNamePage.*`), what each player has done (`src/story/PlayerRecord.*`, `tests/test_record.cpp`, `SDProfile.*`), `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
+| Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDPortrait.*`, `SDPortraitStudio.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDSubtitle.*` (what a fighter says, `words` in `data/sounds.json`), `SDLettering.*` (`tools/make_lettering.py`), `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
 | CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
 
 Every file and map has one owner. The shared interfaces below are changed only when all three agree.
@@ -140,7 +140,7 @@ them. Only capitals and 0-3 are there; a word with anything else in it is drawn 
 `M_BoostAura` shows only the rim. The body marks its own pixels in the custom depth's stencil (10 left, 11 right), and
 nothing is drawn over them, so it keeps its colours. The colour is `"glow"` in `data/showcase.json`.
 A blow has no flash, only small, strong ripples of bent air (`ASDShockwave`, `M_Shockwave`). The fight's
-blood is the RealisticBlood pack's spray (`USDFightFx::SpawnPackBlood`). Only an execution bleeds liquid blood:
+blood is our own (see Blood). An execution bleeds the pack's liquid blood as well:
 `ASDBloodBurst`, simulated, from the BloodFX_Alembic pack; how much is in its table `Of`, and its dark wet colour is
 `M_ExecutionBlood` (`Tools/make_blood_material.py`). Neither pack is in git; without
 them plain drops stand in. An execution's last
@@ -205,6 +205,12 @@ the lens (`fov`, `blur`, `focus`, `light`) and the speed (slow motion). A pair o
 second over the shot. A first shot with `hold` stays that many
 seconds on the killer's face before the clip starts: no blow lands meanwhile. The file is read each time, so a film can be changed while the game runs. `FSDKillFilm` plays it
 for `USDFightCamera`; an execution with no film has the plain three cuts.
+A film has three to five shots, nearly all of both fighters (`who`: `both`): a cut only where the action turns, and
+between two cuts the camera travels round them (`keep`: the next shot goes on from this one). `bust` looks at the two
+from the hips up; the camera backs away by itself before a head would leave the picture. `head_cut`, `head_falls` and
+`head_flies` (cm/s: on past the victim, away from the camera, up) take a head off.
+`lit_from: -1` puts the key light on the other side, for a blade or a shield that would throw it straight into the lens.
+`FSDClearView` takes out what stands before the camera, and the lamps that hang right over the two with their light.
 
 ## Weapons and coats
 
@@ -217,12 +223,49 @@ A sword held in both hands hangs from the right one. The clips were recorded on 
 would close beside the grip: `FSDHandGrip` reaches it the rest of the way, in the animation's last step, whenever the clip
 has the hand near the grip. The grip's two ends are `"pommel"` and `"guard"` of the prop in `data/kombat.json`.
 
+## Blood
+
+`ASDBlood` is the fight's blood: threads thrown out by a blow, strings that run off a wound (`Feed`: one thread fed at its end,
+thinner the faster it falls, torn where it is thin), and specks where a fine drop lands. All that lands goes into
+`USDBloodFloor`: how thick the blood stands in every 1.25 cm square of the stage. Where it is thicker than the floor holds, it
+runs on, so pools grow while they are fed and two that touch become one. It is drawn by one sheet, `M_BloodFloor`
+(`Tools/make_blood_floor_material.py`).
+
+## Powers and the gauntlet
+
+A `Fighter` holds a list of `Power`s. When its blow lands, `Fighter::strengthen` lets each of them change the `Strike` (more
+damage, health won back, a longer stun), and what they did goes out with the blow's own `FightEvent` (`powers`), so the picture
+(`USDPowerFx`) and the sound need not know the rules. A new power is one class and one line in `Power::make`.
+
+`GauntletRun` has the rules of a run: who comes next, with what, what there is to take. `USDGauntlet` keeps it between the
+fights. To try things: `-sdgauntlet=oni -sdseed=3 -sdgauntletat=4` (as if four were beaten), `-sdpowers=thunder:1,blink:3|leech:2`
+in any fight, `-sdresultpress` (a run that plays on by itself).
+
+## Settings and names
+
+`FSDSettings` keeps the settings and the player's name (`USDNamePage`, from the Profile page; `sd::net::tidyName` says what a name
+may be). `USDSettingsPage` is also opened over a fight, by the pause menu (`ASDFightMenu::OpenSettings`,
+`USDFightSettings`). `-sdpausepress=down,ok` tries the pause menu by itself.
+
+## The player and their guest
+
+A computer has one player: their name, their picture and their record (`sd::story::PlayerRecord`, kept by `USDProfile`). Whoever
+plays against them on the same computer is a guest, of whom nothing is kept. `FSDControls::HomeSide` says on which side the
+player sits: with the first pad, wherever that goes on the Choose Sides page. `FSDSettings::Called(side)` is the name a side goes by.
+
+`USDProfileSheet` paints the Profile page in one piece (its tall pictures come from `tools/make_profile_pictures.py`).
+`USDPicturePage` changes the picture: a fighter's face, or a photo from the computer. `FSDPhoto` asks Windows for the file,
+reads it the way up the camera held it and cuts the square out; it is kept as `Saved/Photo.png`. Tests: `-sdpage=profile`,
+`-sdpage=picture`, `-sdphoto=file` (instead of the window), `-sdname=Lee`, `-sdstorysave=name` (another record and photo).
+
 ## Lessons
 
-`MoveGuide` makes a lesson for each thing a character can do: getting about (jumps, crouch, dashes), the guard (standing
-and crouching), the boost, the executions, specials, strings, throws, attacks. Each lesson holds a `LessonGoal` that says
+`MoveGuide` makes a lesson for each thing a character can do, the easiest first: getting about (jumps, crouch, dashes),
+defence (the guard standing and crouching, the perfect block, out of a throw, up from the floor with a blow), attacks, throws,
+jump and dash attacks, strings (the short ones first), specials, the boost, the executions. Each lesson holds a `LessonGoal` that says
 when it has been done; a new kind of lesson is a new goal. `LessonDrill` keeps the fight ready for it: a full meter, a dazed
-opponent, or a `LessonPartner` that walks up and throws the blow to be blocked.
+opponent, or a `LessonPartner` that walks up and does what is to be defended against. A defence that has its moment
+(`MoveLesson::Needs::when`) is shown on the pad when that comes (`LessonDrill::isNow`).
 
 ## Packing the game
 

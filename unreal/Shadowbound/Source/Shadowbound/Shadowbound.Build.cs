@@ -25,6 +25,9 @@ public class Shadowbound : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Niagara", "GeometryCache", "IKRig", "ProceduralMeshComponent" });
 		// pads that are not Xbox ones (FSDPadDevices)
 		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new string[] { "dinput8.lib", "dxguid.lib" });
+		// the player's own photo: Windows' window to choose a file, and its picture decoders (FSDPhoto)
+		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new string[] { "comdlg32.lib", "windowscodecs.lib", "shell32.lib" });
+		PrivateDependencyModuleNames.Add("ImageCore");
 		// the game's own Bluetooth (SDBlueRadio): the C++ headers of Windows' WinRT, which come with its SDK
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

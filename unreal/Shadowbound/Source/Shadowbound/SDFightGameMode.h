@@ -16,6 +16,7 @@ class FSDPadInput;
 class FSDScriptInput;
 class USDFightCamera;
 class USDFightFx;
+class USDPowerFx;
 class USDFightSounds;
 class USDIntroShot;
 class USDWinShot;
@@ -70,6 +71,7 @@ public:
 	virtual float StageAperture() const override;
 	virtual void TakeTerms() override;
 	virtual void Awaken() override;
+	virtual void IgnitePowers(int32 Who, int32 N) override;
 	virtual void EndMatch(const FSDMatchResult& Result) override;
 
 	// for the HUD
@@ -83,6 +85,8 @@ public:
 	const sd::fight::KombatLibrary* GetLibrary() const { return Library.Get(); }
 	// the move being taught (nullptr: none): the fight is kept ready for it (its lesson must outlive this, or be taken back)
 	void SetLesson(const sd::fight::MoveLesson* Lesson) { Drill.choose(Lesson); }
+	// a defence being taught that has its moment: it is now
+	bool IsLessonMoment() const { return Fight && Drill.isNow(*Fight); }
 	bool IsScripted() const { return bScripted; }
 	// what the player's controls read last frame, shown on screen (to check a pad works)
 	sd::fight::FrameInput LastInput;
@@ -106,6 +110,10 @@ private:
 	void OnFightEvent(const sd::fight::FightEvent& E);
 	// the pads shake with a blow
 	void ShakePads(const sd::fight::FightEvent& E);
+	// the match counts in the players' own records (USDProfile)
+	static FString PowersForTest();
+	void GivePowersForTest();
+	void CountMatch(int32 Winner);
 	FString CharacterId(int32 i) const { return UTF8_TO_TCHAR(CharacterIds[i].c_str()); }
 
 	TUniquePtr<sd::fight::KombatLibrary> Library;
@@ -145,6 +153,8 @@ private:
 	TObjectPtr<USDFightCamera> FightCamera;
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USDFightFx> Effects;
+	UPROPERTY(Transient)
+	TObjectPtr<USDPowerFx> PowerEffects;
 	UPROPERTY(VisibleAnywhere, Category="SD")
 	TObjectPtr<USDFightSounds> Sounds;
 	UPROPERTY(VisibleAnywhere)

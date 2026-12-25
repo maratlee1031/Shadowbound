@@ -22,6 +22,7 @@ ASDTitleGameMode* USDTitlePage::Mode() const
 UWidget* USDTitlePage::AddTabRow(UCanvasPanel* Root, const TArray<const TCHAR*>& Names, TArray<TObjectPtr<UTextBlock>>& Labels,
 	TArray<TObjectPtr<UBorder>>& Lines)
 {
+	bTabs = true;
 	// LB | Versus | Practice | Learn | RB in a row that sizes itself; a red line under the chosen tab
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row);

@@ -9,10 +9,11 @@
 #include "Misc/Parse.h"
 #include "SDFiles.h"
 #include "SDGameInstance.h"
+#include "SDSettings.h"
 
 namespace
 {
-	constexpr uint32 kVersion = 1;            // goes up when the rules in the code change
+	constexpr uint32 kVersion = 2;            // goes up when the rules in the code change
 	constexpr double kGiveUpAfter = 25.0;     // s of trying the addresses the other one left
 	const TCHAR* kData[] = {TEXT("kombat.json"), TEXT("kombat_clips.json")};
 }
@@ -71,6 +72,7 @@ void USDOnline::Open(const FString& InCode, bool bInHost)
 	const FGuid Any = FGuid::NewGuid();
 	Talk = MakeUnique<sd::net::Session>(Line->Key(), bHost, DataMark(), uint64(Any.C) << 32 | Any.D,
 		[this](const sd::net::Bytes& Packet) { if (Line) Line->Send(Packet); });
+	Talk->mine().name = TCHAR_TO_UTF8(*FSDSettings::Get().PlayerName());
 	Talk->mine().hero = "oni";
 	Talk->mine().stage = "dojo";
 	UE_LOG(LogTemp, Log, TEXT("[SD] online: a room %s"), bHost ? TEXT("made") : TEXT("looked for"));
@@ -227,7 +229,7 @@ void USDOnline::StartMatch()
 	Setup.Stage = UTF8_TO_TCHAR(Talk->rules().stage.c_str());
 	Setup.RoundsToWin = FMath::Clamp(Talk->rules().rounds, 1, 5);
 	Setup.RoundSeconds = FMath::Clamp(Talk->rules().seconds, 0, 300);
-	Setup.bVersusCpu = Setup.bPractice = Setup.bTutorial = Setup.bSolo = false;
+	Setup.bVersusCpu = Setup.bPractice = Setup.bTutorial = Setup.bSolo = Setup.bGauntlet = false;
 	Setup.bOnline = true;
 	GI->SetMatchSetup(Setup);
 	UE_LOG(LogTemp, Log, TEXT("[SD] online: match %d, %s against %s on %s"), Talk->match(), *Setup.Characters[0], *Setup.Characters[1], *Setup.Stage);

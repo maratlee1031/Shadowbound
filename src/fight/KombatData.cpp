@@ -465,6 +465,8 @@ KombatLibrary KombatLibrary::load(const JsonValue& kombat, const JsonValue& clip
                 triple("rot", prop.rot);
                 triple("pommel", prop.pommel);
                 triple("guard", prop.guard);
+                prop.down = p.number("down", 0.0);
+                prop.below = p.number("below", 0.0);
                 prop.scale = p.number("scale", 1.0);
                 prop.material = strings(p.find("material"));
                 prop.hold = p.string("hold", "");

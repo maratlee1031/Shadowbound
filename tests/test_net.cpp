@@ -119,12 +119,23 @@ TEST("net: room codes are read as people type them") {
     CHECK(RoomCode::tidy("ABC230").empty());
 }
 
+TEST("net: a player's name is one short line of plain letters") {
+    CHECK(tidyName("  Lee   Yun ") == "Lee Yun");
+    CHECK(tidyName("<b>A_b-3.\n") == "bA_b-3.");
+    CHECK(tidyName("abcdefghijklmnop") == "abcdefghijkl");
+    CHECK(tidyName(" \t ").empty());
+}
+
 TEST("net: two in a room see each other's choice, start the same match, and see each other leave") {
     Two t(0.04, 0.02, 0.2);
     t.a.mine().hero = "oni";
     t.a.mine().stage = "temple";
     t.b.mine().hero = "monk";
+    t.a.mine().name = "Lee";
+    t.b.mine().name = "\x01 Way too long a name";   // (another computer may send anything)
     t.run(2.0);
+    CHECK(t.b.theirs().name == "Lee");
+    CHECK(t.a.theirs().name == "Way too long");
     CHECK(t.a.state() == Session::State::Together && t.b.state() == Session::State::Together);
     CHECK(t.a.theirs().hero == "monk" && t.b.theirs().hero == "oni" && t.b.rules().stage == "temple");
     CHECK(t.a.ping() > 0.07 && t.a.ping() < 0.14);

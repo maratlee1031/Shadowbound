@@ -86,7 +86,7 @@ void ASDOnlineDesk::Show(EMode InMode)
 	{
 	case EMode::Fight: Words->Set(FString(), FString(), {}); break;
 	case EMode::Asking:
-		Words->Set(TEXT("ONLINE"), TEXT("The fight goes on."), {FChoice(TEXT("stay"), TEXT("Back to the fight")), FChoice(TEXT("leave"), TEXT("Leave the match"))});
+		Words->Set(TEXT("ONLINE"), TEXT("The fight goes on."), {FChoice(TEXT("stay"), TEXT("Back to the fight")), FChoice(TEXT("settings"), TEXT("Settings")), FChoice(TEXT("leave"), TEXT("Leave the match"))});
 		break;
 	case EMode::Result:
 		Words->Set(Outcome, Score, {FChoice(TEXT("again"), TEXT("Fight again")), FChoice(TEXT("room"), TEXT("Back to the room")), FChoice(TEXT("leave"), TEXT("Leave the room"))});
@@ -127,6 +127,10 @@ void ASDOnlineDesk::Choose(const FString& What)
 	{
 		GI->TitlePage = TEXT("online");
 		MainMenu();
+	}
+	else if (What == TEXT("settings"))
+	{
+		OpenSettings();
 	}
 	else if (What == TEXT("leave"))
 	{

@@ -91,6 +91,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USDStoryTalk> Talk;      // ... while it is up
 	UPROPERTY(Transient)
+	TObjectPtr<class USDGauntletCard> Card;   // the gauntlet: the rival and its powers, before the fight
+	UPROPERTY(Transient)
 	TObjectPtr<ASDStoryReel> Reel;      // the films being shown
 	UPROPERTY(Transient)
 	TObjectPtr<ASDStoryReel> Cue;       // the film this fight cuts to, ready from the start (CutToReel)

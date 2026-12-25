@@ -18,6 +18,7 @@ namespace
 void USDHealthBar::Show(const FSDFighterStatus& Fighter)
 {
 	Name = Fighter.Name.ToUpper();
+	Player = Fighter.Player;
 	bDazed = Fighter.bDazed;
 	Points = Fighter.Health;
 	MaxPoints = Fighter.MaxHealth;
@@ -41,7 +42,12 @@ void USDHealthBar::Show(const FSDFighterStatus& Fighter)
 	else if (Now > Health)
 	{
 		// a new round (or the training dummy refilled): no stretch
-		Trail = Now;
+		Trail = FMath::Max(Now, Now - Health < kBigBlow ? Trail : 0.f);
+		if (Now - Health < kBigBlow)
+		{
+			Before = Won > 0.4f ? Before : Health;
+			Won = 1.f;
+		}
 	}
 	Health = Now;
 }
@@ -50,6 +56,7 @@ void USDHealthBar::Advance(float DeltaSeconds)
 {
 	Time += DeltaSeconds;
 	Flash = FMath::Max(0.f, Flash - DeltaSeconds * 6.f);
+	Won = FMath::Max(0.f, Won - DeltaSeconds * 1.4f);
 	Shake = FMath::Max(0.f, Shake - DeltaSeconds * 3.f);
 	// a quick rattle that dies away
 	Jolt = Shake > 0.f ? FVector2D(FMath::Sin(Time * 71.f), FMath::Sin(Time * 53.f + 1.f) * 0.6f) * 7.f * Shake * Shake : FVector2D::ZeroVector;
@@ -146,6 +153,13 @@ void USDHealthBar::Draw(const FSDHudCanvas& C) const
 	Fill(Health, 1.f, 2.f, Shine, 12);
 	Fill(Health, kBarHeight * 0.55f, kBarHeight * 0.45f, Shade(Body, 0.88f), 12);
 	Fill(Health, kBarHeight - 2.f, 2.f, Shade(Body, 0.62f), 13);
+	if (Won > 0.f && Before < Health)
+	{
+		// (the bar is nearly white itself: the light stands out over its top and foot, and is never too narrow to see)
+		const float From = FMath::Min(Before, Health - 12.f / Inner), Halo = 5.f / Inner;
+		Span(Health + Halo, From - Halo, -7.f, kBarHeight + 14.f, FLinearColor(1.f, 0.35f, 0.25f, 0.4f * Won), 18);
+		Span(Health, From, -4.f, kBarHeight + 8.f, FLinearColor(1.f, 1.f, 1.f, Won), 19);
+	}
 	// fine marks across it every tenth, faint, so its length reads at a glance
 	for (int32 k = 1; k < 10; ++k)
 	{
@@ -176,6 +190,11 @@ void USDHealthBar::Draw(const FSDHudCanvas& C) const
 	const float NameX = Side == 0 ? BarX + 6.f + NameInset : BarX + W - 6.f - NameInset;
 	const FLinearColor NameColor = bDazed ? Srgb(255, 90, 50) : FLinearColor::White;
 	C.ShadowText(Name, Font(24), FVector2D(NameX, Below), NameColor, FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 2.f);
+	if (!Player.IsEmpty())
+	{
+		const float After = float(C.Measure(Name, Font(24)).X) + 16.f;
+		C.ShadowText(Player, Font(17), FVector2D(NameX + (Side == 0 ? After : -After), Below + 7.f), Srgb(240, 208, 146), FVector2D(Side == 0 ? 0.f : 1.f, 0.f), 1.5f);
+	}
 	const FString Numbers = FString::Printf(TEXT("%d / %d"), FMath::Max(0, Points), MaxPoints);
 	C.ShadowText(Numbers, Font(14, false), FVector2D(Side == 0 ? BarX + W - 6.f : BarX + 6.f, Below), FLinearColor(1.f, 1.f, 1.f, 0.85f),
 		FVector2D(Side == 0 ? 1.f : 0.f, 0.f), 1.5f);

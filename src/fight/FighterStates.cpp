@@ -256,7 +256,8 @@ void NeutralState::update(Fighter& f) {
         }
     }
     if (f.dashTap() != 0 && !(f.dashTap() > 0 ? d.move.dash : d.move.backdash).clip.empty()) {
-        f.setState(std::make_unique<DashState>(f.dashTap() > 0));
+        if (f.dashTap() > 0 && f.blinks()) f.setState(std::make_unique<BlinkState>());
+        else f.setState(std::make_unique<DashState>(f.dashTap() > 0));
         return;
     }
     if (f.holding(kBlock)) {
@@ -840,6 +841,22 @@ void DashState::update(Fighter& f) {
         }
     }
     if (frame_ >= frames) f.setState(std::make_unique<NeutralState>());
+}
+
+// ---------------------------------------------------------------- BlinkState
+
+void BlinkState::enter(Fighter& f) {
+    f.blinked();
+    const AnimRef& a = f.data().move.dash;
+    f.play(a.clip, a.from, 2);
+}
+
+void BlinkState::update(Fighter& f) {
+    const AnimRef& a = f.data().move.dash;
+    ++frame_;
+    f.pose(a.from + (a.to - a.from) * std::min(1.0, static_cast<double>(frame_) / kFree));
+    if (frame_ == kBack) f.comesBack();
+    if (frame_ >= kFree) f.setState(std::make_unique<NeutralState>());
 }
 
 // ---------------------------------------------------------------- BlockstunState
