@@ -4,7 +4,7 @@
 
 ![A fight in the DOJO](docs/media/fight.gif)
 
-**[Get it on itch.io](https://maratlee1031.itch.io/shadowbound)** · free · Windows, 64-bit
+**[Get it on itch.io](https://maratlee1031.itch.io/shadowbound)** or **[from GitHub](https://github.com/maratlee1031/Shadowbound/releases/latest)** · free · Windows, 64-bit
 
 > The game shows a lot of blood and dismemberment. It is for adults.
 
@@ -94,9 +94,20 @@ Xbox-style, PlayStation and Switch 2 controllers work. Every button can be chang
 
 ## Install
 
+The same game is in two places. Take whichever is faster for you; players of both can fight each other online.
+
+**From itch.io**
+
 1. Open the [game's page on itch.io](https://maratlee1031.itch.io/shadowbound).
 2. Best: install it with the free [itch app](https://itch.io/app). It keeps the game up to date and downloads only what has
    changed. Or download the zip, unpack it and start `Shadowbound.exe`.
+
+**From GitHub**
+
+1. Open the [latest release](https://github.com/maratlee1031/Shadowbound/releases/latest) and download only `install.bat`, into an empty folder.
+2. Double-click it. It downloads the game, joins its parts and unpacks it. If the download breaks off, start it again and it
+   goes on from there.
+3. Start `Shadowbound.exe` in the new `Shadowbound` folder. This copy does not update itself.
 
 If Windows shows "Windows protected your PC", choose **More info → Run anyway** (the files are not signed).
 
@@ -104,7 +115,7 @@ If Windows shows "Windows protected your PC", choose **More info → Run anyway*
 |---|---|
 | Windows | 10 or 11, 64-bit |
 | Graphics card | DirectX 12 with Shader Model 6 |
-| Disk space | about 12 GB |
+| Disk space | about 8 GB, and 15 GB while it is being installed |
 | To play with | a keyboard, or up to two controllers |
 
 ## How it is written

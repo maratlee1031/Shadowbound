@@ -292,6 +292,10 @@ Most assets are loaded by name, so Unreal's packager would not find them, while 
 every pack on disk. `FSDCookList` asks the same `KombatLibrary` what the six fighters need and packs exactly that. `FSDFiles` hides
 where the data files are: the repository in the editor, beside the program in the packed game.
 
+The stages' textures are finer than any camera of the game can show. `FSDTextureUse` notes how fine a texture each screen really
+asks for, `Tools/limit_textures.py` turns those notes into `data/texture_limits.json`, and `FSDTextureLimits` leaves the finer
+layers out of the package. The layers that stay are untouched, so the picture is the same at 4K: 11 GB became 7.
+
 ---
 
 ## Principles and patterns at a glance

@@ -55,6 +55,15 @@ FSDCookList::FSDCookList()
 
 void FSDCookList::Add(const FString& Path)
 {
+	// the places of the story, which is not in the menu any more, stay on this computer: 1.2 GB
+	static const TCHAR* const kLeftOut[] = {TEXT("/Game/ASIAN_Cave/MAPS/"), TEXT("/Game/ForestSet/")};
+	for (const TCHAR* Folder : kLeftOut)
+	{
+		if (Path.StartsWith(Folder))
+		{
+			return;
+		}
+	}
 	const FString Package = FPackageName::ObjectPathToPackageName(Path);
 	if (!Package.IsEmpty() && FPackageName::DoesPackageExist(Package))
 	{
