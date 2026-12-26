@@ -116,6 +116,9 @@ work together, the object-oriented design behind it, the tests, how to build it 
 ## Credits
 
 - Characters, animations, effects and maps: packs from Fab and Epic's Paragon, used under their licences.
+- BLOOD MOON GARDEN: ["KCISA - Yun Seon-do Garden: Seyeonjeong"](https://www.fab.com/listings/1b218798-b574-4353-82a7-0ae8bc253ff9) by the
+  Korea Culture Information Service Agency (KCISA), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), lit anew as a
+  night under a red moon.
 - SHURA's fox mask: "Golden Kitsune Mask" by TavisMelancholy,
   https://sketchfab.com/3d-models/golden-kitsune-mask-a7d01a71fc574f40b4e7859eedc8be6c (Sketchfab Free Standard licence),
   reshaped to his face and recoloured. His black and gold katana and its scabbard are our own
@@ -126,5 +129,14 @@ work together, the object-oriented design behind it, the tests, how to build it 
   [joycon2-connector](https://github.com/Misaka10571/joycon2-connector) by Misaka10571, MIT licence, Copyright (c) 2025 Frano.
 - Music in the fights: "Incantation", "Desperation" and "Penumbra" by Scott Buckley, https://www.scottbuckley.com.au,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), slowed down, darkened and with a drum beat of our own; the temple
-  stage's from https://opengameart.org (CC0). What is said over an execution: voices made with https://elevenlabs.io.
+  stage's is "Boss_Koto" by G_P, https://opengameart.org (CC0).
+- Other music in the game's files, shortened: "The Summoning", "Juggernaut" and "A Dragon's Lullaby" by Scott Buckley and
+  "Samurai" by TAD, https://opengameart.org/content/samurai (all CC BY 4.0); "Drums of Dawn" by Tomasz Kucza,
+  https://opengameart.org/content/drums-of-dawn, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); "Battle
+  Percussions" by Valerio Pellegri, https://valeriopellegri.itch.io/battlepercussions; two pieces by Tozan (CC0).
+- Sounds: mixed by us from CC0 recordings on https://opengameart.org, among them those of Ben Jaszczak and Brian Nelson,
+  StarNinjas, qubodup, rubberduck, TinyWorlds and Kenney. Voices and a few sounds were made with https://elevenlabs.io.
+- The controllers on the Controls page: TheHoodieGuy02, https://opengameart.org (CC0).
 - The big words (ROUND, FIGHT, the names) are our own letters, drawn by `tools/make_lettering.py`.
+- Shadowbound uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of
+  America and elsewhere. Unreal® Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
