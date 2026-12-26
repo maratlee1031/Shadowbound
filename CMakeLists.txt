@@ -27,6 +27,9 @@ add_library(sd_core
   src/story/Gauntlet.cpp
   src/story/StoryProgress.cpp
   src/story/PlayerRecord.cpp
+  src/story/Trophies.cpp
+  src/story/Board.cpp
+  src/story/Friends.cpp
   src/story/Cutscene.cpp
   src/story/FilmTask.cpp
   src/story/Speech.cpp
@@ -39,7 +42,7 @@ add_library(sd_core
 target_include_directories(sd_core PUBLIC src)
 
 enable_testing()
-add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp tests/test_move_guide.cpp tests/test_story.cpp tests/test_record.cpp tests/test_gauntlet.cpp tests/test_net.cpp tests/test_sound.cpp tests/test_cutscene.cpp tests/test_speech.cpp)
+add_executable(core_tests tests/main.cpp tests/test_json.cpp tests/test_fight.cpp tests/test_fight_systems.cpp tests/test_cpu.cpp tests/test_move_guide.cpp tests/test_story.cpp tests/test_record.cpp tests/test_board.cpp tests/test_friends.cpp tests/test_gauntlet.cpp tests/test_net.cpp tests/test_sound.cpp tests/test_cutscene.cpp tests/test_speech.cpp)
 target_link_libraries(core_tests PRIVATE sd_core)
 target_compile_definitions(core_tests PRIVATE SD_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(NAME core_tests COMMAND core_tests)

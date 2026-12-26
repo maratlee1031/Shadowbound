@@ -5,10 +5,14 @@
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "SDClearView.h"
 #include "SDFaceLight.h"
+#include "SDFilmFx.h"
+#include "SDSeeThrough.h"
 
 class APointLight;
+class ASDCutBody;
 class ASDCutHead;
 class ASDFighterActor;
+class ASDGoreBits;
 class UCameraComponent;
 
 // An execution filmed as a film is: shot after shot, each with its own place, lens, focus and speed (slow motion),
@@ -41,6 +45,8 @@ public:
 	void SetLamps(float Strength) { LampStrength = Strength; }
 	// how much brighter its whole picture is made on this stage (FSDPlace::FilmLift)
 	void SetLift(float By) { Lift = FMath::Max(0.1f, By); }
+	// who the two are: each is edged in its own colour (data/showcase.json)
+	void SetFighters(const FString& Killer, const FString& Victim) { Ids[0] = Killer; Ids[1] = Victim; }
 	double Elapsed() const { return Time; }
 	// lit by its own hard lights in the dark: a white picture on a blow would only glare there
 	bool IsDark() const { return IsOn() && Now().Key > 0.0; }
@@ -49,12 +55,21 @@ public:
 	double PoseTime() const;
 	// what is to be heard since it was last asked (the film's "sounds": a sound's name and the second of the film it comes at)
 	TArray<FString> TakeSounds();
+	// it says itself when the last blow lands (the sound "last_blow"): what is seen of it is staged, and the fight under it
+	// has it at another time
+	bool HasOwnBlow() const { return bOwnBlow; }
 	// how fast the fight plays now
 	double Speed() const;
+	// the two stand where the fight has them: whoever is on a blade is brought onto it (before anything looks for their
+	// bones: the blood, the camera)
+	void Hold(ASDFighterActor& Killer, ASDFighterActor& Victim, double Side, double ClipTime);
 	// one rendered frame: ClipTime is the killer's, in the fight
 	void Advance(float DeltaSeconds, double ClipTime);
 	// where the camera is now. Side: the way the killer faces (+1 or -1)
 	void View(ASDFighterActor& Killer, ASDFighterActor& Victim, double Side, float DeltaSeconds, FVector& Loc, FRotator& Rot);
+	// its last picture goes on into the winner's (USDWinShot): only what it has left behind is still its own (the blood that
+	// flies, the pieces, what stands before the camera), and its lights go down (Left: 1 .. 0)
+	void Leave(ASDFighterActor& Killer, ASDFighterActor& Victim, double Side, float DeltaSeconds, double Left, const FVector& Loc, const FRotator& Rot, const FVector& Look, float Fov);
 	// the camera's lens as this shot has it, and the film's wide picture and look; Undress: all as before
 	void Dress(UCameraComponent& Camera) const;
 	static void Undress(UCameraComponent& Camera);
@@ -101,7 +116,16 @@ private:
 		double VictimFrom = 0.0;
 		FRange VictimRate{1.0, 1.0};
 		FRange KillerAt{-250.0, -250.0}, VictimAt{250.0, 250.0};
+		// staged: the victim's bone ("through_bone") is on the killer's right arm, its hand so many cm out behind it ("through");
+		// and then: it stays where that left it ("stays"), and sinks back onto its feet
+		bool bThrough = false, bStays = false;
+		FRange Through;
+		FString ThroughBone;
 		bool bKeep = false;          // the same camera goes on: no cut, the focus travels
+		double Glide = 0.0;          // how softly it goes on to what this shot looks at (1/s; 0: at once)
+		// lit as the winner is shown (FSDHeroShot): half of a face lit from the far side of the camera, the other half dark
+		// and edged in its own colour, wherever the camera goes; the stage as dark as there
+		bool bHero = false;
 		bool bBust = false;          // on the two: from the belly up is enough, so the camera may stand nearer
 	};
 	const FShot& Now() const { return Shots[Current]; }
@@ -116,23 +140,73 @@ private:
 	float LampStrength = 1.f;
 	float Lift = 1.f;
 	double Whole = 0.0;          // seconds all its staged shots run
-	void Light(ASDFighterActor& Killer, ASDFighterActor& Victim);
+	void Light(ASDFighterActor& Killer, ASDFighterActor& Victim, double Side, double Left = 1.0);
+	void ReadHolds(const class FJsonObject& Film, const FString& Clip);   // its pins and reaches
 	void CutHead(ASDFighterActor& Victim, double Side, double Seconds);
+	void CutBody(ASDFighterActor& Victim, double Side, double Seconds);
+	void MakeHole(ASDFighterActor& Killer, ASDFighterActor& Victim, double Side);
+	// what has burst before them is all over the killer ("stain": when, which bone, cm before it and above it, how wide and how
+	// high to either side, how far down it runs)
+	void Stain(ASDFighterActor& Killer);
+	double StainAt = -1.0;
+	FName StainBone;
+	FVector2D StainOff = FVector2D::ZeroVector;
+	FVector StainSize = FVector::ZeroVector;
+	bool bOwnBlow = false;
+	double HoleAt = -1.0, HoleSize = 8.0;      // a fist goes through a body ("hole": when, its half width in cm, the bone it is at)
+	FName HoleBone;
+	FVector Stood = FVector::ZeroVector;       // where the arm that is through it holds the victim
+	FName Fist;                                // ... which hand that is
+	double Raised = 0.0;                       // ... and how far off the floor its owner stands for it
+	// A blade and the body it is in belong together, whatever the clips of the two have them do: between two moments of the
+	// clip the victim is moved so that its bone is on the blade, so far along it ("at": [[time, 0 the hilt .. 1 the tip], ..])
+	struct FPin
+	{
+		double From = 0.0, To = 0.0, In = 0.1, Out = 0.1;   // (coming on before From, letting go after To)
+		FName Bone;
+		FString Blade;                 // "r", "l": in this hand; empty: the middle of all
+		TArray<FVector2D> At;
+		FVector By = FVector::ZeroVector;   // cm besides (on, to its right, up); without "at" only this
+		bool bFlat = false;            // only along the floor
+	};
+	void Pin(ASDFighterActor& Killer, ASDFighterActor& Victim, double Side);
+	TArray<FPin> Pins;
+	FVector Shifted = FVector::ZeroVector, ShiftedTo = FVector::ZeroVector;   // how far the victim stands off its own place
+	FString Ids[2];
 
 	FSDFaceLight Lights[2];       // the killer's, the victim's
 	TWeakObjectPtr<AActor> Lamps; // what they hang on
 	TWeakObjectPtr<AActor> Reached[2];
 	TWeakObjectPtr<ASDCutHead> Head;
+	TWeakObjectPtr<ASDCutBody> Halves;
+	FVector Mouth = FVector::ZeroVector;       // the middle of the hole, to its bone (a shot can look at it: "bone": "hole")
+	TWeakObjectPtr<ASDGoreBits> Torn;          // the pieces out of a hole
+	double BodyCut = -1.0;                     // the clip's time it is cut through the waist (below 0: it is not)
+	FVector BodyParts = FVector(-60.0, 14.0, 24.0);   // its legs then: cm on, cm towards the camera, degrees round
+	double HeadBursts = -1.0;                  // ... the head is crushed, or bursts
+	FVector BurstWay = FVector(260.0, 60.0, 320.0);   // cm/s: on, towards the camera, up
+	FSDFilmFx Fx;         // the simulated blood it plays
 	FSDClearView Clear;   // what of the place stands before the camera
+	FSDSeeThrough Through;   // ... and behind a body with a hole in it
 	bool bCleared = false;
 	double FallsAt = -1.0;
 	double HeadCut = -1.0, HeadFalls = -1.0;   // the clip's times (below 0: no head is cut)
 	FVector HeadFlies = FVector::ZeroVector;   // cm/s (nothing: it slides off the neck by itself)
 	double LiftFrom = 0.0, LiftTo = -1.0, LiftBy = 0.0;   // the killer raised so far (cm) between these times: the blade at the neck
 	double Colour = 1.0;          // how much of the colours is left
+	// the blow that ends it: the picture is burnt out white for a moment ("flash": the clip's time of it)
+	double FlashAt = -1.0;
+	float Flash = 0.f;            // what is left of that
 	double HeadClock = 0.0;
 	TArray<FShot> Shots;
-	TArray<TPair<double, FString>> Sounds;   // still to come
+	// still to come: seconds into the film ("at"), or a moment of the clip however slowly it is shown ("beat")
+	struct FHeard
+	{
+		double At = 0.0;
+		bool bBeat = false;
+		FString Play;
+	};
+	TArray<FHeard> Sounds;
 	double Ends = 0.0;         // the clip's time the last shot is through at
 	int32 Current = 0;
 	int32 Seen = -1;           // the shot the last picture was of

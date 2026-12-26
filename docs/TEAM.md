@@ -15,8 +15,8 @@ Each screen is a map under `/Game/SD/Maps/` with its own GameMode. Screens are c
 
 | Area | Owner | Scope | Files and maps | Design |
 |---|---|---|---|---|
-| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDKillFilm.*` (`data/films.json`), `SDAfterimage.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDStageWarmup.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDBlade.*`, `SDWeaponGlow.*`, `SDSwingTrail.*`, `SDAnimInstance.*`, `SDFootPlant.*`, `SDHandGrip.*`, `SDRetargetLook.*`, `SDBoostAura.*`, `SDBloodBurst.*`, `SDShockwave.*`, `SDFightStage.*`, `SDPlaceStage.*`, `SDMovePair.*`, `SDPhotoGameMode.*`, the packing (`SDFiles.*`, `SDCookList.*`, `Shadowbound.Build.cs`), the move lessons (`src/fight/MoveGuide.*`, `tests/test_move_guide.cpp`, `SDMoveCoach.*`, `SDMovePicker.*`, `SDPadLesson.*`), the powers and the gauntlet, "Conquest" on the screen (`src/fight/Power.*`, `src/story/Gauntlet.*`, `tests/test_gauntlet.cpp`, `SDGauntlet.*`, `SDGauntletPage.*`, `SDGauntletCard.*`, `SDGauntletResult.*`, `SDPowerFx.*`, `SDPowerMarks.*`), map `Arena` | State pattern for fighter states; each power is a class of its own (`ThunderPower`, `LeechPower`, `BlinkPower` from `Power`) that a fighter is given a list of; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
-| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDFightMenu.*` (`SDPauseMenu.*`, `SDResultMenu.*`), `SDLoadingScreen.*`, `SDLoadingRing.*`, `SDPreload.*`, `SDSelectStrip.*` (`SDLevelPicker.*`, `SDStagePicker.*`), `SDEmblemColumn.*`, `SDShowcaseFighter.*`, `SDMenuGameMode.*`, `SDTitlePage.*` (`SDTitleMenuPage.*`, `SDControlsPage.*`, `SDProfilePage.*`, `SDProfileSheet.*`, `SDPicturePage.*`, `SDPhoto.*`, `SDNamePage.*`), what each player has done (`src/story/PlayerRecord.*`, `tests/test_record.cpp`, `SDProfile.*`), `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
+| Fight core | 李允翔 | moves, hit detection, supers, finisher, cinematic camera, effects | `src/fight/*`, `data/kombat*.json`, `SDFightGameMode.*` (puts the parts together), `SDFightPart.*`, `SDFightCamera.*`, `SDFightFx.*`, `SDIntroShot.*`, `SDKillFilm.*` (`data/films.json`), `SDAfterimage.*`, `SDInputSources.*`, `SDArenaStage.*`, `SDStageWarmup.*`, `SDScriptedRun.*`, `SDFighterActor.*`, `SDBlade.*`, `SDWeaponGlow.*`, `SDSwingTrail.*`, `SDAnimInstance.*`, `SDFootPlant.*`, `SDHandGrip.*`, `SDRetargetLook.*`, `SDBoostAura.*`, `SDBloodBurst.*`, `SDCutBody.*`, `SDGoreBits.*`, `SDShockwave.*`, `SDFightStage.*`, `SDPlaceStage.*`, `SDMovePair.*`, `SDPhotoGameMode.*`, the packing (`SDFiles.*`, `SDCookList.*`, `Shadowbound.Build.cs`), the move lessons (`src/fight/MoveGuide.*`, `tests/test_move_guide.cpp`, `SDMoveCoach.*`, `SDMovePicker.*`, `SDPadLesson.*`), the powers and the gauntlet, "Conquest" on the screen (`src/fight/Power.*`, `src/story/Gauntlet.*`, `tests/test_gauntlet.cpp`, `SDGauntlet.*`, `SDGauntletPage.*`, `SDGauntletCard.*`, `SDGauntletResult.*`, `SDPowerFx.*`, `SDPowerMarks.*`), map `Arena` | State pattern for fighter states; each power is a class of its own (`ThunderPower`, `LeechPower`, `BlinkPower` from `Power`) that a fighter is given a list of; data-driven moves; each side's controls are an `InputSource` (Strategy); the camera and the effects listen to the fight (Observer); each part of the picture is a `USDFightPart` component |
+| Screens | 鄭宇辰 | title, character select, result, pause menu | `SDTitleGameMode.*`, `SDSelectGameMode.*`, `SDFightMenu.*` (`SDPauseMenu.*`, `SDResultMenu.*`), `SDLoadingScreen.*`, `SDLoadingRing.*`, `SDPreload.*`, `SDSelectStrip.*` (`SDLevelPicker.*`, `SDStagePicker.*`), `SDEmblemColumn.*`, `SDShowcaseFighter.*`, `SDMenuGameMode.*`, `SDTitlePage.*` (`SDTitleMenuPage.*`, `SDControlsPage.*`, `SDProfilePage.*`, `SDProfileSheet.*`, `SDPicturePage.*`, `SDPhoto.*`, `SDNamePage.*`), what each player has done (`src/story/PlayerRecord.*`, `src/story/Trophies.*`, `src/story/Board.*`, `tests/test_record.cpp`, `tests/test_board.cpp`, `SDProfile.*`, `SDTrophyPage.*`, `SDTrophyLook.*`, `SDLeaderboard.*`), `SDScreenWidget.*` and the screen widgets; maps `Title`, `Select` | Screen widgets derive from `USDScreenWidget`, which handles move / confirm / back |
 | Fight HUD | 黃雋諺 | health and meter bars, combo counter, rounds and timer, round announcements, sound | `SDHUD.*`, `SDFightHUDWidget.*`, `SDHudPart.*`, `SDHealthBar.*`, `SDMeterBar.*`, `SDComboCounter.*`, `SDRoundClock.*`, `SDPortrait.*`, `SDPortraitStudio.*`, `SDRoundManager.*`, `SDAnnouncer.*`, `SDSubtitle.*` (what a fighter says, `words` in `data/sounds.json`), `SDLettering.*` (`tools/make_lettering.py`), `SDWordBoard.*`, `SDFateStage.*` | Observer pattern via `ISDFightObserver`; every HUD piece derives from `USDHudPart` |
 | CPU opponent | 鄭宇辰 | easy / normal / hard AI | `src/fight/CpuController.*`, `tests/test_cpu.cpp` | Strategy pattern via `InputSource` |
 
@@ -140,10 +140,8 @@ them. Only capitals and 0-3 are there; a word with anything else in it is drawn 
 `M_BoostAura` shows only the rim. The body marks its own pixels in the custom depth's stencil (10 left, 11 right), and
 nothing is drawn over them, so it keeps its colours. The colour is `"glow"` in `data/showcase.json`.
 A blow has no flash, only small, strong ripples of bent air (`ASDShockwave`, `M_Shockwave`). The fight's
-blood is our own (see Blood). An execution bleeds the pack's liquid blood as well:
-`ASDBloodBurst`, simulated, from the BloodFX_Alembic pack; how much is in its table `Of`, and its dark wet colour is
-`M_ExecutionBlood` (`Tools/make_blood_material.py`). Neither pack is in git; without
-them plain drops stand in. An execution's last
+blood is our own (see Blood). An execution bleeds simulated blood as well (`FSDFilmFx`); its dark wet colour is
+`M_ExecutionBlood` (`Tools/make_blood_material.py`). An execution's last
 blow (`FightEvent::last`) also flashes the whole picture black and white (`USDFightFx::FlashFrames`, the Vefects pack's
 impact frames, not in git either).
 
@@ -201,20 +199,32 @@ lamps is faster without (an unfinished building we tried: 110 against 90). The s
 
 `data/films.json` gives an execution its own film, by the killer's clip: a list of shots, each from one moment of the
 clip (`from`, in seconds) to the next, with what it looks at (`who`, `bone`, `up`), from where (`yaw`, `pitch`, `far`),
-the lens (`fov`, `blur`, `focus`, `light`) and the speed (slow motion). A pair of numbers goes from the first to the
+the lens (`fov`, `blur`, `focus`, `light`) and the speed (below 1 slow motion, up to 3 faster). A pair of numbers goes from the first to the
 second over the shot. A first shot with `hold` stays that many
 seconds on the killer's face before the clip starts: no blow lands meanwhile. The file is read each time, so a film can be changed while the game runs. `FSDKillFilm` plays it
 for `USDFightCamera`; an execution with no film has the plain three cuts.
 A film has three to five shots, nearly all of both fighters (`who`: `both`): a cut only where the action turns, and
 between two cuts the camera travels round them (`keep`: the next shot goes on from this one). `bust` looks at the two
 from the hips up; the camera backs away by itself before a head would leave the picture. `head_cut`, `head_falls` and
-`head_flies` (cm/s: on past the victim, away from the camera, up) take a head off.
+`head_flies` (cm/s: on past the victim, away from the camera, up) take a head off. `pins` keep a body on a blade while it is in it,
+`reach` moves the killer's hands the last few cm to where the blade has to go in, `hero` lights a shot as the winner is lit.
+`flash` (seconds into the clip) turns the picture white for a moment: the last cut of a film that slows down before it.
+`stain` puts the victim's blood on the killer (when, on which bone, how large). A sound `last_blow` is the fight's own last blow, at
+the film's moment instead of the fight's: for a last blow shown before or after its place in the clip.
+Some recordings jump from one pose to another between two frames; `whips` in `data/kombat.json` (when, over how many frames) has the
+victim thrown round into the new pose there, and `fling` can hold the body where it is until the jump is over.
 `lit_from: -1` puts the key light on the other side, for a blade or a shield that would throw it straight into the lens.
 `FSDClearView` takes out what stands before the camera, and the lamps that hang right over the two with their light.
+When the film is over there is no cut to "WINS": `USDFightCamera::HandOver` keeps its last picture, and `GoOn` takes the camera
+from there to the winner's shot (`USDWinShot::Come`, 0 to 1) while the black above and below opens, the lights change over and the
+winner straightens up into its pose where it stands. `FSDKillFilm::Leave` looks after what the film left behind until the next round.
 
 ## Weapons and coats
 
-The weapons' materials (the katana's temper line and cord grip, the twin blades' folded steel, the knife's pattern, the
+SHURA's sword and scabbard are our own: `Tools/make_katana.py` and `Tools/make_scabbard.py` work them out point by point
+and put them in `/Game/SD/Shura`.
+
+The weapons' materials (the katana's black steel and gold temper line, the twin blades' folded steel, the knife's pattern, the
 Knight's gold knots) are made by `Tools/make_weapon_materials.py` and named by `"material"` in a prop in
 `data/kombat.json`. Coats and capes only sway: `ASDFighterActor::LetClothSwing` holds the cloth near the body
 (`kClothReach`, `kClothShare`), so that a throw can't turn a coat over its wearer's head.
@@ -230,6 +240,15 @@ thinner the faster it falls, torn where it is thin), and specks where a fine dro
 `USDBloodFloor`: how thick the blood stands in every 1.25 cm square of the stage. Where it is thicker than the floor holds, it
 runs on, so pools grow while they are fed and two that touch become one. It is drawn by one sheet, `M_BloodFloor`
 (`Tools/make_blood_floor_material.py`).
+
+A blow of an execution leaves a wound that stays: `Gash` lays `M_Gash` on the body (a cut, a stab, a burst; `Tools/make_gash_material.py`; a hole right through somebody is `M_Hole`, painted on the body itself: `Skin` puts the same body on a second time, just outside itself, so that the hole bends with the clothes; `FSDSeeThrough` films what is behind them once more without them, and that is seen in it). `Stain` paints somebody else's blood on a body the same way (`M_Spatter`; a film's `stain`)
+and `Jet` lets a stream run out of it. `ASDGoreBits` are the pieces and the raw faces of a cut (`M_Flesh`, `Tools/make_flesh_material.py`).
+`ASDCutHead` takes a head off or bursts it (`head_cut`, `head_bursts`), `ASDCutBody` parts a body at the waist (`body_cut`).
+Where a body bursts or parts, `FSDFilmFx` adds simulated blood out of two packs, slowed with the film: an execution's `fx` in
+`data/films.json` says what (`play`: a Niagara system or a geometry cache), at which moment of the clip (`at`), on which bone and how
+large. Neither pack is in git; without them `ASDBlood` bleeds alone. In a shot both are placed for (`staged`), `through` puts the
+killer's fist that many centimetres out of the victim's back, and `hole` leaves the hole it makes. A film's `sounds` come at a second of
+the film (`at`) or at a moment of the clip (`beat`).
 
 ## Powers and the gauntlet
 
@@ -253,10 +272,32 @@ A computer has one player: their name, their picture and their record (`sd::stor
 plays against them on the same computer is a guest, of whom nothing is kept. `FSDControls::HomeSide` says on which side the
 player sits: with the first pad, wherever that goes on the Choose Sides page. `FSDSettings::Called(side)` is the name a side goes by.
 
-`USDProfileSheet` paints the Profile page in one piece (its tall pictures come from `tools/make_profile_pictures.py`).
+`USDProfileSheet` paints the Profile page in one piece, over the picture of the fighter they win with most
+(`data/ui/heroes`: winners photographed in the game, `tools/make_heroes.py`).
 `USDPicturePage` changes the picture: a fighter's face, or a photo from the computer. `FSDPhoto` asks Windows for the file,
 reads it the way up the camera held it and cuts the square out; it is kept as `Saved/Photo.png`. Tests: `-sdpage=profile`,
 `-sdpage=picture`, `-sdphoto=file` (instead of the window), `-sdname=Lee`, `-sdstorysave=name` (another record and photo).
+
+## Trophies and the leaderboard
+
+`sd::story::trophies()` is the list: a name, how it is won, a rank, and a function that reads how far a `PlayerRecord` has come. Nothing
+of a trophy is saved, so a new one is one line. What a match adds to the record is counted from the fight's events (`DeedCounter`).
+`USDTrophyPage` shows them, `USDTrophyNote` tells of a new one at the end of a match, `USDNextTrophyCard` is the main menu's corner.
+
+`sd::story::Board` is the leaderboard: what a record is worth, and the lines in order; it believes nothing that others send.
+`USDLeaderboard` sends the player's line after every match and asks for the others'.
+
+## The shared database and friends
+
+`USDDatabase` is a Firebase Realtime Database, whose address is in `data/online.json` (empty: nothing is shared). Nobody signs in. Each
+computer makes up an id for its line on the leaderboard, a friend code of eight letters, and a key that is never shown; they are kept in
+`Saved/Board.json`. Everything written goes out together with `own/<id>`, the key and the server's own time. The database's rules
+(`docs/firebase_rules.json`, pasted into the Firebase console) let nobody read the keys, and take a line only from the one who began it.
+
+`sd::story::Friends` says who is a friend: two who have each added the other's code. `USDFriends` keeps the codes, tells the database once a
+minute that the game runs and in which online room the player waits, and asks for the friends'. `USDFriendsPage` (Profile, Friends) shows the
+player's own code, adds, accepts and removes, and joins a friend's room. Tests: `-sdpage=trophies`, `board`, `friends` or `friendcode`,
+`-sdboard=http://127.0.0.1:8123` (another database), `-sdstorysave=name` (another player).
 
 ## Lessons
 
@@ -273,8 +314,12 @@ opponent, or a `LessonPartner` that walks up and does what is to be defended aga
 loaded by name, which the packager can't see, so `FSDCookList` tells it: the characters that can be chosen with all their
 clips, and every `"/Game/..."` in the module's source. An asset named in any other place must be added there. `data/` goes
 along as plain files (`Shadowbound.Build.cs`); `FSDFiles` finds it in the editor and in the packed game alike.
+The `XRBase` plugin is on only because the bone crypt's map brings two example characters that call it: without it packing stops.
 
 The packed game goes on the GitHub release page, in parts under 2 GB with `install.bat`, never in git.
+`publish.bat` packs the game and sends what has changed to its page on itch.io (`publish.bat pack` only packs, to try it first;
+`publish.bat send` only sends, `publish.bat login` once on each computer). It needs `butler` and the page's address in its `PAGE` line. What the page says is in
+`docs/ITCH_PAGE.md`. Whoever installed it with the itch app gets the new version by itself.
 
 ## The dark stage
 

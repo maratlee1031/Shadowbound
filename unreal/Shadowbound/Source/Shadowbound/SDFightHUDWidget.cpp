@@ -1,5 +1,6 @@
 #include "SDFightHUDWidget.h"
 
+#include "Misc/App.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -97,6 +98,12 @@ void USDFightHUDWidget::NativeDestruct()
 void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+#if !UE_BUILD_SHIPPING
+	if (FApp::IsBenchmarking())   // (a filmed run: by its pictures' clock, or the words are gone long before they are in the game)
+	{
+		InDeltaTime = float(FApp::GetDeltaTime());
+	}
+#endif
 	if (const ISDFightHost* Host = ISDFightHost::Get(this))
 	{
 		const FSDFightStatus S = Host->GetFightStatus();

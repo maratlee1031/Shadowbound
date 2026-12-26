@@ -5,20 +5,14 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "Materials/MaterialInterface.h"
 #include "SDFateStage.h"
+#include "SDGoreBits.h"
 
 namespace
 {
 	const FName kHead(TEXT("head"));
-	const TCHAR* const kFlesh = TEXT("/Game/SD/Materials/M_Blood.M_Blood");
-	const TCHAR* const kRound = TEXT("/Engine/BasicShapes/Sphere.Sphere");
 	const FName kNeck(TEXT("neck_01"));
-	const TCHAR* const kPlain = TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial");
-	const FLinearColor kBone(0.42f, 0.33f, 0.24f);
 	constexpr double kSmall = 0.001;      // what the bones left out are shrunk to
 	constexpr double kMiddleUp = 9.0;     // cm from the neck's joint to the head's middle ...
 	constexpr double kMiddleOn = 2.0;     // ... and towards the face
@@ -43,12 +37,11 @@ namespace
 	constexpr double kKnocked = 225.0;    // ... and lying on the floor
 	// the neck is cut this far (cm) below the head's joint, where it is still as wide as a neck (measured on the six:
 	// above that its skin already goes with the jaw), but never as low as the neck's own joint
-	constexpr float kFleshDark = 0.05f;
 	constexpr double kCutDown = 6.0;
 	constexpr double kLeast = 1.5;
-	// the cut's two ends: flesh, nearly flat, and the spine in it (of the engine's 1 m sphere)
-	const FVector kFleshSize(0.112, 0.112, 0.012);
-	const FVector kSpineSize(0.032, 0.032, 0.02);
+	// the cut's two ends, nearly flat (of the engine's 1 m sphere)
+	const FVector kFleshSize(0.122, 0.114, 0.02);
+	constexpr float kLumps = 0.7f;
 }
 
 ASDCutHead::ASDCutHead()
@@ -133,25 +126,14 @@ ASDCutHead* ASDCutHead::Cut(USkeletalMeshComponent& From, double Facing)
 	Out->Gone = MoveTemp(bOfHead);
 	Out->Posed = Whole->RegisterOnBoneTransformsFinalizedDelegate(FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateUObject(Out, &ASDCutHead::TakeOff));
 	Out->TakeOff();
-	UStaticMesh* Round = LoadObject<UStaticMesh>(nullptr, kRound);
-	UMaterialInterface* Flesh = LoadObject<UMaterialInterface>(nullptr, kFlesh);
-	UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, kPlain);
-	for (int32 i = 0; Round && Flesh && Plain && i < 4; ++i)   // the neck's flesh and spine, the head's
+	for (int32 i = 0; i < 2; ++i)   // what is seen of the cut: on the neck, on the head
 	{
-		UStaticMeshComponent* End = NewObject<UStaticMeshComponent>(Out);
-		End->SetupAttachment(Out->RootComponent);
-		End->SetMobility(EComponentMobility::Movable);
-		End->SetStaticMesh(Round);
-		UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(i % 2 == 0 ? Flesh : Plain, Out);
-		Look->SetScalarParameterValue(TEXT("Dark"), kFleshDark);
-		Look->SetVectorParameterValue(TEXT("Color"), kBone);
-		End->SetMaterial(0, Look);
-		End->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		End->SetCastShadow(false);
-		End->LightingChannels = Whole->LightingChannels;
-		End->RegisterComponent();
-		End->SetHiddenInGame(true);   // (nothing of it is seen while the head is still on)
-		Out->Ends.Add(End);
+		if (UStaticMeshComponent* End = ASDGoreBits::Face(*Out, ASDGoreBits::ELook::Neck, kLumps))
+		{
+			End->SetCastShadow(false);
+			End->SetHiddenInGame(true);   // (nothing of it is seen while the head is still on)
+			Out->Ends.Add(End);
+		}
 	}
 	Out->Rest();
 	Out->Show();
@@ -200,18 +182,14 @@ void ASDCutHead::Show()
 	// the head as it stood on the neck, turned since about its middle and carried to where that is
 	const FMatrix Now = Rests * FTranslationMatrix(-RestsAt) * FQuatRotationMatrix(Turned) * FTranslationMatrix(At);
 	Head->SetWorldTransform(FTransform(Now));
-	if (Ends.Num() == 4)
+	if (Ends.Num() == 2)
 	{
+		// (the windpipe before the spine: its X to the front)
 		const FVector NeckUp = Up();
-		const FQuat NeckTurn = FQuat::FindBetweenNormals(FVector::UpVector, NeckUp);
-		const FVector Stump = Neck().TransformPosition(Joint);
 		const FVector HeadUp = Turned.RotateVector(RestsUp);
-		const FQuat HeadTurn = FQuat::FindBetweenNormals(FVector::UpVector, HeadUp);
 		const FVector Under = At + Turned.RotateVector(RestsJoint - RestsAt);
-		Ends[0]->SetWorldTransform(FTransform(NeckTurn, Stump, kFleshSize));
-		Ends[1]->SetWorldTransform(FTransform(NeckTurn, Stump + NeckUp * 0.5, kSpineSize));
-		Ends[2]->SetWorldTransform(FTransform(HeadTurn, Under, kFleshSize));
-		Ends[3]->SetWorldTransform(FTransform(HeadTurn, Under - HeadUp * 0.5, kSpineSize));
+		Ends[0]->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZX(NeckUp, FVector(Front, 0.0, 0.0)).ToQuat(), Neck().TransformPosition(Joint), kFleshSize));
+		Ends[1]->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZX(-HeadUp, Turned.RotateVector(Way)).ToQuat(), Under, kFleshSize));
 	}
 }
 
@@ -255,6 +233,32 @@ void ASDCutHead::Fly(const FVector& Off)
 	Spin = FVector::CrossProduct(FVector::UpVector, FVector(Off.X, Off.Y, 0.0).GetSafeNormal(1e-4, FVector(Front, 0.0, 0.0))) * kTumbles + RestsUp * kTumbles * 0.45;
 }
 
+void ASDCutHead::Burst(const FVector& Off)
+{
+	if (Pieces || !Body.IsValid())
+	{
+		return;
+	}
+	Rest();
+	Head->SetHiddenInGame(true);
+	for (const TWeakObjectPtr<USceneComponent>& Thing : Worn)
+	{
+		if (Thing.IsValid() && !Thing->bHiddenInGame)
+		{
+			Thing->SetHiddenInGame(true, true);
+			Hid.Add(Thing);
+		}
+	}
+	if (Ends.Num() == 2)
+	{
+		Ends[0]->SetHiddenInGame(false);
+	}
+	Pieces = GetWorld()->SpawnActor<ASDGoreBits>();
+	Pieces->Burst(RestsAt, Off, 0.75, 13, 4.2);
+	Pieces->Burst(RestsAt, Off * 1.5, 1.1, 34, 1.5);
+	Show();
+}
+
 void ASDCutHead::KeepOff(const FVector& From, const FVector& To, double Thick)
 {
 	const FVector On = FMath::ClosestPointOnSegment(At, From, To);
@@ -282,6 +286,13 @@ void ASDCutHead::Advance(double Seconds)
 {
 	if (!Body.IsValid() || Seconds <= 0.0)
 	{
+		return;
+	}
+	if (Pieces)
+	{
+		Pieces->Advance(Seconds);
+		Rest();
+		Show();
 		return;
 	}
 	const FVector Across = FVector::CrossProduct(FVector::UpVector, FVector(Front, 0.0, 0.0));   // tipping forward turns about this
@@ -367,9 +378,16 @@ void ASDCutHead::PutBack()
 			}
 		}
 	}
-	for (UStaticMeshComponent* End : Ends)
+	for (const TWeakObjectPtr<USceneComponent>& Thing : Hid)
 	{
-		End->DestroyComponent();
+		if (Thing.IsValid())
+		{
+			Thing->SetHiddenInGame(false, true);
+		}
+	}
+	if (Pieces)
+	{
+		Pieces->Destroy();
 	}
 	Destroy();
 }

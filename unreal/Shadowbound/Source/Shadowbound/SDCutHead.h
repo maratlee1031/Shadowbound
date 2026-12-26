@@ -24,7 +24,9 @@ public:
 	// Aside: the way across the stage (+1 or -1) it rolls once it is down, out from under the body that falls after it
 	void Fall(double Aside);
 	void Fly(const FVector& Off);   // struck off the neck by the blade itself, this fast (cm/s)
+	void Burst(const FVector& Way);  // crushed or shot to pieces: nothing of it is left but what flies (cm/s) and the neck
 	bool IsFalling() const { return Slid >= 0.0; }
+	bool IsBurst() const { return Pieces != nullptr; }
 	void Advance(double Seconds);
 	// the body has its head again, and this one is gone
 	void PutBack();
@@ -43,6 +45,9 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Ends;   // the dark cut itself: on the head, on the neck
 	TArray<TWeakObjectPtr<USceneComponent>> Worn;    // a hat, hair: hung on the head, gone with it and given back
+	UPROPERTY(Transient)
+	TObjectPtr<class ASDGoreBits> Pieces;            // what is left of one that burst
+	TArray<TWeakObjectPtr<USceneComponent>> Hid;     // ... and what it wore, not seen till it is given back
 	TWeakObjectPtr<USkeletalMeshComponent> Body;
 	TArray<bool> Gone;                               // of the body's bones: the head and its own
 	FDelegateHandle Posed;

@@ -87,8 +87,74 @@ void USDFightCamera::StopFilm()
 		}
 	}
 	Film.Stop();
+	bLeaving = false;
 	Focused(0.f, 0.f);
 	FSDKillFilm::Undress(*Camera->GetCameraComponent());
+}
+
+bool USDFightCamera::HandOver()
+{
+	if (!Camera || bLeaving || !Film.IsOn() || Film.IsWaiting())
+	{
+		return false;
+	}
+	bLeaving = true;
+	Left = 0.f;
+	ZoomFrames = 0;
+	Shake = Kick = 0.f;
+	for (ASDFighterActor* A : Fighters)
+	{
+		A->SetPosed(true);   // (they stay where the film has them)
+	}
+	UCameraComponent& Eye = *Camera->GetCameraComponent();
+	FPostProcessSettings& Lens = Eye.PostProcessSettings;
+	Last.Loc = Camera->GetActorLocation();
+	Last.Rot = Camera->GetActorRotation();
+	Last.Head = Fighters[FilmKiller]->Mesh->GetBoneLocation(TEXT("head"));
+	Last.Risen = FVector::ZeroVector;
+	Last.Fov = Eye.FieldOfView;
+	Last.Wide = Eye.AspectRatio;
+	Last.Sharp = Lens.DepthOfFieldFocalDistance;
+	Last.Sensor = Lens.DepthOfFieldSensorWidth;
+	Last.Edges = Lens.bOverride_VignetteIntensity ? Lens.VignetteIntensity : kEdges;
+	Last.Grain = Lens.bOverride_FilmGrainIntensity ? Lens.FilmGrainIntensity : 0.f;
+	Last.Lit = Lens.SceneColorTint.R;
+	Last.Colours = float(Lens.ColorSaturation.W);
+	Lens.bOverride_ColorGain = Lens.bOverride_ColorOffset = false;   // (the last blow's flash: long gone)
+	return true;
+}
+
+void USDFightCamera::GoOn(float DeltaSeconds, FVector& Loc, FRotator& Rot, float& Fov)
+{
+	Left += DeltaSeconds;
+	const double U = Win->Come();
+	UCameraComponent& Eye = *Camera->GetCameraComponent();
+	FPostProcessSettings& Lens = Eye.PostProcessSettings;
+	if (U < 1.0)
+	{
+		// (the film's camera was still going: it does not stop dead)
+		const double On = kRest * (1.0 - FMath::Exp(-Left / kRest));
+		// round the winner, not straight across
+		Last.Risen = FMath::VInterpTo(Last.Risen, Fighters[FilmKiller]->Mesh->GetBoneLocation(TEXT("head")) - Last.Head, DeltaSeconds, kWithHead);
+		const FVector Mid = Win->Middle(), From = Last.Loc + Last.Risen + Last.Drift * On - Mid, To = Loc - Mid;
+		const double Yaw = From.Rotation().Yaw + FMath::FindDeltaAngleDegrees(From.Rotation().Yaw, To.Rotation().Yaw) * U;
+		Loc = Mid + FRotator(0.0, Yaw, 0.0).Vector() * FMath::Lerp(From.Size2D(), To.Size2D(), U) + FVector(0.0, 0.0, FMath::Lerp(From.Z, To.Z, U));
+		Rot = FQuat::Slerp((Last.Rot + Last.Turning * On).Quaternion(), Rot.Quaternion(), U).Rotator();
+		Fov = FMath::Lerp(Last.Fov, Fov, float(U));
+	}
+	const float Share = float(U);
+	Lens.DepthOfFieldFocalDistance = FMath::Lerp(Last.Sharp, Lens.DepthOfFieldFocalDistance, Share);
+	Lens.DepthOfFieldSensorWidth = FMath::Lerp(Last.Sensor, Lens.DepthOfFieldSensorWidth, Share);
+	Lens.VignetteIntensity = FMath::Lerp(Last.Edges, Lens.VignetteIntensity, Share);
+	Lens.ColorSaturation.W = FMath::Lerp(double(Last.Colours), Lens.ColorSaturation.W, U);
+	Lens.bOverride_FilmGrainIntensity = Last.Grain > 0.f && U < 1.0;
+	Lens.FilmGrainIntensity = Last.Grain * (1.f - Share);
+	// the black above and below opens, sooner than the picture is there: whoever straightens up needs the room
+	const float Open = FMath::SmoothStep(0.f, kOpens, Left);
+	Eye.bConstrainAspectRatio = Open < 1.f;
+	Eye.AspectRatio = FMath::Lerp(Last.Wide, 16.f / 9.f, Open);
+	const int32 Winner = FilmKiller;
+	Film.Leave(*Fighters[Winner], *Fighters[1 - Winner], Fight->fighter(Winner).facing(), DeltaSeconds, 1.0 - U, Loc, Rot, Win->Middle(), Fov);
 }
 
 void USDFightCamera::Calm()
@@ -124,13 +190,17 @@ void USDFightCamera::onFightEvent(const FightEvent& E)
 		FilmKiller = E.attacker;
 		Focused(0.f, 0.f);
 		const USDStoryMode* Solo = USDStoryMode::Get(this);
+		Film.SetFighters(UTF8_TO_TCHAR(Fight->fighter(E.attacker).data().id.c_str()), UTF8_TO_TCHAR(Fight->fighter(1 - E.attacker).data().id.c_str()));
 		Film.Start(UTF8_TO_TCHAR(Fight->fighter(E.attacker).anim().clip.c_str()), Solo && Solo->IsOn() && E.attacker == 1);
 		ZoomFrames = 0;
 		return;
 	}
 	if (Film.IsOn())   // a blow of the execution: the film is knocked, hardest by the last
 	{
-		Film.Knock(E.last ? 1.f : E.hitstop > 2 ? 0.6f : 0.3f);
+		if (!E.last || !Film.HasOwnBlow())
+		{
+			Film.Knock(E.last ? 1.35f : E.hitstop > 2 ? 0.6f : 0.3f);
+		}
 		return;
 	}
 	if (E.type == FightEvent::Type::Throw)
@@ -241,6 +311,15 @@ void USDFightCamera::Focused(float In, float Away)
 	Lens.VignetteIntensity = FMath::Lerp(kEdges, kEdgesClose, In);
 }
 
+void USDFightCamera::HoldBodies()
+{
+	if (Film.IsOn() && !bLeaving && Fight && Fighters.IsValidIndex(1))
+	{
+		const sd::fight::Fighter& Killer = Fight->fighter(FilmKiller);
+		Film.Hold(*Fighters[FilmKiller], *Fighters[1 - FilmKiller], Killer.facing(), Killer.anim().time);
+	}
+}
+
 void USDFightCamera::Dim(float Lit)
 {
 	FPostProcessSettings& Look = Camera->GetCameraComponent()->PostProcessSettings;
@@ -300,7 +379,7 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 	}
 	if (Win && Win->IsOn())
 	{
-		if (Film.IsOn())
+		if (Film.IsOn() && !bLeaving)
 		{
 			Calm();
 		}
@@ -314,10 +393,18 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		}
 		Focused(1.f, Sharp);
 		Camera->GetCameraComponent()->PostProcessSettings.DepthOfFieldSensorWidth = USDWinShot::kSensor;
-		Dim(FSDHeroShot::kDim);
+		Dim(bLeaving ? FMath::Lerp(FMath::Min(Last.Lit, 0.99f), FSDHeroShot::kDim, float(Win->Come())) : FSDHeroShot::kDim);
+		if (bLeaving)
+		{
+			GoOn(DeltaSeconds, Loc, Rot, Lens);
+		}
 		Camera->GetCameraComponent()->SetFieldOfView(Lens);
 		MoveTo(Loc, Rot);
 		return;
+	}
+	if (bLeaving)   // (the winner has been seen)
+	{
+		Calm();
 	}
 	const double A = Fight->fighter(0).x(), B = Fight->fighter(1).x();
 	const double Spread = FMath::Abs(A - B);
@@ -395,6 +482,13 @@ void USDFightCamera::Update(float DeltaSeconds, bool bFollow)
 		}
 		Film.View(*Fighters[FilmKiller], *Fighters[1 - FilmKiller], Killer.facing(), DeltaSeconds, Loc, Rot);
 		Film.Dress(*Camera->GetCameraComponent());
+		if (DeltaSeconds > 0.f && FVector::Dist(Loc, Last.Loc) < 1200.0 * DeltaSeconds)   // (how fast it goes, but not across a cut)
+		{
+			Last.Drift = (Loc - Last.Loc) / DeltaSeconds;
+			Last.Turning = (Rot - Last.Rot).GetNormalized() * (1.f / DeltaSeconds);
+		}
+		Last.Loc = Loc;
+		Last.Rot = Rot;
 #if !UE_BUILD_SHIPPING
 		float Lens = Camera->GetCameraComponent()->FieldOfView;
 		TestThrowView(Loc, Rot, Lens);

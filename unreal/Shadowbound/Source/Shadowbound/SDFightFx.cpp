@@ -16,6 +16,8 @@
 #include "NiagaraSystem.h"
 #include "UObject/StrongObjectPtr.h"
 #include "SDBlood.h"
+#include "SDFilmFx.h"
+#include "SDGoreBits.h"
 #include "SDFightCamera.h"
 #include "SDFateStage.h"
 #include "SDBlade.h"
@@ -87,6 +89,8 @@ void USDFightFx::WantAll(FSDPreload& Preload)
 {
 	Preload.Want(kImpactFrames);
 	ASDBlood::WantAll(Preload);
+	FSDFilmFx::WantAll(Preload);
+	ASDGoreBits::WantAll(Preload);
 	ASDShockwave::WantAll(Preload);
 	ASDAfterimage::WantAll(Preload);
 }
@@ -214,11 +218,15 @@ void USDFightFx::onFightEvent(const FightEvent& E)
 	// the air bends round where it lands: ripples running out, more on a heavy blow, the most on a close-up. No flash
 	const bool bHard = E.heavy || (E.paired && E.hitstop > 2);   // (a throw's blows are heavy but for those of a flurry)
 	const bool Fatal = E.paired && Camera && Camera->IsFatalityPlaying();
-	if (E.closeup)
+	if (Fatal)
+	{
+		// (seen as near as a film is, it bends the whole picture)
+	}
+	else if (E.closeup)
 	{
 		ASDShockwave::Spawn(GetWorld(), At, kWaveClose, kPushClose, 0.26f);
 	}
-	else if (!Fatal || (E.last && !E.cut))   // (seen this near it bends the faces and bodies the film is about: only the last blow of bare hands)
+	else
 	{
 		ASDShockwave::Spawn(GetWorld(), At, bHard ? kWaveHeavy : kWaveLight, bHard ? kPushHeavy : kPushLight, bHard ? 0.42f : 0.32f);
 	}
@@ -312,16 +320,22 @@ void USDFightFx::Bleed(const FightEvent& E, const FVector& Wound, bool bExecutio
 	const FVector Way = FVector(Facing * (bCut ? 0.85 : 0.6), ToUs * 0.3, 0.35)
 		+ FVector(0.0, Swung.Y * 0.25, FMath::Clamp(Swung.Z, -0.5, 0.8)) * (bCut ? 0.8 : 0.4);
 	// how much: a few threads for a jab, more the harder it lands. A fist or a foot draws less than a blade
-	const double Hard = bExecution ? (E.last ? 3.0 : E.hitstop > 2 ? 2.0 : 1.2) : E.closeup ? 1.7 : E.heavy || E.paired
+	const double Hard = E.closeup ? 1.7 : E.heavy || E.paired
 		|| E.type == FightEvent::Type::Launch || E.type == FightEvent::Type::Knockdown ? 1.25 : 0.7;
 	const int32 Threads = FMath::RoundToInt((bCut ? 30.0 : 17.0) * Hard);
 	const double Speed = FMath::Clamp(Swing.Size() * 0.45, 380.0, 600.0) * (0.8 + 0.25 * Hard);
 	// out of all of the cut the blade makes, not of one point
 	const FVector Along = bCut ? FVector(0.3, 0.0, FMath::Sign(Swung.Z)).GetSafeNormal() * FMath::Min(12.0, 6.0 * Hard) : FVector::ZeroVector;
+	if (bExecution)
+	{
+		Blood->Deepen(0.5f);
+		OpenUp(E, *Body, Bone, From, Way, Swung, bCut, ToUs);
+		return;
+	}
 	Blood->Splash(From, Way, Speed, bCut ? 0.42 : 0.46, Threads, Along);
 	// the wound goes on for a moment, on the body as it moves; what runs from it falls
 	Blood->Pour(Body, Bone, Body->GetSocketTransform(Bone).InverseTransformPosition(From), FVector(Facing * 0.3, ToUs * 0.6, 0.2), 90.0, 0.5, 0.35 + 0.35 * Hard, (bCut ? 34.0 : 15.0) * Hard,
-		bExecution && E.last && bCut ? 1.6 : 0.0);
+		0.0);
 	// what a blade or a hard blow opens stays open: it runs down the body and drips from it till the round is over
 	if (bCut || Hard > 1.0)
 	{
@@ -330,16 +344,11 @@ void USDFightFx::Bleed(const FightEvent& E, const FVector& Wound, bool bExecutio
 		const FVector Open(From.X, From.Y, FMath::Abs(From.Z - Hips) < 20.0 ? Hips + 20.0 : From.Z);
 		Blood->Wound(Body, Bone, Open, FVector(-Facing * 0.5, ToUs, 0.0), float(FMath::Min(Hard, 2.0)), bCut, float(FMath::Clamp(Swung.Z, -0.9, 0.9)));
 	}
-	if (bExecution && E.last)
-	{
-		PoolUnder = Victim;
-		PoolWide = 34.f;
-	}
 	// a blade that brings one down leaves some under them too
-	else if (bCut && PoolUnder < 0 && ((E.paired && E.last) || E.type == FightEvent::Type::Knockdown))
+	if (bCut && PoolUnder < 0 && ((E.paired && E.last) || E.type == FightEvent::Type::Knockdown))
 	{
 		PoolUnder = Victim;
-		PoolWide = 16.f;
+		PoolWide = 22.f;
 	}
 	// and a blade throws off what it took along
 	FVector Tip;
@@ -347,6 +356,79 @@ void USDFightFx::Bleed(const FightEvent& E, const FVector& Wound, bool bExecutio
 	if (Blade)
 	{
 		Blood->Pour(Blade, NAME_None, Tip, FVector::DownVector, 20.0, 0.3, 0.16 + 0.05 * Hard, 40.0 * Hard);
+	}
+}
+
+void USDFightFx::OpenUp(const FightEvent& E, USkeletalMeshComponent& Body, FName Bone, const FVector& From, const FVector& Way, const FVector& Swung, bool bCut, double ToUs)
+{
+	const double Facing = Fight->fighter(E.attacker).facing();
+	const bool bHard = E.last || E.hitstop > 2;
+	const double Hard = E.last ? 1.6 : bHard ? 1.0 : 0.5;
+	const FVector In = Body.GetSocketTransform(Bone).InverseTransformPosition(From);
+	// a blade that goes the way it points is put in, else it is drawn across
+	FVector Tip;
+	UMeshComponent* Blade = bCut ? Fighters[E.attacker]->NearestBlade(From, Tip) : nullptr;
+	bool bStab = false;
+	if (Blade)
+	{
+		FVector Hilt, End;
+		FSDBlade::Ends(Blade, Hilt, End);
+		const FTransform T = Blade->GetComponentTransform();
+		bStab = FMath::Abs((T.TransformPosition(End) - T.TransformPosition(Hilt)).GetSafeNormal() | Swung) > 0.72;
+	}
+	// a fine spray the way it went, and streams that hold together: how many, how long, by how hard it was
+	Blood->Splash(From, Way, 430.0 + 170.0 * Hard, bCut ? 0.34 : 0.5, FMath::RoundToInt32((bCut ? 34.0 : 22.0) * Hard), bStab ? FVector::ZeroVector : FVector(0.0, 0.0, 6.0), 0.62f);
+	const int32 Streams = bCut ? (E.last ? 5 : bHard ? 3 : 1) : E.last ? 3 : bHard ? 1 : 0;
+	for (int32 i = 0; i < Streams; ++i)
+	{
+		const FVector Off(FMath::FRandRange(-0.35, 0.35), FMath::FRandRange(-0.35, 0.35), FMath::FRandRange(-0.1, 0.55));
+		Blood->Jet(&Body, Bone, In, FVector(Facing * (bStab ? -0.45 : 0.5), ToUs * 0.55, 0.45) + Off, FMath::FRandRange(130.0, 260.0) * (0.75 + 0.25 * Hard),
+			FMath::FRandRange(0.5, 0.9) + 0.6 * Hard, i == 0 ? 0.0 : 2.4, FMath::FRandRange(0.3f, 0.5f));
+	}
+	// the wound itself: to the camera's side of the front, where it is seen
+	const FVector Outward = FVector(-Facing * 0.75, ToUs, 0.0).GetSafeNormal();
+	const double Hips = Body.GetBoneLocation(TEXT("pelvis")).Z;
+	const FVector Inside = Body.GetBoneLocation(Bone);
+	const bool bLies = FMath::Abs(Body.GetBoneLocation(TEXT("neck_01")).Z - Hips) < 25.0;
+	FVector At = Inside + (bLies ? FVector(0.0, 0.0, 9.0) : Outward * 9.0);
+	At.Z = bLies ? At.Z : FMath::Max(FMath::Lerp(At.Z, From.Z, 0.6), Hips + 14.0);
+	if (Bone == TEXT("head") || (!bCut && !bHard))   // (a face is not opened; a head comes off or bursts: FSDKillFilm)
+	{
+		return;
+	}
+	ASDBlood::FGash Shape;
+	if (!bCut)
+	{
+		Shape.Kind = ASDBlood::FGash::Burst;
+		Shape.Long = E.last ? 8.5f : 5.f;
+		Shape.Deep = E.last ? 5.5f : 2.2f;
+		Shape.Runs = E.last ? 46.f : 24.f;
+	}
+	else if (bStab)
+	{
+		// (each beside the last ones)
+		At += FVector(FMath::FRandRange(-3.0, 3.0), FMath::FRandRange(-6.0, 6.0), FMath::FRandRange(-7.0, 7.0));
+		Shape.Kind = ASDBlood::FGash::Stab;
+		Shape.Long = E.last ? 4.6f : 3.2f;
+		Shape.Wide = E.last ? 1.7f : 1.15f;
+		Shape.Deep = 6.f;
+		Shape.Turn = FMath::FRandRange(0.9f, 1.9f);
+		Shape.Runs = 44.f;
+	}
+	else
+	{
+		Shape.Long = E.last ? 17.f : bHard ? 13.f : 9.f;
+		Shape.Wide = E.last ? 3.2f : bHard ? 2.3f : 1.5f;
+		Shape.Deep = E.last ? 6.f : 4.f;
+		Shape.Turn = float(FMath::Atan2(-Swung.Z, FMath::Max(0.25, FMath::Abs(Swung.X) + FMath::Abs(Swung.Y)))) * float(Facing * ToUs) + FMath::FRandRange(-0.15f, 0.15f);
+		Shape.Runs = 48.f;
+	}
+	Blood->Gash(&Body, Bone, At, bLies ? FVector(0.0, ToUs * 0.35, 1.0) : Outward, Shape, bStab ? 4.0 : 6.0);
+	PoolUnder = 1 - E.attacker;
+	PoolWide = E.last ? 58.f : FMath::Max(PoolWide, 30.f);
+	if (Blade)
+	{
+		Blood->Pour(Blade, NAME_None, Tip, FVector::DownVector, 20.0, 0.3, 0.5 + 0.6 * Hard, 40.0);
 	}
 }
 

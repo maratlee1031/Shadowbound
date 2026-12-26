@@ -71,12 +71,13 @@ void FSDScriptedRun::AfterFightFrame()
 		}
 		FSDPictures::Take(FString::Printf(TEXT("%s/f%04d.png"), *ShotDir, FramesRun), bWithUi);
 	}
-	if (++FramesRun >= MaxFrames)
+	++FramesRun;
+	if (bBones && (FramesRun >= MaxFrames || FramesRun % 60 == 0))   // (now and then: a match may end, and the game with it, before the last picture)
 	{
-		if (bBones)
-		{
-			FFileHelper::SaveStringToFile(BoneLines, *(ShotDir / TEXT("bones.txt")));
-		}
+		FFileHelper::SaveStringToFile(BoneLines, *(ShotDir / TEXT("bones.txt")));
+	}
+	if (FramesRun >= MaxFrames)
+	{
 		if (USDSounds* Sounds = USDSounds::Get(GWorld))
 		{
 			Sounds->EndRecording();

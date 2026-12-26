@@ -1,0 +1,47 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "own": {
+      "$who": {
+        ".write": "newData.exists() && (!data.exists() || data.child('key').val() === newData.child('key').val())",
+        ".validate": "newData.hasChildren(['key', 't'])",
+        "key": { ".validate": "newData.isString() && newData.val().length === 32" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "board": {
+      ".read": true,
+      ".indexOn": "score",
+      "$id": {
+        ".write": "newData.parent().parent().child('own').child($id).child('t').val() === now",
+        ".validate": "newData.hasChildren(['name', 'score'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "fighter": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "$number": { ".validate": "$number.matches(/^(score|wins|fights|trophies|run|executions)$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" }
+      }
+    },
+    "people": {
+      "$code": {
+        ".read": true,
+        ".write": "newData.parent().parent().child('own').child($code).child('t').val() === now",
+        ".validate": "newData.hasChildren(['name', 't'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "fighter": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "room": { ".validate": "newData.isString() && newData.val().length <= 8" },
+        "t": { ".validate": "newData.val() === now" },
+        "$number": { ".validate": "$number.matches(/^(score|wins|fights|trophies|run|executions)$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" }
+      }
+    },
+    "links": {
+      "$code": {
+        ".read": true,
+        "$from": {
+          ".write": "newData.parent().parent().parent().child('own').child($from).child('t').val() === now || newData.parent().parent().parent().child('own').child($code).child('t').val() === now",
+          ".validate": "newData.isString() && newData.val().length <= 16"
+        }
+      }
+    }
+  }
+}

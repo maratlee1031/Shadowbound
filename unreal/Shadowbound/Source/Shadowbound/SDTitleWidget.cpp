@@ -17,6 +17,8 @@
 #include "SDSettingsPage.h"
 #include "SDSidesPage.h"
 #include "SDOnlinePage.h"
+#include "SDFriends.h"
+#include "SDFriendsPage.h"
 #include "SDNamePage.h"
 #include "SDProfile.h"
 #include "SDProfilePage.h"
@@ -28,6 +30,7 @@
 #include "SDStoryPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleMenuPage.h"
+#include "SDTrophyPage.h"
 
 using namespace SDTitleLook;
 
@@ -40,7 +43,6 @@ namespace
 	constexpr double kCardRight = 58.0;
 	constexpr double kCardY = 84.0;
 	constexpr double kCardWidth = 320.0;
-	constexpr double kClockRight = kCardWidth + kCardRight + 34.0;   // (left of the card)
 	constexpr double kCardFace = 82.0;
 	const FLinearColor kCardEdge(0.75f, 0.75f, 0.77f);
 }
@@ -80,7 +82,6 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
 	Heading = AddText(Root, kGameName, MenuFont(34, true), kWhite, kTopLeft, FVector2D(kMargin, 78.0), kLeft);
 	CastChecked<UCanvasPanelSlot>(Heading->Slot)->SetZOrder(1);   // (over the shade some pages lay on the stage)
 	MenuPage = AddPage<USDTitleMenuPage>(Root);
-	BuildClock(Root);
 	BuildCard(Root);
 	ControlsPage = AddPage<USDControlsPage>(Root);
 	SettingsPage = AddPage<USDSettingsPage>(Root);
@@ -88,6 +89,9 @@ void USDTitleWidget::BuildLayout(UCanvasPanel* Whole)
 	NamePage = AddPage<USDNamePage>(Root);
 	ProfilePage = AddPage<USDProfilePage>(Root);
 	PicturePage = AddPage<USDPicturePage>(Root);
+	TrophyPage = AddPage<USDTrophyPage>(Root);
+	BoardPage = AddPage<USDBoardPage>(Root);
+	FriendsPage = AddPage<USDFriendsPage>(Root);
 	SidesPage = AddPage<USDSidesPage>(Root);
 	StoryPage = AddPage<USDStoryPage>(Root);
 	GauntletPage = AddPage<USDGauntletPage>(Root);
@@ -128,13 +132,33 @@ void USDTitleWidget::OpenPage(USDTitlePage* Page)
 	RefreshCard();
 	ChooseCard(false);
 	// (the pages about the player show all of it larger)
-	const bool bCard = Page != ProfilePage && Page != PicturePage;
+	const bool bCard = Page != ProfilePage && Page != PicturePage && Page != TrophyPage && Page != BoardPage && Page != FriendsPage;
 	for (UWidget* W : TArray<UWidget*>{CardBar, CardLineRed, CardEdge, CardFace, CardName, CardLine})
 	{
 		if (W) W->SetVisibility(bCard ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	}
-	CastChecked<UCanvasPanelSlot>(Clock->Slot)->SetPosition(FVector2D(bCard ? -kClockRight : -kMargin, kCardY));
 	Page->OnOpened();
+}
+
+void USDTitleWidget::OpenTrophies()
+{
+	OpenPage(TrophyPage);
+}
+
+void USDTitleWidget::OpenBoard()
+{
+	OpenPage(BoardPage);
+}
+
+void USDTitleWidget::OpenFriends()
+{
+	OpenPage(FriendsPage);
+}
+
+void USDTitleWidget::OpenFriendCode()
+{
+	NamePage->Ask(USDNamePage::EFor::Friend);
+	OpenPage(NamePage);
 }
 
 void USDTitleWidget::ShowMenu()
@@ -160,6 +184,7 @@ void USDTitleWidget::OpenProfile()
 
 void USDTitleWidget::OpenName()
 {
+	NamePage->Ask(USDNamePage::EFor::Name);
 	OpenPage(NamePage);
 }
 
@@ -240,6 +265,22 @@ void USDTitleWidget::OpenPageForTest(const FString& Name)
 	{
 		OpenPicture();
 	}
+	else if (Name == TEXT("trophies"))
+	{
+		OpenTrophies();
+	}
+	else if (Name == TEXT("friends"))
+	{
+		OpenFriends();
+	}
+	else if (Name == TEXT("friendcode"))
+	{
+		OpenFriendCode();
+	}
+	else if (Name == TEXT("board"))
+	{
+		OpenBoard();
+	}
 	else if (Name == TEXT("pads"))
 	{
 		OpenPads();
@@ -312,13 +353,6 @@ void USDTitleWidget::SetBlackout(float Alpha)
 	}
 }
 
-void USDTitleWidget::BuildClock(UCanvasPanel* Root)
-{
-	// the date and the time, plain, beside the card
-	Clock = AddText(Root, TEXT(""), MenuFont(17, true, 60), kWhite, FVector2D(1.0, 0.0), FVector2D(-kClockRight, kCardY), FVector2D(1.0, 0.5));
-	UpdateClock();
-}
-
 void USDTitleWidget::BuildCard(UCanvasPanel* Root)
 {
 	// a dark bar with the player's name and record, their picture over its right end
@@ -345,7 +379,10 @@ void USDTitleWidget::RefreshCard()
 	CardFace->SetBrushResourceObject(Profile->Face());
 	const int32 Wins = Profile->Record().all.wins;
 	SetText(CardName, FSDSettings::Get().Called(FSDSettings::kMe));
-	SetText(CardLine, FString::Printf(TEXT("PROFILE     %d %s"), Wins, Wins == 1 ? TEXT("WIN") : TEXT("WINS")));
+	const USDFriends* Friends = USDFriends::Get(this);
+	const int32 Asking = Friends ? Friends->Asking() : 0;
+	SetText(CardLine, Asking ? FString::Printf(TEXT("PROFILE     %d FRIEND %s"), Asking, Asking == 1 ? TEXT("REQUEST") : TEXT("REQUESTS"))
+		: FString::Printf(TEXT("PROFILE     %d %s"), Wins, Wins == 1 ? TEXT("WIN") : TEXT("WINS")));
 }
 
 void USDTitleWidget::ChooseCard(bool bChosen)
@@ -356,22 +393,6 @@ void USDTitleWidget::ChooseCard(bool bChosen)
 		CardBar->SetBrushColor(bChosen ? kDeepRed : kPanel);
 		SetTextColor(CardLine, bChosen ? kWhite : kGrey);
 	}
-}
-
-void USDTitleWidget::UpdateClock()
-{
-	// WED 3 DEC    21:34
-	static const TCHAR* Days[] = {TEXT("MON"), TEXT("TUE"), TEXT("WED"), TEXT("THU"), TEXT("FRI"), TEXT("SAT"), TEXT("SUN")};
-	static const TCHAR* Months[] = {TEXT("JAN"), TEXT("FEB"), TEXT("MAR"), TEXT("APR"), TEXT("MAY"), TEXT("JUN"),
-		TEXT("JUL"), TEXT("AUG"), TEXT("SEP"), TEXT("OCT"), TEXT("NOV"), TEXT("DEC")};
-	const FDateTime Now = FDateTime::Now();
-	if (!Clock || Now.GetMinute() == ClockMinute)
-	{
-		return;
-	}
-	ClockMinute = Now.GetMinute();
-	SetText(Clock, FString::Printf(TEXT("%s %d %s      %02d:%02d"), Days[int32(Now.GetDayOfWeek())], Now.GetDay(),
-		Months[Now.GetMonth() - 1], Now.GetHour(), Now.GetMinute()));
 }
 
 void USDTitleWidget::BuildHints(UCanvasPanel* Root)
@@ -469,7 +490,6 @@ void USDTitleWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	{
 		PressPrompt->SetRenderOpacity(0.35f + 0.65f * (0.5f + 0.5f * FMath::Cos(PressTime * 2.6f)));
 	}
-	UpdateClock();
 	for (USDTitlePage* Page : Pages)
 	{
 		Page->Update(DeltaTime, Page == Current);

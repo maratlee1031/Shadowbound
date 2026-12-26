@@ -307,7 +307,17 @@ void ASDShowcaseFighter::SetFacing(bool bFaceRight, float TurnToCamera)
 	// facing left is the mirror image of facing right (as in the fight): turning round would show the
 	// stance's back to the camera. The camera is on +Y; the models turn towards it with a negative yaw.
 	SetActorRotation(FRotator(0.0, bFaceRight ? -TurnToCamera : TurnToCamera, 0.0));
+	const bool bMirrored = (GetActorScale3D().X > 0.0) != bFaceRight;
 	SetActorScale3D(FVector(bFaceRight ? 1.0 : -1.0, 1.0, 1.0) * BodyScale);
+	if (bMirrored)
+	{
+		// made ready to draw again, or what they hold and wear is drawn inside out (see ASDFighterActor)
+		TInlineComponentArray<UMeshComponent*> Parts(this);
+		for (UMeshComponent* Part : Parts)
+		{
+			Part->MarkRenderStateDirty();
+		}
+	}
 }
 
 FVector ASDShowcaseFighter::FaceFacing() const

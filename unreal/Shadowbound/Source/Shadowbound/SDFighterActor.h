@@ -105,6 +105,12 @@ public:
 	bool BladeCrossing(double AtX, double NearZ, double Short, double& OutZ) const;
 	// what it strikes with, as it is drawn now: its fists, its feet, and of each blade in its hands a point near the end
 	void StrikingPoints(TArray<FVector>& Out) const;
+	// its long props that are seen now (a sword, two blades)
+	TArray<const class UMeshComponent*> LongProps() const;
+	// its bones as they are at this moment of the fight, not as they were in the last picture
+	void PoseNow();
+	// drawn so far (0..1) between the last two poses it was given
+	void ShowBetween(float Share);
 	// the blade whose near-end point is nearest `To`, and that point in the blade's own space (nullptr: none in its hands)
 	class UMeshComponent* NearestBlade(const FVector& To, FVector& OutTip) const;
 	// the same on any character's mesh; the prop may be a static or a skeletal mesh (nullptr: no such asset)

@@ -333,6 +333,33 @@ void ASDFighterActor::StrikingPoints(TArray<FVector>& Out) const
 	}
 }
 
+TArray<const UMeshComponent*> ASDFighterActor::LongProps() const
+{
+	TArray<const UMeshComponent*> Out;
+	for (const UMeshComponent* Blade : Blades)
+	{
+		if (Blade && Blade->IsVisible())
+		{
+			Out.Add(Blade);
+		}
+	}
+	return Out;
+}
+
+void ASDFighterActor::ShowBetween(float Share)
+{
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		Anim->SetRenderAlpha(Share);
+	}
+}
+
+void ASDFighterActor::PoseNow()
+{
+	Mesh->TickAnimation(0.f, false);
+	Mesh->RefreshBoneTransforms();
+}
+
 UMeshComponent* ASDFighterActor::NearestBlade(const FVector& To, FVector& OutTip) const
 {
 	UMeshComponent* Best = nullptr;

@@ -141,9 +141,28 @@ void USDFightSounds::Blow(const FightEvent& E)
 	}
 }
 
+void USDFightSounds::LastBlow(bool bCut)
+{
+	// (the music goes down under it: nothing is as loud as this. First: a sound just heard is not played again)
+	Quieten(0.12f, 0.05f);
+	USDSounds::Play(this, TEXT("hit_heavy"), 2.7f, 0.8f);
+	USDSounds::Play(this, bCut ? TEXT("crack") : TEXT("gore"), 2.3f, 0.85f);
+	USDSounds::Play(this, TEXT("boom"), 2.5f);
+	USDSounds::Play(this, bCut ? TEXT("cut_heavy") : TEXT("hit_heavy"));
+	USDSounds::Play(this, bCut ? TEXT("gore") : TEXT("crack"));
+}
+
 void USDFightSounds::Execute(const FightEvent& E, bool bCut)
 {
-	const bool bHard = E.last || E.hitstop > 2;
+	if (E.last)
+	{
+		if (!Camera->HasFilmOwnBlow())   // (it is heard when it is seen: see Advance)
+		{
+			LastBlow(bCut);
+		}
+		return;
+	}
+	const bool bHard = E.hitstop > 2;
 	USDSounds::Play(this, bCut ? (bHard ? TEXT("cut_heavy") : TEXT("cut_light")) : bHard ? TEXT("hit_heavy") : TEXT("hit_light"));
 	if (bHard)
 	{
@@ -152,11 +171,6 @@ void USDFightSounds::Execute(const FightEvent& E, bool bCut)
 	else if (bCut)   // (one of many stabs, each in and out again: steel and flesh, no two the same)
 	{
 		USDSounds::Play(this, TEXT("stab"), FMath::FRandRange(0.85f, 1.15f));
-	}
-	if (E.last)
-	{
-		USDSounds::Play(this, bCut ? TEXT("crack") : TEXT("gore"), 0.6f);
-		USDSounds::Play(this, TEXT("boom"), 0.8f);
 	}
 }
 
@@ -226,6 +240,11 @@ void USDFightSounds::Advance(float DeltaSeconds)
 	{
 		for (const FString& Name : Camera->TakeFilmSounds())
 		{
+			if (Name == TEXT("last_blow"))
+			{
+				LastBlow(false);
+				continue;
+			}
 			USDSounds::Play(this, *Name);
 		}
 	}

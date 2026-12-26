@@ -9,7 +9,8 @@ class UTextBlock;
 class USDProfileSheet;
 
 // The title screen's Profile page: the player this computer has, and all they have done in the game's fights (USDProfileSheet
-// paints it). From here the name and the picture are changed.
+// paints it). From here the way goes to their friends, their trophies and
+// the leaderboard, and the name and the picture are changed.
 UCLASS()
 class USDProfilePage : public USDTitlePage
 {
@@ -37,4 +38,6 @@ private:
 	TArray<TObjectPtr<UTextBlock>> Labels;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> Icons;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> Values;   // (how many friends, trophies ...)
 };

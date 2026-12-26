@@ -1,9 +1,12 @@
 // A player's record (src/story/PlayerRecord): what a match adds to it, and that it is saved and read back whole.
 #include <fstream>
 #include <iterator>
+#include <set>
 
 #include "TestFramework.h"
+#include "fight/KombatData.h"
 #include "story/PlayerRecord.h"
+#include "story/Trophies.h"
 
 using namespace sd::story;
 using sd::fight::FightEvent;
@@ -87,4 +90,65 @@ TEST("record: a file of the time there were two players") {
     CHECK_EQ(p.bestRun("monk"), 3);
     CHECK(p.last.empty());
     CHECK_EQ(PlayerRecord::parse("{\"players\": []}").all.fights, 0);
+}
+
+TEST("trophies: won by the record alone, and told once") {
+    PlayerRecord p;
+    CHECK_EQ(trophiesWon(p), 0);
+    PlayerRecord q = p;
+    q.add({"oni", "oni", "cpu", true, 9, 1, 1, 0});
+    const std::vector<const Trophy*> won = newTrophies(p, q);
+    std::string ids;
+    for (const Trophy* t : won) ids += std::string(t->id) + " ";
+    CHECK_EQ(ids, std::string("first win combo8 perfect kill mirror "));
+    CHECK_EQ(trophiesWon(q), 6);
+    CHECK_EQ(trophyPoints(q), 60);
+    CHECK(newTrophies(q, q).empty());
+}
+
+TEST("trophies: a slump, and the way out of it") {
+    PlayerRecord p;
+    for (int i = 0; i < 3; ++i) p.add({"monk", "oni", "cpu", false, 0, 0, 0, 0});
+    CHECK_EQ(p.worstStreak, 3);
+    CHECK_EQ(p.turnarounds, 0);
+    MatchDeeds m{"monk", "oni", "cpu", true, 0, 0, 0, 0};
+    m.roundsLost = 1, m.hour = 3, m.quickest = 900, m.finales = {"PA_F09", "PA_F09"};
+    p.add(m);
+    CHECK_EQ(p.turnarounds, 1);
+    CHECK_EQ(p.comebacks, 1);
+    CHECK_EQ(p.nights, 1);
+    CHECK_EQ(p.losing, 0);
+    CHECK_EQ(p.finales.at("PA_F09"), 2);
+    CHECK_EQ(PlayerRecord::parse(p.toJson()).toJson(), p.toJson());
+    std::string ids;
+    for (const Trophy& t : trophies()) ids += t.won(p) ? std::string(t.id) + " " : "";
+    CHECK_EQ(ids, std::string("first win plot behind quick burst night "));
+}
+
+TEST("trophies: each has its own name and words, and the crown wants all the others") {
+    std::set<std::string> ids, names;
+    int crowns = 0;
+    for (const Trophy& t : trophies()) {
+        ids.insert(t.id), names.insert(t.name);
+        CHECK(t.goal > 0 && *t.how);
+        if (t.rank != TrophyRank::Crown) continue;
+        ++crowns;
+        CHECK_EQ(t.goal, static_cast<int>(trophies().size()) - 1);
+    }
+    CHECK_EQ(ids.size(), trophies().size());
+    CHECK_EQ(names.size(), trophies().size());
+    CHECK_EQ(crowns, 1);
+}
+
+TEST("trophies: every execution asked for by name is one of the game's") {
+    const sd::fight::KombatLibrary lib = sd::fight::KombatLibrary::fromFiles(std::string(SD_DATA_DIR) + "/kombat.json", std::string(SD_DATA_DIR) + "/kombat_clips.json");
+    std::set<std::string> clips;
+    for (const char* id : {"oni", "twinblast", "knight", "cyborg", "murdock", "monk"})
+        for (const auto& e : lib.character(id).executions) clips.insert(e.attacker.clip);
+    CHECK_EQ(clips.size(), std::size_t(12));
+    PlayerRecord p;
+    for (const char* clip : {"C_Frank_Damage_Critical_Katana", "C_Frank_Damage_Critical_Warrior", "PA_F10", "PA_F09", "PA_Sword2_Skill03"}) CHECK(clips.count(clip) == 1);
+    for (const std::string& clip : clips) p.finales[clip] = 1;
+    for (const Trophy& t : trophies())
+        if (std::string(t.id) == "allkills") CHECK(t.won(p));
 }

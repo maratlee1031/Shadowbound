@@ -11,6 +11,7 @@ class UWidget;
 
 // The title screen's main menu. Top left: a row of tabs (Conquest, Versus, Learn; LB / RB or left / right
 // switch them) and the chosen tab's items. Bottom left: a row of icons (Controllers, Controls, Settings, Quit).
+// Bottom right: the nearest trophy and the place on the leaderboard (USDNextTrophyCard).
 // Top right: the player's card, the way to the profile (USDTitleWidget draws it). What is chosen is red.
 UCLASS()
 class USDTitleMenuPage : public USDTitlePage
@@ -20,7 +21,8 @@ class USDTitleMenuPage : public USDTitlePage
 public:
 	virtual FString Heading() const override { return SDTitleLook::kGameName; }
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
-	virtual void OnOpened() override { Refresh(); }   // (back from a page: the cursor is where it was)
+	virtual void OnOpened() override;
+	virtual void Update(float DeltaTime, bool bOpen) override;
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
@@ -39,6 +41,8 @@ private:
 	bool bOnIcons = false;   // the cursor is in the icon row, not the tab's list
 	bool bOnCard = false;    // ... or on the player's card at the top right (up from the list's first entry)
 
+	UPROPERTY(Transient)
+	TObjectPtr<class USDNextTrophyCard> Corner;   // bottom right
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> TabLabels;
 	UPROPERTY(Transient)

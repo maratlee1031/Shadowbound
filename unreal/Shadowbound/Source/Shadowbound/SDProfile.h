@@ -34,6 +34,8 @@ public:
 	void BeginRound(sd::fight::Fight& Fight) { Deeds.beginRound(Fight); }
 	// the player had this side of it, with that fighter against that one (Run: how many rivals of the gauntlet are beaten by now)
 	void EndMatch(int32 Side, const FString& Fighter, const FString& Foe, const TCHAR* Against, bool bWon, int32 Run = 0);
+	// the trophies the last match won
+	const std::vector<const sd::story::Trophy*>& Fresh() const { return New; }
 
 private:
 	void Save() const;
@@ -41,6 +43,7 @@ private:
 
 	sd::story::PlayerRecord Mine;
 	sd::story::DeedCounter Deeds;
+	std::vector<const sd::story::Trophy*> New;
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> OwnPhoto;
 	UPROPERTY(Transient)

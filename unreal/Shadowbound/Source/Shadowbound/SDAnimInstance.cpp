@@ -52,7 +52,8 @@ void USDAnimInstance::SetPose(UAnimSequence* Clip, float Time, uint32 Serial, in
 	{
 		BlendFrames = FMath::Max(BlendFrames, GetProxyOnGameThread<FSDAnimProxy>().FramesNeeded(LastSerial));
 	}
-	if (Serial != LastSerial)
+	const bool bNew = Serial != LastSerial;
+	if (bNew)
 	{
 		if (Current && InBlendFrames > 0)
 		{
@@ -93,7 +94,7 @@ void USDAnimInstance::SetPose(UAnimSequence* Clip, float Time, uint32 Serial, in
 			HeightSince = 1.f;
 		}
 	}
-	StepPrevTime = (Serial == LastSerial && Clip == Current) ? CurrentTime : Time;
+	StepPrevTime = !bNew && Clip == Current ? CurrentTime : Time;   // (the same clip from another moment on is drawn from there)
 	if (Clip != Current)
 	{
 		CurrentPlay = Clip ? FSDWeaponPlay::Of(Clip->GetName()) : nullptr;

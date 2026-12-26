@@ -9,6 +9,9 @@
 #include "SDControlsPage.h"
 #include "SDTitleGameMode.h"
 #include "SDTitleWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "SDLeaderboard.h"
+#include "SDTrophyPage.h"
 
 using namespace SDTitleLook;
 
@@ -19,6 +22,8 @@ namespace
 	constexpr double kIconsY = 880.0;
 	constexpr double kIconStep = 130.0;
 	constexpr double kIconBox = 70.0;    // the rounded square behind the chosen icon
+
+	constexpr double kCornerRight = 58.0, kCornerUp = 96.0;   // the card at the bottom right
 
 	const TCHAR* kTabNames[] = {TEXT("Conquest"), TEXT("Versus"), TEXT("Learn")};
 	constexpr int32 kTabCount = UE_ARRAY_COUNT(kTabNames);
@@ -52,7 +57,30 @@ void USDTitleMenuPage::BuildLayout(UCanvasPanel* Root)
 		Items.Add(AddText(Root, TEXT(""), MenuFont(19, true), kWhite, kTopLeft, FVector2D(kMargin + kIndent, kItemsTop + i * kItemStep), kLeft));
 	}
 	BuildIcons(Root);
+	Corner = WidgetTree->ConstructWidget<USDNextTrophyCard>(USDNextTrophyCard::StaticClass());
+	UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Corner);
+	Slot->SetAnchors(FAnchors(1.f, 1.f));
+	Slot->SetAlignment(FVector2D(1.0, 1.0));
+	Slot->SetPosition(FVector2D(-kCornerRight, -kCornerUp));
+	Slot->SetSize(FVector2D(USDNextTrophyCard::kWidth, USDNextTrophyCard::kHeight));
 	ShowTab(0);
+}
+
+void USDTitleMenuPage::OnOpened()
+{
+	Refresh();   // (back from a page: the cursor is where it was)
+	if (USDLeaderboard* Board = USDLeaderboard::Get(this))
+	{
+		Board->Ask();
+	}
+}
+
+void USDTitleMenuPage::Update(float DeltaTime, bool bOpen)
+{
+	if (bOpen)
+	{
+		Corner->Advance(DeltaTime);
+	}
 }
 
 void USDTitleMenuPage::BuildIcons(UCanvasPanel* Root)

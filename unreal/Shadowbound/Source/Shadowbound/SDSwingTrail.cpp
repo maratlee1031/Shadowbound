@@ -60,7 +60,8 @@ void USDSwingTrail::TickComponent(float DeltaTime, ELevelTick TickType, FActorCo
 		}
 		else if (bSwinging && Source->IsVisible())
 		{
-			Now.Light = FMath::Max(kFloor, FMath::SmoothStep(kSlow, kFast, Moved / DeltaTime));   // (a long move's slow end keeps its light)
+			const float Speed = Moved / DeltaTime;
+			Now.Light = FMath::Max(kFloor * FMath::SmoothStep(kStill, 4.f * kStill, Speed), FMath::SmoothStep(kSlow, kFast, Speed));   // (a long move's slow end keeps its light)
 		}
 	}
 	Places.Insert(Now, 0);

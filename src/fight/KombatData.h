@@ -272,9 +272,12 @@ struct Paired {
                                // the victim, which never turned round, its clip at this time
     double fling = 1.0;        // the victim's way along the floor from clip time `flingFrom` on, times this: a body
     double flingFrom = 0.0;    // the recording throws across the whole stage lands nearer
+    double flingStill = -1.0;  // till this clip time it stays where it is (a recording may have it far off from one frame to the next)
+    std::vector<std::pair<double, int>> whips;   // {clip time, frames}: the recording has the victim in another pose from one
+                                                 // frame to the next there; it is thrown round into it instead, in so many
     bool twoHanded = false;    // the attacker's shield is put away for it: both hands on the sword
     bool valid() const { return !attacker.clip.empty(); }
-    double flung(double t) const { return t >= flingFrom ? fling : 1.0; }   // how much of its recorded way the victim goes then
+    double flung(double t) const { return t < flingFrom ? 1.0 : t < flingStill ? 0.0 : fling; }   // how much of its recorded way the victim goes then
     int framesFrom(double t) const;   // what is left of it at clip time t, till both are done with it
 };
 

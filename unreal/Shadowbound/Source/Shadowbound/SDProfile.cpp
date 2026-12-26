@@ -90,6 +90,9 @@ void USDProfile::EndMatch(int32 Side, const FString& Fighter, const FString& Foe
 	Match.against = TCHAR_TO_UTF8(Against);
 	Match.won = bWon;
 	Match.run = Run;
+	Match.hour = FDateTime::Now().GetHour();
+	const PlayerRecord Before = Mine;
 	Mine.add(Match);
+	New = sd::story::newTrophies(Before, Mine);
 	Save();
 }

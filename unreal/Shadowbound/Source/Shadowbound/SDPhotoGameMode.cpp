@@ -211,8 +211,14 @@ void ASDPhotoGameMode::AddPortraits(const FString& List)
 	USDGameInstance* Game = USDGameInstance::Get(this);
 	for (const FString& Entry : Ids)
 	{
-		FString Id = Entry, Turned;
-		Entry.Split(TEXT(":"), &Id, &Turned);
+		TArray<FString> Asked;
+		Entry.ParseIntoArray(Asked, TEXT(":"));
+		if (Asked.Num() == 0)
+		{
+			continue;
+		}
+		const FString Id = Asked[0];
+		const auto Number = [&Asked](int32 i, float Usual) { return Asked.IsValidIndex(i) ? FCString::Atof(*Asked[i]) : Usual; };
 		const FSDCharacterInfo* Info = Game ? Game->GetRoster().FindByPredicate([&Id](const FSDCharacterInfo& C) { return C.Id == Id; }) : nullptr;
 		if (!Info)
 		{
@@ -225,22 +231,27 @@ void ASDPhotoGameMode::AddPortraits(const FString& List)
 		Shot.Name = Id;
 		Shot.Sitter = Sitters.Add(F);
 		Shot.bPortrait = true;
-		Shot.Turn = Turned.IsEmpty() ? kPortraitTurn : FCString::Atof(*Turned);
+		Shot.Turn = Number(1, kPortraitTurn);
+		Shot.Fov = Number(2, kPortraitFov);
+		Shot.Raise = Number(3, 0.f);
+		Shot.Key = Number(4, 1.f);
 		Fronts.Add(0.0);
 	}
 }
 
-void ASDPhotoGameMode::SetUpPortrait(ASDShowcaseFighter& F, float Turn)
+void ASDPhotoGameMode::SetUpPortrait(ASDShowcaseFighter& F, const FShot& Shot)
 {
+	const float Turn = Shot.Turn;
 	F.SetFacing(Turn > 0.f, FMath::Abs(Turn));
 	// (by where the face looks, not the chest: towards the picture's right, a little past the camera)
 	const double Off = FMath::FindDeltaAngleDegrees(F.FaceFacing().Rotation().Yaw, 90.0 - Turn);
 	F.AddActorWorldRotation(FRotator(0.0, Off, 0.0));
 	const FVector Head = F.HeadLocation();
-	const FVector Middle = Head - FVector(0.0, 0.0, kPortraitBelow);
+	const FVector Middle = Head + FVector(0.0, 0.0, Shot.Raise - kPortraitBelow);
 	const FVector Eye = Middle + FVector(0.0, kPortraitAway, -kPortraitLow);
 	Camera->SetActorLocationAndRotation(Eye, (Middle - Eye).Rotation());
-	Camera->GetCameraComponent()->SetFieldOfView(kPortraitFov);
+	Camera->GetCameraComponent()->SetFieldOfView(Shot.Fov);
+	PortraitLight.SetStrength(kPortraitKey * Shot.Key, kPortraitEdge);
 	PortraitLight.SetFighter(F.GetCharacterId());
 	PortraitLight.Aim(Head + FVector(0.0, 0.0, 6.0), 90.0 - Turn, Turn > 0.f ? 1.0 : -1.0);
 }
@@ -348,7 +359,7 @@ void ASDPhotoGameMode::SetUp(const FShot& Shot)
 		ASDShowcaseFighter* F = Sitters[Shot.Sitter];
 		if (Shot.bPortrait)
 		{
-			SetUpPortrait(*F, Shot.Turn);
+			SetUpPortrait(*F, Shot);
 			return;
 		}
 		if (!Shot.Stance.IsEmpty())

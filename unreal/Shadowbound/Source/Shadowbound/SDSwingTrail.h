@@ -31,7 +31,8 @@ public:
 private:
 	static constexpr float kLife = 0.16f;       // seconds a piece of light stays
 	static constexpr float kStrength = 1.5f;    // how bright it is
-	static constexpr float kFloor = 0.45f;      // the light a swinging blade always draws, however slowly it moves
+	static constexpr float kFloor = 0.45f;      // the light a swinging blade draws at least, slow as it is ...
+	static constexpr float kStill = 25.f;       // cm/s ... but none when it hangs still: its band would fold into a fan
 	static constexpr float kSlow = 200.f;       // cm/s its outer end starts to draw at ...
 	static constexpr float kFast = 1300.f;      // ... and draws its full light from
 	static constexpr float kJump = 160.f;       // cm in one picture: it was put there (a throw, a teleport), it didn't swing

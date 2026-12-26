@@ -10,6 +10,8 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "SDBlood.h"
+#include "SDGoreBits.h"
+#include "SDFilmFx.h"
 #include "SDCutscene.h"
 #include "SDFiles.h"
 #include "SDGameInstance.h"
@@ -39,6 +41,8 @@ FSDCookList::FSDCookList()
 	}
 	FSDPreload Shown;
 	ASDBlood::WantAll(Shown);
+	ASDGoreBits::WantAll(Shown);
+	FSDFilmFx::WantAll(Shown);
 	for (const FString& Film : ASDCutscene::Names())
 	{
 		ASDCutscene::WantAll(Shown, Film, GetMutableDefault<USDGameInstance>()->GetRoster());

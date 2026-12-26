@@ -38,6 +38,7 @@ private:
 		float Turn = 0.f;
 		bool bCloseUp = false;
 		bool bPortrait = false;
+		float Raise = 0.f, Key = 1.f;   // (a portrait: cm up, times the light)
 		FString Stance;   // in this clip's first pose, side-on as in a fight (empty: as it stood)
 		FVector At = FVector::ZeroVector;
 		FRotator Look = FRotator::ZeroRotator;
@@ -47,9 +48,10 @@ private:
 
 	void BuildStudio();
 	void AddCharacter(const FString& Entry);
-	// -sdportraits=a,b:-20,..: each one's head, turned that far to the picture's right, for the select screen's tiles
+	// -sdportraits=a,b:-20,c:20:12:4:0.6,..: each one's head, turned that far to the picture's right, for the select screen's
+	// tiles; and if a mask or a hat asks for it, how wide the picture is (degrees), how far up (cm) and how strong the light
 	void AddPortraits(const FString& List);
-	void SetUpPortrait(ASDShowcaseFighter& Fighter, float Turn);
+	void SetUpPortrait(ASDShowcaseFighter& Fighter, const FShot& Shot);
 	void AddPlace(const FString& Id);
 	void AddPair(const FString& Pair);
 	void SetUp(const FShot& Shot);

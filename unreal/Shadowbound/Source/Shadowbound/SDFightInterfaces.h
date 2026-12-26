@@ -53,6 +53,7 @@ struct FSDFightStatus
 	int32 Frame = 0;                // fight frames since the round started (60 a second)
 	int32 RunFrames = 0;            // ... of them, the ones the round's clock counts
 	bool bPaused = false;
+	bool bFilmed = false;           // ... and its film has the picture (the winner's shot comes straight out of it)
 	bool bExecuting = false;        // an execution is being played (up to its last picture)
 	bool bStruckDown = false;       // ... and its last blow has been seen (a head: that it would fall now)
 	bool bWakes = false;            // the left one is as good as beaten, and it is time that it awakens (Awaken)

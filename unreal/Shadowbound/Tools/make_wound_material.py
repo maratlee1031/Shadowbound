@@ -8,7 +8,8 @@ import unreal
 PATH, NAME = '/Game/SD/Materials', 'M_Wound'
 lib = unreal.MaterialEditingLibrary
 CODE = '''
-float2 p = float2((UV.x - 0.5) * 20.0, UV.y * 60.0 - 12.0);
+// (a decal's U goes up it and its V across it)
+float2 p = float2((UV.y - 0.5) * 20.0, (1.0 - UV.x) * 60.0 - 12.0);
 #define RND(n) frac(sin((n) * 12.9898 + Seed * 78.233) * 43758.5453)
 // the opening: thick in its middle, sharp at its ends
 float2 along = normalize(float2(1.0, Tilt));

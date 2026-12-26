@@ -27,6 +27,7 @@ namespace
 	constexpr float kSink = 0.6f;
 	constexpr float kWinnerFor = 3.9f;
 	constexpr float kWordsAfter = 0.9f;      // its name comes so long after it
+	constexpr float kGlideMore = 0.4f;       // ... and so much later when the picture first has to come there out of an execution's film
 	constexpr float kBlowFor = 0.3f;         // the blow that all but beats the hero is seen so long before it awakens
 }
 
@@ -282,10 +283,10 @@ void USDRoundManager::ShowWinner(int32 Winner)
 
 void USDRoundManager::SayWinner(const FSDFighterStatus& Winner, bool bRight)
 {
-	// untouched all round: a flawless victory
+	// not hit once all round
 	const bool bFlawless = Winner.Health >= Winner.MaxHealth;
 	Say(ESDAnnounceStyle::Winner, Winner.Name.ToUpper(), kWinnerFor - kWordsAfter, TEXT("Wins"), bRight ? TEXT("RIGHT") : TEXT("LEFT"),
-		bFlawless ? TEXT("FLAWLESS VICTORY") : FString(), true);
+		bFlawless ? TEXT("UNTOUCHED") : FString(), true);
 }
 
 void USDRoundManager::ShowRounds()
@@ -330,7 +331,7 @@ void USDRoundManager::StartIntro(bool bNewRound)
 	bFinishing = false;
 	ExecutionBy = -1;
 	bKilled = false;
-	bWinner = bWinnerSaid = false;
+	bWinner = bWinnerSaid = bGlides = false;
 	bAwake = false;
 	Beaten = 0.f;
 	if (Hud)
@@ -670,12 +671,13 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		}
 		if (ExecutionBy >= 0 && !S.bExecuting)
 		{
-			// the kill has played, and its last picture stays up a moment
+			// the kill has played: its film's last picture goes straight on into the winner's (without one, it stays up a moment)
 			Host->SetFightPaused(true);
 			bKilled = true;
 			const int32 Killer = ExecutionBy;
 			ExecutionBy = -1;
-			EndRound(Killer, ESDFinishKind::Fatality, kLastPictureFor);
+			bGlides = S.bFilmed;
+			EndRound(Killer, ESDFinishKind::Fatality, bGlides ? 0.f : kLastPictureFor);
 			break;
 		}
 		if (RoundSeconds > 0.f && TimeLeft <= 0.f && bRunning)
@@ -708,7 +710,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 			}
 			// the last picture has been seen: the winner, or that there is none
 			PhaseTime = 0.f;
-			Wait = kWinnerFor;
+			Wait = kWinnerFor + (bGlides ? kGlideMore : 0.f);
 			if (RoundWinner >= 0)
 			{
 				ShowWinner(RoundWinner);
@@ -720,7 +722,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 			}
 			break;
 		}
-		if (!bWinnerSaid && PhaseTime >= kWordsAfter)
+		if (!bWinnerSaid && PhaseTime >= kWordsAfter + (bGlides ? kGlideMore : 0.f))
 		{
 			bWinnerSaid = true;
 			SayWinner(S.Fighters[RoundWinner], RoundWinner == 1);

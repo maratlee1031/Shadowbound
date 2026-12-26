@@ -31,11 +31,13 @@
 #include "SDSettings.h"
 #include "SDOnlineDesk.h"
 #include "SDPauseMenu.h"
+#include "SDLeaderboard.h"
 #include "SDProfile.h"
 #include "SDResultMenu.h"
 #include "SDShowcaseFighter.h"
 #include "SDStoryMode.h"
 #include "SDStoryResult.h"
+#include "SDTrophyPage.h"
 
 #include <set>
 
@@ -468,6 +470,7 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 		return S;
 	}
 	S.Winner = Fight->winner();
+	S.bFilmed = FightCamera->IsFatalityPlaying();
 	for (int32 i = 0; i < 2; ++i)
 	{
 		const Fighter& F = Fight->fighter(i);
@@ -568,8 +571,12 @@ void ASDFightGameMode::PlayWinShot(int32 Winner)
 		WinShot->Stop();
 		return;
 	}
-	FightCamera->Calm();   // (an execution's film lets go of the bodies' light first)
-	WinShot->Play(Winner, CharacterId(Winner), FightCamera->GetCameraActor(), StageLamps());
+	const bool bGoesOn = FightCamera->HandOver();
+	if (!bGoesOn)
+	{
+		FightCamera->Calm();   // (an execution's film lets go of the bodies' light first)
+	}
+	WinShot->Play(Winner, CharacterId(Winner), FightCamera->GetCameraActor(), StageLamps(), bGoesOn);
 	FightCamera->Update(0.f, !Run.IsPreview());
 }
 
@@ -668,6 +675,11 @@ void ASDFightGameMode::CountMatch(int32 Winner)
 	// the side of the one whose computer it is (a guest's matches are not counted)
 	const int32 Mine = Online ? Online->Self() : FSDControls::Get().HomeSide();
 	Profile->EndMatch(Mine, CharacterId(Mine), CharacterId(1 - Mine), Against, Winner == Mine, bRun ? Gauntlet->Run()->wins() + (Winner == Mine ? 1 : 0) : 0);
+	USDTrophyNote::Tell(this, Profile->Fresh());
+	if (USDLeaderboard* Board = USDLeaderboard::Get(this))
+	{
+		Board->Send();
+	}
 }
 
 void ASDFightGameMode::StandAside(bool bAway)
@@ -798,17 +810,15 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		{
 			const double Scale = FightCamera->TimeScale();
 			// (back at full speed: on the fight's own frames again, none drawn between two)
-			FilmTime = Scale >= 1.0 ? double(FilmSteps + 1) : FilmTime + Scale;
-			if (FilmTime > double(FilmSteps) + 1e-6)
+			FilmTime = Scale == 1.0 ? double(FilmSteps + 1) : FilmTime + Scale;
+			while (FilmTime > double(FilmSteps) + 1e-6)   // (more than one: a blow that goes faster than it was made)
 			{
-				if (StepFight())
-				{
-					++FilmSteps;
-				}
-				else
+				if (!StepFight())
 				{
 					FilmTime = double(FilmSteps);   // (the other computer is not that far)
+					break;
 				}
+				++FilmSteps;
 			}
 			const float Alpha = FMath::Clamp(float(1.0 - (double(FilmSteps) - FilmTime)), 0.f, 1.f);
 			for (ASDFighterActor* A : Fighters)
@@ -848,6 +858,7 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	{
 		Stage->Follow(Fighters);
 	}
+	FightCamera->HoldBodies();
 	Effects->Advance(DeltaSeconds);
 	PowerEffects->Advance(DeltaSeconds, !FightCamera->IsFilmStaged());
 	Sounds->Advance(DeltaSeconds);
@@ -996,6 +1007,14 @@ void ASDFightGameMode::ShakePads(const FightEvent& E)
 	{
 		// the one hit feels it most, and more of a heavy blow
 		const float Blow = E.last && E.paired ? 1.f : E.heavy || E.closeup || (E.paired && E.hitstop > 2) || E.type != FightEvent::Type::Hit ? 0.8f : 0.45f;
+		if (E.paired && FightCamera && FightCamera->IsFatalityPlaying())   // (an execution is felt by whoever does it as well)
+		{
+			for (const int32 Hand : {Taker, Giver})
+			{
+				Pads.Rumble(Hand, E.last ? 1.f : 0.7f * Blow, E.last ? 0.65f : 0.08f + 0.12f * Blow);
+			}
+			break;
+		}
 		Pads.Rumble(Taker, Blow, 0.1f + 0.2f * Blow);
 		Pads.Rumble(Giver, 0.4f * Blow, 0.05f + 0.1f * Blow);
 		break;

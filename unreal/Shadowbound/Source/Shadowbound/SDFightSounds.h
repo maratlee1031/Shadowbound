@@ -53,6 +53,7 @@ private:
 	void Swing(FBody& B, const sd::fight::Fighter& F);
 	void Blow(const sd::fight::FightEvent& E);
 	void Execute(const sd::fight::FightEvent& E, bool bCut);
+	void LastBlow(bool bCut);
 	// what struck was a blade (seen on the bodies; a move for two says nothing of it)
 	bool IsCut(const sd::fight::FightEvent& E) const;
 

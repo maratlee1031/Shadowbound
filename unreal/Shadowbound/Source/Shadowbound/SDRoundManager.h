@@ -23,7 +23,7 @@ class USDStoryTalk;
 //   EXECUTION (the stage goes dark, USDFateStage, until the kill starts) and the round is over once the other one's kill has played,
 //   or when the dazed one drops by itself. A winner with no execution of its own knocks it out instead.
 //   Time over: the fighter with more health wins the round (equal health: nobody, the round is replayed).
-//   The deciding round is called FINAL ROUND; a round won without being hit is a FLAWLESS VICTORY.
+//   The deciding round is called FINAL ROUND; a round won without being hit says UNTOUCHED.
 //   The round's last picture stays a moment, then a cut to its winner alone, head and chest on its own side, and
 //   "<NAME> WINS" on the other (ISDFightHost::PlayWinShot; Confirm skips it). Then the next round; when that was the
 //   match, its result comes up over the winner's picture instead (ISDFightHost::EndMatch).
@@ -120,6 +120,7 @@ private:
 	int32 RoundWinner = -1;     // RoundOver: who won it (-1: a draw)
 	bool bWinner = false;       // ... and is being shown
 	bool bWinnerSaid = false;
+	bool bGlides = false;       // ... out of an execution's film, without a cut
 	int32 ExecutionBy = -1;     // who is executing the other, until it has played
 	bool bKilled = false;       // this round ended in an execution: its last picture stays up till the next
 	ESDFinishKind LastFinish = ESDFinishKind::KO;

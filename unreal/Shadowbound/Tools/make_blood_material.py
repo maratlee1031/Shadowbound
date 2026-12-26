@@ -1,4 +1,4 @@
-# Creates /Game/SD/Materials/M_ExecutionBlood, the liquid of an execution (ASDBloodBurst): dark, nearly black where it
+# Creates /Game/SD/Materials/M_ExecutionBlood, the liquid of an execution (FSDFilmFx): dark, nearly black where it
 # is thick and deep red where it is thin or seen along its surface, wet, with small ripples running over it.
 #   UnrealEditor-Cmd Shadowbound.uproject -run=pythonscript -script=Tools/make_blood_material.py -unattended
 import unreal

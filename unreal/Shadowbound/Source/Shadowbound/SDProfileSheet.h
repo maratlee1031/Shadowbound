@@ -9,9 +9,9 @@
 
 class UTexture2D;
 
-// What the Profile page shows, painted in one piece: on the left the fighter the player likes best, with the player's own
-// picture and name over its foot; on the right what they have done (four big numbers, how they do in each mode, their skills, each
-// fighter, the last matches). It counts up as the page opens. The page's two buttons lie over it (USDProfilePage).
+// What the Profile page shows, painted in one piece over the whole screen: the fighter the player likes best, in the light they
+// win in (data/ui/heroes, tools/make_heroes.py), the player's name over them, and in the dark beside them what the player has
+// done. No boxes: only numbers, thin lines and faces. It counts up as the page opens. The page's buttons lie at its foot.
 UCLASS()
 class USDProfileSheet : public USDHudPart
 {
@@ -25,9 +25,7 @@ public:
 	void Begin() { Time = 0.f; }
 	virtual void Advance(float DeltaSeconds) override { Time += DeltaSeconds; }
 
-	static constexpr double kWidth = 1630.0, kHeight = 790.0;
-	static constexpr double kLeftWidth = 560.0;
-	static constexpr double kButtonsTop = 662.0;   // the page's own, on the left
+	static constexpr double kWidth = 1920.0, kHeight = 1080.0;
 
 protected:
 	virtual void Draw(const FSDHudCanvas& Canvas) const override;
@@ -35,8 +33,7 @@ protected:
 private:
 	void DrawPlayer(const FSDHudCanvas& Canvas) const;
 	void DrawNumbers(const FSDHudCanvas& Canvas) const;
-	void DrawModes(const FSDHudCanvas& Canvas) const;
-	void DrawSkills(const FSDHudCanvas& Canvas) const;
+	void DrawLines(const FSDHudCanvas& Canvas) const;
 	void DrawFighters(const FSDHudCanvas& Canvas) const;
 	void DrawLast(const FSDHudCanvas& Canvas) const;
 	int32 IndexOf(const std::string& Id) const;
@@ -47,11 +44,14 @@ private:
 	FString Name;
 	TArray<FSDCharacterInfo> Fighters;
 	TArray<FSlateBrush> Faces;
-	TArray<FSlateBrush> Portraits;   // the tall ones (tools/make_profile_pictures.py)
 	FSlateBrush Face;
+	FSlateBrush Hero;
+	FString HeroOf;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> Kept;   // (the brushes' pictures)
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> KeptFace;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> KeptHero;
 	float Time = 10.f;
 };

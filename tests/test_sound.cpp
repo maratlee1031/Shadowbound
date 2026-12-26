@@ -65,6 +65,7 @@ TEST("sounds: the killer says something of its own over each execution") {
         int lines = 0;
         for (const sd::JsonValue& s : film.at("sounds").asArray()) {
             const std::string play = s.at("play").asString();
+            if (play == "last_blow") continue;   // (no sound of its own: the last blow's, when the film shows it)
             CHECK(book().sound(play) != nullptr);
             if (play.rfind("say_", 0) == 0) {
                 ++lines, said.insert(play);

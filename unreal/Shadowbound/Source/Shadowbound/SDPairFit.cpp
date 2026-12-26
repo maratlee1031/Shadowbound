@@ -4,10 +4,35 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "BonePose.h"
+#include "Misc/ScopeRWLock.h"
 #include "TwoBoneIK.h"
 
 namespace
 {
+// (set by the game's thread, read by those that pose the bodies)
+FRWLock ReachLock;
+FString ReachClip;
+TArray<FSDPairFit::FReach> Reaches;
+
+// how far the hands are to be moved at this moment (as FReach), all together
+FSDPairFit::FReach ReachAt(const UAnimSequence& Clip, double Time)
+{
+	FSDPairFit::FReach Out;
+	FReadScopeLock Lock(ReachLock);
+	if (Reaches.IsEmpty() || Clip.GetName() != ReachClip)
+	{
+		return Out;
+	}
+	for (const FSDPairFit::FReach& R : Reaches)
+	{
+		const double Share = FMath::SmoothStep(R.From - R.Ease, R.From, Time) * (1.0 - FMath::SmoothStep(R.To, R.To + R.Ease, Time));
+		Out.Hands += R.Hands * Share;
+		Out.In += R.In * Share;
+		Out.Tips += R.Tips * Share;
+	}
+	return Out;
+}
+
 FCompactPoseBoneIndex Find(const FBoneContainer& Bones, const FString& Name)
 {
 	const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(FName(*Name));
@@ -54,6 +79,13 @@ void Carry(FPoseContext& Pose, const UAnimSequence& Clip, const FReferenceSkelet
 }
 }
 
+void FSDPairFit::Reach(const FString& Clip, const TArray<FReach>& All)
+{
+	FWriteScopeLock Lock(ReachLock);
+	ReachClip = Clip;
+	Reaches = All;
+}
+
 void FSDPairFit::Apply(FPoseContext& Pose, const UAnimSequence& Clip, double Time, bool bHands)
 {
 	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
@@ -81,6 +113,9 @@ void FSDPairFit::Apply(FPoseContext& Pose, const UAnimSequence& Clip, double Tim
 	CS.InitPose(Pose.Pose);
 	const FTransform Root = Pose.Pose[FCompactPoseBoneIndex(0)];
 	TArray<FBoneTransform> Set;
+	const FReach Off = ReachAt(Clip, Time);
+	const FVector Moved = Root.TransformVector(FVector(-Off.Hands.Y, Off.Hands.X, Off.Hands.Z));   // (the mannequin faces +Y, its left is +X)
+	const FQuat Tipped(Root.TransformVectorNoScale(FVector::XAxisVector).GetSafeNormal(), -FMath::DegreesToRadians(Off.Tips));
 	for (const TCHAR* Side : {TEXT("_l"), TEXT("_r")})
 	{
 		const FCompactPoseBoneIndex Shoulder = Find(Bones, FString(TEXT("upperarm")) + Side), Elbow = Find(Bones, FString(TEXT("lowerarm")) + Side),
@@ -90,9 +125,10 @@ void FSDPairFit::Apply(FPoseContext& Pose, const UAnimSequence& Clip, double Tim
 		{
 			continue;
 		}
-		const FVector Want = Root.TransformPosition(Recorded(Clip, Ref, OwnWrist, At).GetTranslation());
+		const FVector Want = Root.TransformPosition(Recorded(Clip, Ref, OwnWrist, At).GetTranslation()) + Moved
+			+ Root.TransformVector(FVector(Side[1] == TEXT('l') ? -Off.In : Off.In, 0.0, 0.0));
 		FTransform Upper = CS.GetComponentSpaceTransform(Shoulder), Lower = CS.GetComponentSpaceTransform(Elbow), Hand = CS.GetComponentSpaceTransform(Wrist);
-		const FQuat Turn = Hand.GetRotation();
+		const FQuat Turn = Tipped * Hand.GetRotation();
 		const FVector Bend = Lower.GetLocation();
 		AnimationCore::SolveTwoBoneIK(Upper, Lower, Hand, Bend, Want, false, 1.0, 1.0);
 		Hand.SetRotation(Turn);

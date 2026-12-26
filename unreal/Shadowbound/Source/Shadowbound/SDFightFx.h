@@ -58,6 +58,8 @@ private:
 	double BladeHeight(const sd::fight::FightEvent& E, const sd::fight::Fighter& A, const sd::fight::Fighter& V, double WoundX) const;
 	// the blood of a blow that opened Wound: how much by how hard it was, the way what struck was going
 	void Bleed(const sd::fight::FightEvent& E, const FVector& Wound, bool bExecution);
+	// ... of an execution's: the body is opened there, and stays so
+	void OpenUp(const sd::fight::FightEvent& E, USkeletalMeshComponent& Body, FName Bone, const FVector& From, const FVector& Way, const FVector& Swung, bool bCut, double ToUs);
 	// where on the other one a throw's blow lands now
 	FVector WhereHeld(int32 Attacker) const;
 	static FName NearestBone(const USkeletalMeshComponent& Body, const FVector& To);

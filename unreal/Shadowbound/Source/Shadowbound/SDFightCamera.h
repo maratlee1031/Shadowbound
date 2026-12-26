@@ -41,6 +41,8 @@ public:
 	void AddShake(float Amount) { Shake = FMath::Max(Shake, Amount); }
 	// no close-up, no cinematic, no shake (the closing shot)
 	void Calm();
+	// an execution's film is over and the winner's shot comes out of its last picture without a cut (false: there is no such picture)
+	bool HandOver();
 	// where it looks (the clip preview follows the body's hips)
 	// testing: the camera stands here from now on
 	void StandAt(const FVector& Loc, const FRotator& Rot, float InFov) { StandLoc = Loc; StandRot = Rot; StandFov = InFov; }
@@ -50,13 +52,16 @@ public:
 	// a fighter turned round (mirrored in one picture): its motion vectors are wrong for a moment, so no motion blur
 	void NoBlur() { NoBlurFrames = 4; }
 	// an execution in which a head falls is on (HasFall), and it has got that far
+	// an execution's film: the two brought together where it wants them (FSDKillFilm::Hold)
+	void HoldBodies();
 	bool HasFall() const { return Film.HasFall(); }
 	bool HasFallen() const { return Film.HasFallen(); }
 	bool IsSlowZoom() const { return ZoomFrames > 0 && bZoomSlow; }
-	bool IsFatalityPlaying() const { return Film.IsOn(); }
+	bool IsFatalityPlaying() const { return Film.IsOn() && !bLeaving; }
 	bool IsFilmDark() const { return Film.IsDark(); }
-	bool IsFilmStaged() const { return Film.IsStaged(); }
+	bool IsFilmStaged() const { return Film.IsStaged() && !bLeaving; }
 	TArray<FString> TakeFilmSounds() { return Film.TakeSounds(); }
+	bool HasFilmOwnBlow() const { return Film.IsOn() && Film.HasOwnBlow(); }
 	void SetLamps(float Strength) { Film.SetLamps(Strength); }   // (ISDFightHost::StageLamps)
 	void SetFilmLift(float By) { Film.SetLift(By); }                 // (FSDPlace::FilmLift)
 
@@ -77,6 +82,23 @@ private:
 	TObjectPtr<USDWinShot> Win;
 	// the stage dark behind whoever a shot is on (Lit: times its colour), the colours held back
 	void Dim(float Lit);
+
+	// from the film's last picture (FLast) to the winner's shot, which is at Loc, Rot and Fov
+	void GoOn(float DeltaSeconds, FVector& Loc, FRotator& Rot, float& Fov);
+	struct FLast
+	{
+		FVector Loc = FVector::ZeroVector, Drift = FVector::ZeroVector;      // ... and how fast it was still going (cm/s, degrees/s)
+		FVector Head = FVector::ZeroVector, Risen = FVector::ZeroVector;     // the winner's head then, and how far it has gone since
+		FRotator Rot = FRotator::ZeroRotator, Turning = FRotator::ZeroRotator;
+		float Fov = 40.f, Wide = 16.f / 9.f;
+		float Sharp = 300.f, Sensor = 60.f, Edges = 0.4f, Grain = 0.f, Lit = 1.f, Colours = 1.f;
+	};
+	FLast Last;
+	bool bLeaving = false;       // the film has given its picture over to the winner's shot
+	float Left = 0.f;            // ... so many seconds ago
+	static constexpr float kWithHead = 30.f;   // the film's picture goes up with the head of whoever straightens up in it (1/s)
+	static constexpr float kOpens = 1.0f;     // seconds until the black above and below is gone
+	static constexpr double kRest = 0.35;   // its own camera comes to rest in about this many seconds
 
 	// puts the camera there; a jump is marked as a cut (no motion blur across it)
 	void MoveTo(const FVector& Loc, const FRotator& Rot);

@@ -1,13 +1,12 @@
-# Makes SHURA's scabbard, SM_KatanaSaya beside his short katana, in the sword's own space: the sword is in it when both
-# are at the same place. A flat round tube along the blade's curve: black lacquer, a dark steel mouth and end, a red cord.
-# Also lets his body play the quick draw's clips (the Oni Samurai pack's).
+# Makes SHURA's scabbard, SM_ShuraSaya beside his katana (make_katana.py), in the sword's own space: the sword is in it when
+# both are at the same place. A flat round tube along the blade's curve: black lacquer, a gold mouth, end and cord.
 #   UnrealEditor-Cmd Shadowbound.uproject -run=pythonscript -script=Tools/make_scabbard.py -unattended -nullrhi
 import math
 import os
 import unreal
 
-FOLDER = '/Game/ParagonKwang/Characters/Heroes/Kwang/SD'
-NAME = 'SM_KatanaSaya'
+FOLDER = '/Game/SD/Shura'
+NAME = 'SM_ShuraSaya'
 MOUTH, END = 23.5, 95.0          # cm along the sword: just past its guard, and past its tip
 CORD = (31.0, 38.0)
 ROUND = 20                       # points round it
@@ -75,7 +74,7 @@ slots = []
 for slot in mesh.get_editor_property('static_materials'):
     slots.append(str(slot.material_slot_name))
 for i, name in enumerate(slots):
-    look = {'Lacquer': ((0.006, 0.005, 0.006), 0.16, 0.0), 'Steel': ((0.10, 0.095, 0.09), 0.32, 1.0), 'Cord': ((0.16, 0.012, 0.014), 0.75, 0.0)}
+    look = {'Lacquer': ((0.006, 0.005, 0.006), 0.16, 0.0), 'Steel': ((0.62, 0.37, 0.10), 0.30, 1.0), 'Cord': ((0.30, 0.17, 0.045), 0.55, 0.35)}
     kind = next((k for k in look if k.lower() in name.lower()), None)
     if not kind:
         unreal.log_warning('[SD] a slot of no kind: ' + name)
@@ -99,10 +98,6 @@ b = mesh.get_bounding_box()
 unreal.log_warning('[SD] %s slots %s from %s to %s' % (NAME, slots, b.min.to_tuple(), b.max.to_tuple()))
 
 # where it hangs on the hips' bone (its x is up, y ahead, z to the right): the mouth ahead of the left hip, the end behind it
-body = unreal.load_asset('/Game/ParagonKwang/Characters/Heroes/Kwang/Meshes/Kwang_Skeleton')
-clips = unreal.load_asset('/Game/Oni_Samurai/Meshes/SK_Oni_Samurai_Skeleton')
-unreal.SDEditorTools.fit_body_to_clips(body, clips)
-unreal.EditorAssetLibrary.save_loaded_asset(body, only_if_is_dirty=False)
 left, ahead, up = 20.0, 12.0, 2.0
 x = unreal.Vector(0.22, -0.86, -0.42).normal()
 def local(v): return unreal.Vector(v.z, v.y, -v.x)

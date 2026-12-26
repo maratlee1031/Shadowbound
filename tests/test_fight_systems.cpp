@@ -4,6 +4,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <set>
 #include <string>
@@ -12,6 +13,7 @@
 #include "TestFramework.h"
 #include "fight/CpuController.h"
 #include "fight/Fight.h"
+#include "fight/FighterStates.h"
 #include "fight/KombatData.h"
 #include "util/Json.h"
 
@@ -228,6 +230,40 @@ TEST("systems: a body thrown far by the recording lands nearer where the data sa
     const double recorded = -kombat().clipTravel(cut.victim, 0.0, cut.victim.to);
     const double went = std::abs(fight.fighter(1).x() - from);
     CHECK(went > 200.0 && went < recorded * 0.7);
+}
+
+TEST("systems: a body that is flung away flies there, it is never far off from one frame to the next") {
+    int seen = 0;
+    for (const auto& [id, data] : kombat().characters())
+        for (const Paired& p : data.executions) {
+            if (p.fling >= 1.0) continue;
+            ++seen;
+            for (double t = 0.0; t + kFrameTime < p.victim.to; t += kFrameTime)
+                CHECK(std::abs(kombat().clipTravel(p.victim, t, t + kFrameTime)) * p.flung(t) < 60.0);
+        }
+    CHECK(seen > 0);
+}
+
+TEST("systems: where the recording jumps from one pose to another, the one it is done to is thrown round into it") {
+    const Paired* jumps = nullptr;
+    for (const Paired& p : kombat().character("murdock").executions)
+        if (!p.whips.empty()) jumps = &p;
+    CHECK(jumps != nullptr);
+    if (!jumps) return;
+    Fight fight(kombat(), "murdock", "oni", 110);
+    Fighter& taker = fight.fighter(1);
+    taker.setState(std::make_unique<PairedState>(*jumps, PairedKind::Fatality, false, 0.0, 0.0, 0, 0.0));
+    taker.update();   // (it begins)
+    std::uint32_t was = taker.anim().serial;
+    int changes = 0;
+    for (int i = 0; i < int(jumps->victim.to * 60.0) - 2; ++i) {
+        taker.update();
+        if (taker.anim().serial == was) continue;
+        was = taker.anim().serial, ++changes;
+        CHECK(taker.anim().blend > 0);
+        CHECK_EQ(taker.anim().clip, jumps->victim.clip);
+    }
+    CHECK_EQ(changes, int(jumps->whips.size()));
 }
 
 TEST("systems: throw pressed just after the grab breaks it off, and both stagger apart") {

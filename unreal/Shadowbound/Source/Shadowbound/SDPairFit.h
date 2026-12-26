@@ -20,4 +20,16 @@ public:
 	// Two recordings show a body under a hail of blows as one short loop: its knees bend and stretch five and ten times a
 	// second, which no body does. The moment of the clip to draw instead of Time: the same loop, but slower
 	static double Calm(const UAnimSequence& Clip, double Time);
+
+	// A film may ask for the hands elsewhere than they were recorded ("reach" in data/films.json): a stab at the belly
+	// goes to the breast, a blade that passes over a body on the floor is turned down into it
+	struct FReach
+	{
+		double From = 0.0, To = 0.0, Ease = 0.1;   // seconds of the clip it is wholly so, and how long it takes to come and go
+		FVector Hands = FVector::ZeroVector;       // cm: on, to its right, up
+		double In = 0.0;                           // cm each hand comes to the middle
+		double Tips = 0.0;                         // degrees the hands are turned, tips down
+	};
+	// for this clip from now on (none: as recorded)
+	static void Reach(const FString& Clip, const TArray<FReach>& All);
 };

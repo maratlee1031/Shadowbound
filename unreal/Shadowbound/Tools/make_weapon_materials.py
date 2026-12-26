@@ -2,7 +2,8 @@
 # one flat colour for a whole weapon and no texture coordinates to speak of, so each pattern here is worked out from
 # where a point is on the weapon's own model (cm, before its scale): the steel of the blade with its edge, the guard,
 # the grip's wrapping. A height goes into the normals, so the patterns catch the light as engraving does.
-# - M_Katana: folded steel, the edge's hardened wave (hamon), a red lacquered groove, ray skin under a black cord
+# - M_Katana (SHURA's, make_katana.py): black steel, the hardened wave (hamon) and the groove's thread in gold, golden ray
+#   skin under a black cord
 # - M_DualBlade: damascus steel, a gold guard, a leather grip
 # - M_Knife: black steel with a hexagon pattern, a ground edge, a knurled grip
 # - M_KnightSword, M_KnightShield: bright steel with an inlaid golden knot, blue enamel
@@ -63,53 +64,56 @@ return saturate(color);
 
 KATANA = '''
 float x = P.x, z = P.z;
-if (x > 20.2)
+if (x > 20.0 && length(P.yz - float2(0.0, 0.9)) < 40.0 && abs(P.y) < 0.62)
 {
-    float low = ((1.65e-6 * x + 4.062e-4) * x - 0.011909) * x - 1.0535;
-    float top = (7.054e-4 * x - 0.027444) * x + 2.6673;
-    float v = (z - low) / (top - low);        // 0 the cutting edge .. 1 the back
+    float mid = 0.8 + 0.0014 * pow(max(0.0, x - 24.0), 2.0), wide = 1.58 - 0.36 * (x - 20.0) / 71.5;
+    float low = mid - wide, top = mid + wide;
+    float t = saturate((x - 86.3) / 5.2);
+    low += (top - low) * (1.0 - sqrt(max(0.0, 1.0 - pow(t, 2.2))));
+    float v = saturate((z - low) / max(top - low, 0.05));                         // 0 the cutting edge .. 1 the back
     float grain = T.fbm(float3(x * 0.28, P.y, z * 5.0 + 5.0 * T.noise(float3(x * 0.1, 1.0, z * 0.7))));
-    float wave = 0.33 + 0.07 * sin(x * 0.62 + 2.5 * T.noise(float3(x * 0.16, 0, 0))) + 0.10 * (T.noise(float3(x * 0.9, 4, 0)) - 0.5);
-    float hard = 1.0 - smoothstep(wave - 0.05, wave + 0.03, v);
-    color = lerp(float3(0.10, 0.105, 0.12), float3(0.27, 0.28, 0.31), smoothstep(0.3, 0.7, grain));
-    rough = 0.27 + 0.14 * grain;
-    high = 0.015 * grain;
-    color = lerp(color, float3(0.66, 0.68, 0.72) + 0.12 * (T.noise(float3(x * 3.0, 0, z * 9.0)) - 0.5), hard);
-    rough = lerp(rough, 0.40, hard);
-    color = lerp(color, 0.92, T.stroke(v - wave, 0.035));
-    float edge = 1.0 - smoothstep(0.05, 0.09, v);
-    color = lerp(color, 0.85, edge); rough = lerp(rough, 0.16, edge);
-    color = lerp(color, 0.75, T.stroke(v - 0.64, 0.03));                          // the ridge
-    float groove = T.band(v, 0.72, 0.90, 0.03) * T.band(x, 26.0, 88.0, 0.4);
-    color = lerp(color, float3(0.22, 0.008, 0.006), groove); metal = lerp(metal, 0.25, groove); rough = lerp(rough, 0.3, groove);
-    high -= 0.12 * groove;
-    float collar = 1.0 - smoothstep(22.7, 22.9, x);
-    color = lerp(color, gold * (0.8 + 0.3 * sin(x * 22.0)), collar); rough = lerp(rough, 0.34, collar); metal = lerp(metal, 1.0, collar);
+    float wave = 0.27 + 0.05 * sin(x * 0.62 + 2.5 * T.noise(float3(x * 0.16, 0, 0))) + 0.08 * (T.noise(float3(x * 0.9, 4, 0)) - 0.5);
+    float hard = 1.0 - smoothstep(wave - 0.04, wave + 0.02, v);
+    color = lerp(float3(0.010, 0.010, 0.012), float3(0.030, 0.029, 0.031), smoothstep(0.3, 0.7, grain));   // black steel
+    rough = 0.22 + 0.10 * grain; metal = 0.35;
+    high = 0.010 * grain;
+    color = lerp(color, float3(0.075, 0.072, 0.072) + 0.03 * (T.noise(float3(x * 3.0, 0, z * 9.0)) - 0.5), hard);
+    rough = lerp(rough, 0.34, hard); metal = lerp(metal, 0.7, hard);
+    float seam = T.stroke(v - wave, 0.028);                                       // the hardened wave, in gold
+    color = lerp(color, gold * 1.25, seam); metal = lerp(metal, 1.0, seam); rough = lerp(rough, 0.28, seam);
+    float edge = 1.0 - smoothstep(0.035, 0.07, v);
+    color = lerp(color, float3(0.80, 0.66, 0.42), edge); rough = lerp(rough, 0.16, edge); metal = lerp(metal, 0.9, edge);
+    float along = T.band(x, 25.5, 80.0, 0.3);                                     // the groove, a gold thread in it
+    float groove = T.band(v, 0.73, 0.89, 0.02) * along;
+    high -= 0.10 * groove; color = lerp(color, 0.004, groove);
+    float thread = T.stroke(v - 0.81, 0.028) * along;
+    color = lerp(color, gold * 1.2, thread); metal = lerp(metal, 1.0, thread); rough = lerp(rough, 0.28, thread);
+    float collar = 1.0 - smoothstep(22.55, 22.65, x);
+    color = lerp(color, gold * (0.85 + 0.3 * sin(x * 22.0 + z * 9.0)), collar); rough = lerp(rough, 0.32, collar); metal = lerp(metal, 1.0, collar); high = lerp(high, 0.02 * sin(x * 22.0 + z * 9.0), collar);
 }
-else if (x > 18.9)                                                                // the guard
+else if (x > 18.76)                                                               // the guard: black iron, a gold rim, gold waves
 {
-    float2 q = float2(P.y, z - 0.9);
-    float r = length(q) , a = atan2(q.y, q.x);
-    color = float3(0.06, 0.055, 0.055) * (0.7 + 0.6 * T.noise(P * 3.0)); rough = 0.5;
-    float inlay = max(max(T.stroke(r - 3.55, 0.16), T.stroke(r - 2.3, 0.1)), T.stroke(r - 2.95 - 0.38 * cos(a * 8.0), 0.12));
-    color = lerp(color, gold * 1.2, inlay); rough = lerp(rough, 0.28, inlay); high = 0.08 * inlay;
+    float2 q = float2(P.y / 0.93, (z - 0.63) / 1.05);
+    float a = atan2(q.y, q.x), r = length(q) / (1.0 + 0.055 * cos(4.0 * a) - 0.02 * cos(8.0 * a));
+    color = float3(0.014, 0.013, 0.014) * (0.7 + 0.6 * T.noise(P * 3.0)); rough = 0.42; metal = 0.5;
+    float inlay = max(max(smoothstep(3.80, 3.86, r), T.stroke(r - 2.55, 0.09)), max(T.stroke(r - 3.12 - 0.34 * cos(a * 8.0), 0.11), T.stroke(r - 3.12 + 0.34 * cos(a * 8.0), 0.11)));
+    color = lerp(color, gold * 1.2, inlay); rough = lerp(rough, 0.28, inlay); metal = lerp(metal, 1.0, inlay); high = 0.05 * inlay;
 }
-else if (x > 16.6 || x < -14.6)                                                   // the grip's two ends
+else if (x > 16.45 || x < -16.15)                                                 // the grip's two ends
 {
-    color = gold * 0.55; rough = 0.36;
-    float lines = T.stroke(frac(x * 0.9) - 0.5, 0.12);
-    color *= 1.0 - 0.6 * lines; high = -0.05 * lines;
+    float lines = T.stroke(frac(x * 0.9) - 0.5, 0.10), curl = T.stroke(T.noise(float3(P.y, z, x) * 1.6) - 0.5, 0.05);
+    color = lerp(float3(0.016, 0.015, 0.016), gold * 1.1, max(lines, curl)); rough = 0.32; metal = lerp(0.5, 1.0, max(lines, curl)); high = 0.04 * max(lines, curl);
 }
-else                                                                              // the grip: ray skin, a cord crossed over it
+else                                                                              // the grip: golden ray skin, a black cord crossed over it
 {
-    float s = abs(z - 0.7) / 2.2;
+    float s = abs(z - 0.63) / 2.0;
     float d = abs(frac(x / 3.2) * 2.0 - 1.0);
-    float open = smoothstep(0.0, 0.07, 0.94 - d - s * 1.15) * step(0.5, abs(LN.y));
+    float open = smoothstep(0.0, 0.07, 0.94 - d - s * 1.15) * step(0.35, abs(LN.y));
     float beads = T.noise(P * 7.0);
     float weave = sin((x + (frac(x / 3.2) < 0.5 ? z : -z) * 0.9) * 13.0);
-    color = lerp(float3(0.018, 0.016, 0.018) * (1.0 + 0.5 * weave), float3(0.50, 0.44, 0.34) * (0.55 + 0.6 * beads), open);
-    rough = lerp(0.72, 0.45, open); metal = 0.0;
-    high = lerp(0.14 + 0.02 * weave, 0.05 * beads, open);
+    color = lerp(float3(0.014, 0.013, 0.014) * (1.0 + 0.5 * weave), gold * (0.45 + 0.7 * beads), open);
+    rough = lerp(0.72, 0.38, open); metal = lerp(0.0, 0.85, open);
+    high = lerp(0.02 * weave, 0.05 * beads, open);
 }
 '''
 

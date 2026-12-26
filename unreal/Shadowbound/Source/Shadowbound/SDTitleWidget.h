@@ -26,8 +26,8 @@ class USDTitlePage;
 // drifting stage; any key or button brings in the menu. From then on it shows one page at a time over the
 // stage, each a class of its own: the menu (USDTitleMenuPage), Controls, Settings and the questions (USDAskPage).
 // The page shown gets the menu buttons and goes to the
-// others through this screen. Always there: the page's heading at the top left, the date and time at the
-// top right beside the player's card (picture and name), the buttons' hints at the bottom left. Behind every page but the menu the stage is blurred.
+// others through this screen. Always there: the page's heading at the top left, the player's card at the
+// top right (picture and name), the buttons' hints at the bottom left. Behind every page but the menu the stage is blurred.
 UCLASS()
 class USDTitleWidget : public USDScreenWidget
 {
@@ -42,7 +42,12 @@ public:
 	void OpenSettings();
 	// the player's picture, name and record; where the name is written, where the picture is chosen
 	void OpenProfile();
+	// from it: what they have won, and where they stand among everyone who has the game
+	void OpenTrophies();
+	void OpenBoard();
+	void OpenFriends();
 	void OpenName();
+	void OpenFriendCode();   // (where a friend's code is typed)
 	void OpenPicture();
 	// the card at the top right, which opens the profile: the menu's cursor is on it
 	void ChooseCard(bool bChosen);
@@ -81,13 +86,10 @@ private:
 	T* AddPage(UCanvasPanel* Layer);
 	// shows Page alone and gives it the menu buttons from now on
 	void OpenPage(USDTitlePage* Page);
-	void BuildClock(UCanvasPanel* Root);
 	void BuildCard(UCanvasPanel* Root);
 	void RefreshCard();
 	void BuildHints(UCanvasPanel* Root);
-	void UpdateClock();
 
-	int32 ClockMinute = -1;
 	float Time = 0.f;
 	bool bPress = false;     // on the press screen
 	float PressTime = 0.f;
@@ -106,8 +108,6 @@ private:
 	TObjectPtr<UBorder> Blackout;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Heading;
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Clock;
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> CardBar;
 	UPROPERTY(Transient)
@@ -138,6 +138,12 @@ private:
 	TObjectPtr<USDNamePage> NamePage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDProfilePage> ProfilePage;
+	UPROPERTY(Transient)
+	TObjectPtr<class USDTrophyPage> TrophyPage;
+	UPROPERTY(Transient)
+	TObjectPtr<class USDBoardPage> BoardPage;
+	UPROPERTY(Transient)
+	TObjectPtr<class USDFriendsPage> FriendsPage;
 	UPROPERTY(Transient)
 	TObjectPtr<USDPicturePage> PicturePage;
 	UPROPERTY(Transient)

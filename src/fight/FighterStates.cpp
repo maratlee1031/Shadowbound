@@ -1379,6 +1379,9 @@ void PairedState::update(Fighter& f) {
                 f.outgoingBlows().push_back({damage, i + 1 < p_.hits.size() && p_.hits[i + 1].first - at < kFlurry,
                                              i + 1 == p_.hits.size(), i < p_.cuts.size() && p_.cuts[i]});
         }
+    if (!attacker_)
+        for (const auto& [at, frames] : p_.whips)
+            if (time_ < at && t >= at) f.play(a.clip, t, frames);
     time_ = t;
     f.pose(t);
     if (time_ < a.to) return;

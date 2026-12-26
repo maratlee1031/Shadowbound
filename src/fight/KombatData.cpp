@@ -327,10 +327,13 @@ Paired pairedMove(const JsonValue& v, const std::map<std::string, ClipInfo>& cli
     p.vanish = static_cast<int>(v.number("vanish", 0));
     p.behindAt = v.number("behindAt", -1.0);
     p.fromBehind = v.boolean("fromBehind", p.behindAt >= 0.0);
-    if (const JsonValue* fl = v.find("fling")) {   // [from this clip time, times this]
+    if (const JsonValue* fl = v.find("fling")) {   // [from this clip time, times this, standing still till then]
         p.flingFrom = fl->asArray().at(0).asNumber();
         p.fling = fl->asArray().at(1).asNumber();
+        if (fl->asArray().size() > 2) p.flingStill = fl->asArray().at(2).asNumber();
     }
+    if (const JsonValue* w = v.find("whips"))
+        for (const JsonValue& one : w->asArray()) p.whips.emplace_back(one.asArray().at(0).asNumber(), static_cast<int>(one.asArray().at(1).asNumber()));
     p.twoHanded = v.boolean("twoHanded", false);
     return p;
 }

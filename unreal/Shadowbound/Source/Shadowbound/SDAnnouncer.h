@@ -13,7 +13,7 @@ enum class ESDAnnounceStyle : uint8
 	Round,    // a small word over a huge one: ROUND over the number (or FINAL over ROUND)
 	Fight,    // comes in fast, then goes off with a flash, a shake and sparks
 	Fate,     // EXECUTION: comes down on the picture, huge and blood red, and hangs there bleeding, a heart beating in it
-	Winner,   // the name big, WINS under it, and a note under that (FLAWLESS VICTORY), beside the winner's picture (Small: the
+	Winner,   // the name big, WINS under it, and a note under that (UNTOUCHED), beside the winner's picture (Small: the
 	          // side it stands on, LEFT or RIGHT)
 	Plain,    // one word (TIME)
 	Name,     // a fighter's name as the match opens on it: small, low in the picture, on its own side (Small: LEFT, RIGHT)

@@ -2,11 +2,16 @@
 
 #include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "AnimationRuntime.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -19,6 +24,9 @@ namespace
 {
 	const TCHAR* const kLook = TEXT("/Game/SD/Materials/M_Blood.M_Blood");
 	const TCHAR* const kWound = TEXT("/Game/SD/Materials/M_Wound.M_Wound");
+	const TCHAR* const kGash = TEXT("/Game/SD/Materials/M_Gash.M_Gash");
+	const TCHAR* const kHole = TEXT("/Game/SD/Materials/M_Hole.M_Hole");   // the same look, worn
+	const TCHAR* const kStain = TEXT("/Game/SD/Materials/M_Spatter.M_Spatter");
 	const TCHAR* const kDrop = TEXT("/Engine/BasicShapes/Sphere.Sphere");   // 1 m across
 	const TCHAR* const kTube = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");   // 1 m wide and high
 	constexpr double kFall = 980.0;         // cm/s2
@@ -30,6 +38,7 @@ namespace
 	constexpr double kLink = 7.0;          // cm between two of its beads
 	constexpr double kInto = 13.0;         // cm from where it goes: it is in it
 	constexpr double kTears = 11.0;         // cm between two beads: the thread between them is torn
+	constexpr double kBend = 1.7;           // cm: a thread is drawn in pieces no longer than this
 	constexpr double kPull = 26.0;          // 1/s2: what holds a thread together before that
 	// drawn thicker than it flies the farther it is seen from, or none of it would show in a fight: at kNear cm as it is
 	constexpr double kNear = 165.0;
@@ -43,21 +52,25 @@ namespace
 	constexpr float kSoaked = 0.4f;         // how bright it is once it lies there (1: as it flies)
 	constexpr double kSpeck = 1.5;          // cm, half its width: anything wider is poured onto the floor's liquid
 	// times a drop's own volume, for what is seen of it on the floor: of a string, so that a pool grows under it; of the rest
-	constexpr double kStringFills = 10.0;
-	constexpr double kSpreads = 2.0;
+	constexpr double kStringFills = 15.0;
+	constexpr double kSpreads = 3.6;
 	// a string: how often it is fed (1/s), the most of its links, how fast it leaves (cm/s) and how thin it gets as it falls
 	constexpr float kFed = 80.f;
 	constexpr int32 kLongestString = 70;
 	constexpr float kLeaves = 14.f;
 	constexpr float kThinnest = 0.42f;
 	constexpr double kSlow = 60.0;          // cm/s: what runs off slower than this does it in a string
-	constexpr int32 kMostSources = 12;
+	constexpr int32 kMostSources = 24;
 	// a wound: its decal's half sizes (into the body, across, down: M_Wound's 20 x 60 cm), the opening 12 cm from its top
 	const FVector kWoundSize(13.0, 10.0, 30.0);
 	constexpr double kWoundDown = 18.0;
 	constexpr double kWoundOut = 9.0;       // its middle, this far out from the bone
 	constexpr double kSameWound = 9.0;      // cm: a blow nearer than this opens the old one again
 	constexpr int32 kMostWounds = 7;        // on a body
+	constexpr int32 kMostGashes = 14;
+	// a gash: its decal's half sizes (into the body, across, down), the opening this far (cm) from its top
+	const FVector kGashSize(15.0, 22.0, 38.0);
+	constexpr double kGashTop = 18.0;
 	constexpr float kPoursFor = 2.2f;       // seconds till its first gush is mostly over
 }
 
@@ -90,6 +103,9 @@ void ASDBlood::WantAll(FSDPreload& Preload)
 {
 	Preload.Want(kLook);
 	Preload.Want(kWound);
+	Preload.Want(kGash);
+	Preload.Want(kHole);
+	Preload.Want(kStain);
 	USDBloodFloor::WantAll(Preload);
 }
 
@@ -112,6 +128,17 @@ void ASDBlood::Clear()
 		}
 	}
 	Wounds.Reset();
+	for (const FSkin& S : Skins)
+	{
+		for (const TWeakObjectPtr<USkeletalMeshComponent>& Shell : S.Shells)
+		{
+			if (Shell.IsValid())
+			{
+				Shell->DestroyComponent();
+			}
+		}
+	}
+	Skins.Reset();
 	Floor->Clear();
 	bSpotsMove = true;
 	Show();
@@ -174,12 +201,12 @@ void ASDBlood::Draw(const FVector& At, USceneComponent* To, FName Bone, int32 Co
 	}
 }
 
-void ASDBlood::Splash(const FVector& At, const FVector& Way, double Speed, double Wide, int32 Count, const FVector& Along)
+void ASDBlood::Splash(const FVector& At, const FVector& Way, double Speed, double Wide, int32 Count, const FVector& Along, float Fine)
 {
 	const FVector To = Way.GetSafeNormal(1e-4, FVector::UpVector);
 	for (int32 i = 0; i < Count; ++i)
 	{
-		Throw(At + Along * FMath::FRandRange(-1.0, 1.0), To * Speed, Wide, FMath::Lerp(0.3f, 0.95f, FMath::Square(FMath::FRand())));   // (most of them fine)
+		Throw(At + Along * FMath::FRandRange(-1.0, 1.0), To * Speed, Wide, Fine * FMath::Lerp(0.3f, 0.95f, FMath::Square(FMath::FRand())));   // (most of them fine)
 	}
 	// and a fine spray, soon stopped by the air
 	for (int32 i = 0; i < Count * 3; ++i)
@@ -208,6 +235,113 @@ void ASDBlood::Pour(USceneComponent* From, FName Bone, const FVector& Offset, co
 	S.Left = S.All = Seconds;
 	S.PerSecond = PerSecond;
 	S.Beats = Beats;
+}
+
+void ASDBlood::Jet(USceneComponent* From, FName Bone, const FVector& Offset, const FVector& Way, double Speed, double Seconds, double Beats, float Size)
+{
+	if (From)
+	{
+		Pour(From, Bone, Offset, Way, Speed, 0.0, Seconds, 0.0, Beats);
+		Sources.Last().Jet = Size;
+	}
+}
+
+void ASDBlood::Deepen(float Dark)
+{
+	TInlineComponentArray<UMeshComponent*> All(this);
+	for (UMeshComponent* Drawn : All)
+	{
+		UMaterialInterface* Look = Drawn->GetMaterial(0);
+		if (Look && Look->GetBaseMaterial()->GetPathName() == kLook)
+		{
+			if (UMaterialInstanceDynamic* Own = Drawn->CreateDynamicMaterialInstance(0))
+			{
+				Own->SetScalarParameterValue(TEXT("Dark"), Dark);
+			}
+		}
+	}
+}
+
+void ASDBlood::Gash(USceneComponent* Body, FName Bone, const FVector& At, const FVector& Out, const FGash& Shape, double Near)
+{
+	UMaterialInterface* Look = Body ? LoadObject<UMaterialInterface>(nullptr, kGash) : nullptr;
+	USkeletalMeshComponent* Skinned = Shape.bWorn ? Cast<USkeletalMeshComponent>(Body) : nullptr;
+	FSkin* Worn = Skinned && Skinned->GetBoneIndex(Bone) != INDEX_NONE ? Skin(*Skinned, kHole) : nullptr;
+	if (!Look || (Shape.bWorn && !Worn))
+	{
+		return;
+	}
+	const FTransform Of = Body->GetSocketTransform(Bone);
+	int32 Here = 0, Oldest = INDEX_NONE;
+	for (int32 i = 0; i < Wounds.Num(); ++i)
+	{
+		FWound& W = Wounds[i];
+		if (W.Body != Body || !W.bGash)
+		{
+			continue;
+		}
+		if (W.Bone == Bone && FVector::Dist(Of.TransformPosition(W.Offset), At) < Near)
+		{
+			W.Fresh = 0.f;
+			return;
+		}
+		++Here;
+		Oldest = Oldest == INDEX_NONE ? i : Oldest;
+	}
+	if (Here >= kMostGashes)
+	{
+		if (Wounds[Oldest].Mark.IsValid())
+		{
+			Wounds[Oldest].Mark->DestroyComponent();
+		}
+		Wounds.RemoveAt(Oldest);
+	}
+	// it looks into the body from outside, its top up; on a body that lies, up is the way from the hips to the head
+	const FVector In = -Out.GetSafeNormal(1e-4, FVector::RightVector);
+	const FVector Up = (FVector::UpVector - In * In.Z).GetSafeNormal(0.05, FVector::RightVector);
+	const FTransform Lies(FRotationMatrix::MakeFromXZ(In, Up).ToQuat(), At - Up * (kGashSize.Z - kGashTop));
+	USceneComponent* Mark = nullptr;
+	UMaterialInstanceDynamic* Own = nullptr;
+	FWound New;
+	if (Worn)
+	{
+		Own = Worn->Look.Get();
+		Paint(*Worn, Bone, At, In, -Up, New);
+	}
+	else
+	{
+		UDecalComponent* Decal = NewObject<UDecalComponent>(this);
+		Decal->SetupAttachment(Body, Bone);
+		Decal->DecalSize = FVector(Shape.Into, kGashSize.Y, kGashSize.Z);
+		Decal->SetFadeScreenSize(0.f);
+		Decal->RegisterComponent();
+		Decal->SetWorldTransform(Lies);
+		Decal->SetDecalMaterial(Look);
+		Decal->SetSortOrder(1 + Here);
+		Own = Decal->CreateDynamicMaterialInstance();
+		Mark = Decal;
+	}
+	Own->SetVectorParameterValue(TEXT("Size"), FLinearColor(kGashSize.Y * 2.0, kGashSize.Z * 2.0, kGashTop));
+	Own->SetScalarParameterValue(TEXT("Seed"), FMath::FRandRange(0.f, 20.f));
+	Own->SetScalarParameterValue(TEXT("Kind"), float(Shape.Kind));
+	Own->SetScalarParameterValue(TEXT("Long"), Shape.Long);
+	Own->SetScalarParameterValue(TEXT("Wide"), Shape.Wide);
+	Own->SetScalarParameterValue(TEXT("Deep"), Shape.Deep);
+	Own->SetScalarParameterValue(TEXT("Turn"), Shape.Turn);
+	Own->SetScalarParameterValue(TEXT("Runs"), Shape.Runs);
+	Own->SetScalarParameterValue(TEXT("Age"), 0.f);
+	FWound& W = Wounds.Add_GetRef(New);
+	W.Body = Body;
+	W.Mark = Mark;
+	W.Look = Own;
+	W.Bone = Bone;
+	W.Offset = Of.InverseTransformPosition(At);
+	W.Hard = 1.5f;
+	W.bGash = true;
+	if (W.bWorn)
+	{
+		Lie(W);
+	}
 }
 
 void ASDBlood::Wound(USceneComponent* Body, FName Bone, const FVector& At, const FVector& Out, float Hard, bool bCut, float Slope)
@@ -273,6 +407,137 @@ void ASDBlood::Wound(USceneComponent* Body, FName Bone, const FVector& At, const
 	W.Hard = Hard * (bCut ? 1.f : 0.5f);
 }
 
+ASDBlood::FSkin* ASDBlood::Skin(USkeletalMeshComponent& Body, const TCHAR* Material)
+{
+	if (FSkin* Has = Skins.FindByPredicate([&](const FSkin& S) { return S.Body == &Body && S.Material == Material && S.Look.IsValid(); }))
+	{
+		return Has;
+	}
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, Material);
+	if (!Base)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Base, this);
+	FSkin& New = Skins.AddDefaulted_GetRef();
+	New.Body = &Body;
+	New.Material = Material;
+	New.Look = Look;
+	TArray<USceneComponent*> Parts;
+	Body.GetChildrenComponents(true, Parts);
+	Parts.Add(&Body);
+	for (USceneComponent* Part : Parts)
+	{
+		USkeletalMeshComponent* Of = Cast<USkeletalMeshComponent>(Part);
+		USkeletalMesh* Asset = Of ? Of->GetSkeletalMeshAsset() : nullptr;
+		// (what moves with it and is really there: a light round it casts no shadow)
+		if (!Asset || !Of->IsVisible() || !Of->CastShadow || (Of != &Body && Of->LeaderPoseComponent.Get() != &Body))
+		{
+			continue;
+		}
+		USkeletalMeshComponent* Shell = NewObject<USkeletalMeshComponent>(this);
+		Shell->SetupAttachment(Of);
+		Shell->SetSkeletalMeshAsset(Asset);
+		Shell->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Shell->SetCastShadow(false);
+		Shell->SetReceivesDecals(false);
+		Shell->SetHiddenInSceneCapture(true);   // (a hole shows what is behind it: FSDSeeThrough)
+		Shell->SetLightingChannels(true, true, true);   // (whatever lights the fighters lights it too)
+		Shell->bDisableClothSimulation = Of->bDisableClothSimulation;
+		for (int32 m = 0; m < Asset->GetNumMaterials(); ++m)
+		{
+			Shell->SetMaterial(m, Look);
+			for (int32 Lod = 0; Lod < Asset->GetLODNum(); ++Lod)
+			{
+				if (!Of->IsMaterialSectionShown(m, Lod))   // (what the body does not show)
+				{
+					Shell->ShowMaterialSection(m, INDEX_NONE, false, Lod);
+				}
+			}
+		}
+		Shell->RegisterComponent();
+		Shell->SetLeaderPoseComponent(&Body);
+		Shell->BindClothToLeaderPoseComponent();
+		Shell->SetVisibility(false);
+		New.Shells.Add(Shell);
+	}
+	return &New;
+}
+
+void ASDBlood::Ready(USkeletalMeshComponent& Body)
+{
+	Skin(Body, kHole);
+}
+
+void ASDBlood::Paint(FSkin& On, FName Bone, const FVector& At, const FVector& In, const FVector& Down, FWound& W)
+{
+	const USkeletalMeshComponent& Body = *On.Body;
+	const FReferenceSkeleton& Bones = Body.GetSkeletalMeshAsset()->GetRefSkeleton();
+	const FTransform Made = FAnimationRuntime::GetComponentSpaceTransformRefPose(Bones, Bones.FindBoneIndex(Bone));
+	// (by way of the component's own space: a mirrored body is only mirrored there)
+	const FTransform Place = Body.GetComponentTransform(), Now = Body.GetSocketTransform(Bone, RTS_Component);
+	const auto Local = [&](const FVector& Way) { return Now.InverseTransformVectorNoScale(Place.InverseTransformVector(Way)).GetSafeNormal(); };
+	W.bWorn = true;
+	W.In = Local(In);
+	W.Down = Local(Down);
+	W.Across = Local(FVector::CrossProduct(In, Down).GetSafeNormal());
+	UMaterialInstanceDynamic& Look = *On.Look;
+	Look.SetVectorParameterValue(TEXT("Middle0"), FLinearColor(Made.TransformPosition(Now.InverseTransformPosition(Place.InverseTransformPosition(At)))));
+	Look.SetVectorParameterValue(TEXT("In0"), FLinearColor(Made.TransformVectorNoScale(W.In)));
+	Look.SetVectorParameterValue(TEXT("Down0"), FLinearColor(Made.TransformVectorNoScale(W.Down)));
+	Look.SetVectorParameterValue(TEXT("Across0"), FLinearColor(Made.TransformVectorNoScale(W.Across)));
+	Look.SetScalarParameterValue(TEXT("Cm"), float(Place.GetScale3D().GetAbsMax()));
+	Look.SetScalarParameterValue(TEXT("Shown"), 1.f);
+	for (const TWeakObjectPtr<USkeletalMeshComponent>& Shell : On.Shells)
+	{
+		if (Shell.IsValid())
+		{
+			Shell->SetVisibility(true);
+		}
+	}
+}
+
+void ASDBlood::Stain(USkeletalMeshComponent& Body, FName Bone, double Forward, double Up, float Wide, float High, float Runs)
+{
+	FSkin* On = Body.GetBoneIndex(Bone) != INDEX_NONE ? Skin(Body, kStain) : nullptr;
+	if (!On)
+	{
+		return;
+	}
+	// from how it was made (looking along its Y, upright) to how it is now
+	const FReferenceSkeleton& Bones = Body.GetSkeletalMeshAsset()->GetRefSkeleton();
+	const FTransform Made = FAnimationRuntime::GetComponentSpaceTransformRefPose(Bones, Bones.FindBoneIndex(Bone));
+	const FTransform Place = Body.GetComponentTransform(), Now = Body.GetSocketTransform(Bone, RTS_Component);
+	const auto Way = [&](const FVector& V) { return Place.TransformVector(Now.TransformVectorNoScale(Made.InverseTransformVectorNoScale(V))).GetSafeNormal(); };
+	const FVector At = Place.TransformPosition(Now.TransformPosition(Made.InverseTransformPosition(Made.GetLocation() + FVector(0.0, Forward, Up))));
+	FWound& W = Wounds.AddDefaulted_GetRef();
+	Paint(*On, Bone, At, Way(-FVector::RightVector), Way(-FVector::UpVector), W);
+	W.Body = &Body;
+	W.Look = On->Look;
+	W.Bone = Bone;
+	W.Offset = Body.GetSocketTransform(Bone).InverseTransformPosition(At);
+	W.Look->SetScalarParameterValue(TEXT("Seed"), FMath::FRandRange(0.f, 20.f));
+	W.Look->SetScalarParameterValue(TEXT("Long"), Wide);
+	W.Look->SetScalarParameterValue(TEXT("Wide"), High);
+	Lie(W);
+	W.Look->SetScalarParameterValue(TEXT("Runs"), Runs);
+	W.Look->SetScalarParameterValue(TEXT("Age"), 0.f);
+}
+
+void ASDBlood::Lie(const FWound& W)
+{
+	// how it lies now: the eye looks into it, light falls on it, and what hangs from it hangs straight down
+	const USkeletalMeshComponent* Body = CastChecked<USkeletalMeshComponent>(W.Body.Get());
+	const FTransform Now = Body->GetSocketTransform(W.Bone, RTS_Component);
+	const auto Way = [&](const FVector& V) { return Body->GetComponentTransform().TransformVector(Now.TransformVectorNoScale(V)).GetSafeNormal(); };
+	const FVector Across = Way(W.Across), Down = Way(W.Down);
+	const FVector2D Hang = FVector2D(-Across.Z, -Down.Z).GetSafeNormal(0.04);
+	W.Look->SetVectorParameterValue(TEXT("Across"), FLinearColor(Across));
+	W.Look->SetVectorParameterValue(TEXT("Down"), FLinearColor(Down));
+	W.Look->SetVectorParameterValue(TEXT("In"), FLinearColor(Way(W.In)));
+	W.Look->SetVectorParameterValue(TEXT("Hang"), Hang.IsNearlyZero() ? FLinearColor(0.f, 1.f, 0.f) : FLinearColor(float(Hang.X), float(Hang.Y), 0.f));
+}
+
 void ASDBlood::Run(FWound& W, float Seconds)
 {
 	W.Age += Seconds;
@@ -284,6 +549,22 @@ void ASDBlood::Run(FWound& W, float Seconds)
 	if (W.Look.IsValid())
 	{
 		W.Look->SetScalarParameterValue(TEXT("Age"), W.Age);
+		if (W.bWorn)
+		{
+			Lie(W);
+		}
+		if (W.bGash && W.Mark.IsValid())   // (it is looked into from where the eye is: it must know how it lies)
+		{
+			const FTransform Lies = W.Mark->GetComponentTransform();
+			W.Look->SetVectorParameterValue(TEXT("Middle"), FLinearColor(Lies.GetLocation() + Lies.GetUnitAxis(EAxis::Z) * (kGashSize.Z - kGashTop)));
+			W.Look->SetVectorParameterValue(TEXT("In"), FLinearColor(Lies.GetUnitAxis(EAxis::X)));
+			W.Look->SetVectorParameterValue(TEXT("Across"), FLinearColor(Lies.GetUnitAxis(EAxis::Y)));
+			W.Look->SetVectorParameterValue(TEXT("Down"), FLinearColor(-Lies.GetUnitAxis(EAxis::Z)));
+		}
+	}
+	if (W.bWorn && !W.bGash)   // (nothing comes out of a stain)
+	{
+		return;
 	}
 	const FVector At = W.Body->GetSocketTransform(W.Bone).TransformPosition(W.Offset);
 	const float Gush = FMath::Exp(-W.Fresh / kPoursFor);
@@ -306,7 +587,7 @@ void ASDBlood::Run(FWound& W, float Seconds)
 	Feed(W.Out, FVector(At.X + W.From.X, At.Y, FMath::Max(2.0, At.Z + W.From.Z)), FVector(0.0, 0.0, -kLeaves), W.Size, Seconds);
 }
 
-void ASDBlood::Feed(FTrickle& Of, const FVector& At, const FVector& V, float Size, float Seconds)
+void ASDBlood::Feed(FTrickle& Of, const FVector& At, const FVector& V, float Size, float Seconds, float Uneven)
 {
 	FThread* T = Of.Id ? Threads.FindByPredicate([&Of](const FThread& One) { return One.Id == Of.Id; }) : nullptr;
 	if (!T || T->Beads.Num() >= kLongestString || FVector::Dist(Of.Was, At) > 3.0 * kTears)
@@ -341,12 +622,13 @@ void ASDBlood::Feed(FTrickle& Of, const FVector& At, const FVector& V, float Siz
 	{
 		const double Part = double(i + 1) / Count;
 		const double Late = (1.0 - Part) * Seconds;   // (it left a little before this picture)
-		Of.Waves += 0.33f;
+		Of.Waves += 0.33f * Uneven;
 		FBead& B = T->Beads.AddDefaulted_GetRef();
 		B.V = V + Moves + FVector(FMath::Sin(Of.Waves * 0.43f), FMath::Cos(Of.Waves * 0.31f), 0.0) * 1.6 - FVector(0.0, 0.0, kFall * Late);
 		B.P = FMath::Lerp(Of.Was, At, Part) + B.V * Late;
 		// thicker and thinner by turns: where it is thin it tears further down
-		B.R = B.Neck = Size * (0.74f + 0.2f * FMath::Sin(Of.Waves) + 0.12f * FMath::Sin(Of.Waves * 2.3f + 1.f));
+		B.Left = FMath::Max(kLeaves, float(V.Size()));
+		B.R = B.Neck = Size * FMath::Max(0.16f, 0.74f + Uneven * (0.2f * FMath::Sin(Of.Waves) + 0.12f * FMath::Sin(Of.Waves * 2.3f + 1.f)));
 	}
 	Of.Was = At;
 }
@@ -413,6 +695,15 @@ void ASDBlood::Advance(double Seconds)
 		// less and less of it; a pump's strokes
 		const double Still = FMath::Max(0.0, S.Left / S.All);
 		const double Beat = S.Beats > 0.0 ? FMath::Pow(0.5 + 0.5 * FMath::Cos((S.All - S.Left) * S.Beats * UE_DOUBLE_TWO_PI), 2.0) : 1.0;
+		if (S.Jet > 0.f)
+		{
+			// (never quite the same way twice, and weaker as the heart gives out)
+			const double T = (S.All - S.Left) * 5.0;
+			const FVector Off(FMath::PerlinNoise1D(float(T) + 3.f), FMath::PerlinNoise1D(float(T) + 31.f), FMath::PerlinNoise1D(float(T) + 67.f));
+			const double Strong = (0.3 + 0.7 * Still) * (S.Beats > 0.0 ? 0.3 + 0.7 * Beat : 1.0);
+			Feed(S.Out, Now, (S.Way + Off * 0.24) * S.Speed * Strong, S.Jet * float(0.6 + 0.4 * Strong), float(Seconds), 2.6f);
+			continue;
+		}
 		if (S.Speed < kSlow)
 		{
 			const FVector V = S.Way * S.Speed * (0.35 + 0.65 * Still);
@@ -482,7 +773,7 @@ void ASDBlood::Advance(double Seconds)
 				if (B.Neck > 0.f)
 				{
 					// (as much of it goes by everywhere: the faster, the thinner)
-					B.R = B.Neck * FMath::Clamp(FMath::Sqrt(kLeaves / FMath::Max(1.f, float(B.V.Size()))), kThinnest, 1.f);
+					B.R = B.Neck * FMath::Clamp(FMath::Sqrt(B.Left / FMath::Max(1.f, float(B.V.Size()))), kThinnest, 1.f);
 				}
 				if (B.P.Z <= kFloor && B.V.Z < 0.0)
 				{
@@ -573,6 +864,28 @@ void ASDBlood::Show()
 		const float Thin = FMath::Min(T.Beads[i].Neck, T.Beads[i + 1].Neck);
 		return FVector::Dist(T.Beads[i].P, T.Beads[i + 1].P) < kTears * (Thin > 0.f ? FMath::Clamp(Thin / 0.22f, 0.45f, 1.2f) : 1.f);
 	};
+	// from a bead to the next as liquid hangs: round through both, never with a corner; Waist: how much thinner in the middle
+	const auto Curve = [&](const FThread& T, int32 i, float Thick, float Waist)
+	{
+		const FBead& A = T.Beads[i];
+		const FBead& B = T.Beads[i + 1];
+		const FVector Before = Holds(T, i - 1) ? T.Beads[i - 1].P : A.P * 2.0 - B.P;
+		const FVector After = Holds(T, i + 1) ? T.Beads[i + 2].P : B.P * 2.0 - A.P;
+		const int32 Parts = FMath::Clamp(FMath::CeilToInt32(FVector::Dist(A.P, B.P) / kBend), 1, 6);
+		FVector Was = A.P;
+		for (int32 k = 1; k <= Parts; ++k)
+		{
+			const float Part = float(k) / Parts;
+			const FVector P = FMath::CubicInterp(A.P, (B.P - Before) / 2.0, B.P, (After - A.P) / 2.0, double(Part));
+			const float R = FMath::Lerp(A.R, B.R, Part) * Thick * (1.f - Waist * FMath::Sin(Part * UE_PI));
+			Between(Was, P, R);
+			if (k < Parts)
+			{
+				All.Add(FTransform(FQuat::Identity, P, FVector(R * 2.f / 100.f)));
+			}
+			Was = P;
+		}
+	};
 	for (const FThread& T : Threads)
 	{
 		for (int32 i = 0; i < T.Beads.Num(); ++i)
@@ -593,7 +906,7 @@ void ASDBlood::Show()
 				All.Add(FTransform(B.V.Rotation(), B.P, FVector(bFront ? FMath::Min(kLongest, Here + float(B.V.Size()) * kShutter) : Here, Here, Here) / 100.0));
 				if (Holds(T, i))
 				{
-					Between(B.P, T.Beads[i + 1].P, (B.R + T.Beads[i + 1].R) * 0.5f * Thick);
+					Curve(T, i, Thick, 0.f);
 				}
 				continue;
 			}
@@ -603,7 +916,7 @@ void ASDBlood::Show()
 				All.Add(FTransform(FQuat::Identity, B.P, FVector(Round * 0.85f / 100.f)));
 				if (Holds(T, i))
 				{
-					Between(B.P, T.Beads[i + 1].P, (B.R + T.Beads[i + 1].R) * 0.425f * Thick);
+					Curve(T, i, Thick * 0.85f, 0.f);
 				}
 				continue;
 			}
@@ -613,11 +926,7 @@ void ASDBlood::Show()
 			// and what still hangs between it and the next
 			if (Holds(T, i))
 			{
-				const FBead& Next = T.Beads[i + 1];
-				const double Gap = FVector::Dist(B.P, Next.P);
-				{
-					Between(B.P, Next.P, (B.R + Next.R) * 0.5f * Thick * float(1.0 - 0.4 * Gap / kTears));
-				}
+				Curve(T, i, Thick, 0.45f * float(FVector::Dist(B.P, T.Beads[i + 1].P) / kTears));
 			}
 		}
 	}
