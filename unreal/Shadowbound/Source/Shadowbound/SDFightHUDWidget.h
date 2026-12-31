@@ -13,6 +13,7 @@ class USDHealthBar;
 class USDHudPart;
 class USDMeterBar;
 class USDPowerMarks;
+class USDTrialSign;
 class USDPortrait;
 class UTexture;
 class USDRoundClock;
@@ -72,6 +73,8 @@ private:
 	TObjectPtr<USDPortrait> Portrait[2];
 	UPROPERTY(Transient)
 	TObjectPtr<USDPowerMarks> Marks[2];
+	UPROPERTY(Transient)
+	TObjectPtr<USDTrialSign> Trial;
 	UPROPERTY(Transient)
 	TObjectPtr<USDComboCounter> Combo[2];
 	UPROPERTY(Transient)

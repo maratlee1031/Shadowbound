@@ -109,6 +109,12 @@ public:
 	TArray<const class UMeshComponent*> LongProps() const;
 	// its bones as they are at this moment of the fight, not as they were in the last picture
 	void PoseNow();
+	// an arm (its upper part, its forearm, its hand) is held here in the world, the rest of the body as its clip has it
+	// (FSDArmDrawn), its back so many degrees straighter; LetArm: no more
+	void DrawArm(TCHAR Side, const FTransform (&Arm)[3], double Lean = 0.0);
+	// ... or its body stands so many cm back from it, and it does what the clip has it do where it would be without that
+	void StandBack(TCHAR Side, const FVector& By, double Lean);
+	void LetArm();
 	// drawn so far (0..1) between the last two poses it was given
 	void ShowBetween(float Share);
 	// the blade whose near-end point is nearest `To`, and that point in the blade's own space (nullptr: none in its hands)
@@ -127,6 +133,12 @@ public:
 	// just to show the block
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Shield;
+	// a duel's shield: a wide guard before the whole body that stays; struck, it lights up; broken, it bursts outwards.
+	// (its own part: the small one flashes on every block, also while this one is up)
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Ward;
+	void KeepWard(bool bUp, bool bBroken) { if (bWard && !bUp && bBroken) WardBurst = 1.f; bWard = bUp; }
+	void StrikeWard() { WardStruck = 1.f; }
 	void FlashShield(bool bPerfect = false) { ShieldFlash = 1.f; bPerfectShield = bPerfect; }
 
 private:
@@ -145,6 +157,10 @@ private:
 	TArray<TObjectPtr<UMeshComponent>> OnForearm;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ShieldMaterial;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> WardMaterial;
+	bool bWard = false;
+	float WardIn = 0.f, WardStruck = 0.f, WardBurst = 0.f;
 	float ShieldFlash = 0.f;
 	static constexpr float kClothReach = 0.2f;      // the share of the way the model lets its cloth go from the bones ...
 	static constexpr float kClothShare = 0.5f;      // ... and the share of what it does there that is shown

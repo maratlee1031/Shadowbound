@@ -9,6 +9,7 @@
 
 class UTextBlock;
 class USDEmblemColumn;
+class USDVoteBoard;
 
 // What the select screen shows: a row of square portraits along the foot with each side's cursor on it, over it the two
 // names, "SHURA  VS  VAJRA" (the two themselves stand in the world behind). Once both are chosen, against the computer how well it plays
@@ -27,6 +28,11 @@ public:
 	int32 GetColumns() const;
 	void ShowLocked(int32 Side, bool bLocked);
 	void ShowVersus();
+	// online: who each side is (instead of what it plays with), the votes over it all, and what the buttons do
+	void SetWho(int32 Side, const FString& Words) { Who[Side] = Words; }
+	USDVoteBoard* GetBoard() const { return Board; }
+	void ShowBoard(bool bShow);
+	void SetHint(const FString& Words);
 	// before the screen is shown: the places to fight in
 	void SetStages(const TArray<FSDStageCard>& Cards) { StageCards = Cards; }
 	// the place, or the computer's level, picked so far, over the screen; -1: the choice goes away
@@ -43,6 +49,14 @@ private:
 	void AddStrip(UCanvasPanel* Root, USDSelectStrip* Strip);
 	void ShowStrip(USDSelectStrip* Strip, int32 Index);
 
+	// what stands at the foot, there or not
+	void ShowFoot(bool bShow);
+
+	FString Who[2];
+	UPROPERTY(Transient)
+	TObjectPtr<USDVoteBoard> Board;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Over;   // the buttons again, over the board
 	TArray<FSDCharacterInfo> Roster;
 	bool bCpu = true;
 	bool bAlone = false;   // (nobody to choose for the other side: its name and "VS" are left out)

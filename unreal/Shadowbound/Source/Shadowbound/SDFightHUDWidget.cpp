@@ -10,6 +10,7 @@
 #include "SDMeterBar.h"
 #include "SDPortrait.h"
 #include "SDPowerMarks.h"
+#include "SDTrialSign.h"
 #include "SDSubtitle.h"
 #include "SDRoundClock.h"
 
@@ -60,6 +61,11 @@ TSharedRef<SWidget> USDFightHUDWidget::RebuildWidget()
 			Combo[s] = AddPart<USDComboCounter>(s, Top, FVector2D(bLeft ? 60.f : -60.f, 190.f), FVector2D(460.f, 200.f), FVector2D(bLeft ? 0.f : 1.f, 0.f));
 		}
 		Clock = AddPart<USDRoundClock>(0, FVector2D(0.5f, 0.f), FVector2D(0.f, kTop + 11.f - 48.f) /* the ring's middle on the bars' */, FVector2D(1920.f - 2.f * (kEdge + kBarWidth), 130.f), FVector2D(0.5f, 0.f));
+		Trial = CreateWidget<USDTrialSign>(this, USDTrialSign::StaticClass());
+		UCanvasPanelSlot* TrialSlot = Root->AddChildToCanvas(Trial);
+		TrialSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		TrialSlot->SetOffsets(FMargin(0.f));
+		Parts.Add(Trial);
 		Announcer = CreateWidget<USDAnnouncer>(this, USDAnnouncer::StaticClass());
 		UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Announcer);
 		Slot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
@@ -114,6 +120,7 @@ void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 			Marks[s]->Show(S.Fighters[s]);
 			Portrait[s]->SetDazed(S.Fighters[s].bDazed);
 		}
+		Trial->Show(S.Trial, FVector2D(-kEdge, kTop + 30.f + kPortrait + 12.f));
 	}
 	// at a round's start the bars, faces and meters slide in from their sides and the clock drops in
 	IntroTime += InDeltaTime;
@@ -138,6 +145,7 @@ void USDFightHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 		Meter[s]->SetShown(1.f - Cover);
 	}
 	Clock->SetShown(1.f - Cover);
+	Trial->SetShown(1.f - Cover);
 	for (USDHudPart* Part : Parts)
 	{
 		Part->Advance(InDeltaTime);

@@ -81,6 +81,7 @@ private:
 	const FSDWeaponPlay* Play = nullptr;
 	ESDPair Pair = ESDPair::None;
 	FSDStabAim Stabs[2];
+	FSDArmDrawn Drawn;
 	sd::story::Speech::Face Face;
 	// the clip's own feet, before any blend: where they were, along its own steps and over the fight's floor
 	FVector2D FeetOwn[2], FeetOver[2];
@@ -127,6 +128,8 @@ public:
 	void SetPair(ESDPair P) { Pair = P; }
 	// what the right (0) and the left hand do so that a stab goes through the other
 	FSDStabAim& Stab(int32 Hand) { return Stabs[Hand]; }
+	// an arm that comes out of the other again
+	FSDArmDrawn& ArmDrawn() { return Drawn; }
 	FString ClipShown() const;
 	// what its face does (nothing, until it is told)
 	void SetFace(const sd::story::Speech::Face& F) { Face = F; }
@@ -154,6 +157,7 @@ private:
 	const FSDWeaponPlay* CurrentPlay = nullptr;
 	ESDPair Pair = ESDPair::None;
 	FSDStabAim Stabs[2];
+	FSDArmDrawn Drawn;
 	sd::story::Speech::Face Face;
 	float UpperTime = 0.f;
 	float CurrentTime = 0.f;

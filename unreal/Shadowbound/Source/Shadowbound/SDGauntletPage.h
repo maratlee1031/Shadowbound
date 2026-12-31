@@ -7,16 +7,16 @@
 class UBorder;
 class UImage;
 class UTextBlock;
+class UWidget;
 
-// The title screen's Gauntlet page: how a run goes, the powers there are to win, and the six fighters to choose from,
-// each with its best run
+// The title screen's Duels page: how they go, the rivals' powers, and the six fighters to choose from
 UCLASS()
 class USDGauntletPage : public USDTitlePage
 {
 	GENERATED_BODY()
 
 public:
-	virtual FString Heading() const override { return TEXT("Conquest"); }   // (one of the fighters is called Gauntlet)
+	virtual FString Heading() const override { return TEXT("Duels"); }
 	virtual void OnOpened() override { Refresh(); }
 	virtual bool OnMenuInput(int32 Player, ESDMenuInput Input) override;
 
@@ -26,15 +26,15 @@ protected:
 private:
 	void Refresh();
 
-	TArray<FString> Ids;
+	TArray<FString> Ids, Rivals;
 	int32 At = 0;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UWidget>> Powers;   // (three of them a rival: a bar, his name and power, what it does)
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UImage>> Faces;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UBorder>> Edges;   // (red round the chosen one)
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> Names;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> Notes;
 };

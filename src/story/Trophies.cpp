@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <initializer_list>
 
-#include "story/Gauntlet.h"
+#include "story/Duels.h"
 
 namespace sd::story {
 
@@ -33,8 +33,8 @@ int wonWith(P p) {
     return static_cast<int>(std::count_if(p.fighters.begin(), p.fighters.end(), [](const auto& f) { return f.second.wins > 0; }));
 }
 
-int conquered(P p) {
-    return static_cast<int>(std::count_if(p.runs.begin(), p.runs.end(), [](const auto& r) { return r.second >= GauntletRun::kFights; }));
+int beatThemAll(P p) {
+    return static_cast<int>(std::count_if(p.runs.begin(), p.runs.end(), [](const auto& r) { return r.second >= DuelsRun::kRivals; }));
 }
 
 int others(P p);   // how many of the rest are won
@@ -82,9 +82,9 @@ const std::vector<Trophy> kAll = {
     {"night", "Go To Bed", "Finish a match between 2 and 5 at night.", TrophyRank::Bronze, 1, [](P p) { return p.nights; }},
     {"guest", "Still Friends?", "Beat a guest on your own couch.", TrophyRank::Bronze, 1, [](P p) { return p.in("versus").wins; }},
     {"online", "Somewhere, Someone Is Upset", "Win a match online.", TrophyRank::Silver, 1, [](P p) { return p.in("online").wins; }},
-    {"run5", "Halfway To Nowhere", "Beat 5 rivals in one Conquest.", TrophyRank::Silver, 5, [](P p) { return p.bestRun(); }},
-    {"run", "Crown Not Included", "Finish a Conquest.", TrophyRank::Gold, 1, conquered},
-    {"run3", "Same Throne, New Face", "Finish a Conquest with 3 fighters.", TrophyRank::Gold, 3, conquered},
+    {"run5", "Halfway To Nowhere", "Beat 3 rivals in one run of Duels.", TrophyRank::Silver, 3, [](P p) { return p.bestRun(); }},
+    {"run", "Crown Not Included", "Beat all 5 rivals in one run of Duels.", TrophyRank::Gold, 1, beatThemAll},
+    {"run3", "Same Throne, New Face", "Beat all 5 rivals with 3 of the fighters.", TrophyRank::Gold, 3, beatThemAll},
     // ---- and all of them
     {"all", "Now Touch Some Grass", "Win every other trophy.", TrophyRank::Crown, 40, others},
 };

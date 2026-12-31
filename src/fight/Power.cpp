@@ -15,6 +15,16 @@ const std::vector<Power::Info>& Power::all() {
 }
 
 const Power::Info* Power::find(const std::string& id) {
+    static const std::vector<Info> won{   // (from the rivals of the duels: Trial)
+        {"paralyse", "Thunder", {"Every 5 seconds a hit paralyses them. They take 50% more then."}},
+        {"ward", "Shield", {"When it is ready, it takes the next hit on you."}},
+        {"quake", "Quake", {"Every 6 seconds, landing from a jump knocks them down."}},
+        {"blood", "Blood", {"A quarter of the harm you do comes back to you as health."}},
+        {"venom", "Poison", {"Your hits poison them. They lose health for 4 seconds."}},
+        {"heat", "Heat", {"Each hit makes the next one stronger. Stop, and you cool down."}},
+    };
+    for (const Info& i : won)
+        if (i.id == id) return &i;
     for (const Info& i : all())
         if (i.id == id) return &i;
     return nullptr;
@@ -24,6 +34,12 @@ std::unique_ptr<Power> Power::make(const std::string& id, int level) {
     level = std::clamp(level, 1, kLevels);
     if (id == "thunder") return std::make_unique<ThunderPower>(level);
     if (id == "leech") return std::make_unique<LeechPower>(level);
+    if (id == "paralyse") return std::make_unique<ParalysePower>(level);
+    if (id == "ward") return std::make_unique<WardPower>(level);
+    if (id == "blood") return std::make_unique<BloodPower>(level);
+    if (id == "quake") return std::make_unique<QuakePower>(level);
+    if (id == "venom") return std::make_unique<VenomPower>(level);
+    if (id == "heat") return std::make_unique<HeatPower>(level);
     if (id == "blink") return std::make_unique<BlinkPower>(level);
     return nullptr;
 }
@@ -41,6 +57,45 @@ void LeechPower::strike(Strike& s) {
     if (won <= 0) return;
     s.heals += won;
     s.uses.push_back({id(), won});
+}
+
+void ParalysePower::strike(Strike& s) {
+    if (open_ > 0) s.damage = static_cast<int>(std::lround(s.damage * kOpen));
+    if (since_ < kRest || s.paired) return;
+    since_ = 0;
+    open_ = kShock;
+    s.damage += kBolt;
+    s.shock = kShock;
+    s.uses.push_back({id(), kBolt});
+}
+
+bool WardPower::wards() {
+    if (since_ < kRest) return false;
+    since_ = 0;
+    return true;
+}
+
+int QuakePower::lands(double apart) {
+    if (since_ < kRest || apart > kReach) return 0;
+    since_ = 0;
+    return kHarm;
+}
+
+void VenomPower::strike(Strike& s) {
+    s.poison = kFrames;
+    s.uses.push_back({id(), 0});
+}
+
+void HeatPower::update() {
+    if (++since_ > kHolds) heat_ = std::max(0.0, heat_ - kCools);
+}
+
+void HeatPower::strike(Strike& s) {
+    const int more = static_cast<int>(std::lround(s.damage * kMost * heat_));
+    s.damage += more;
+    if (more > 0) s.uses.push_back({id(), more});
+    heat_ = std::min(1.0, heat_ + kEach);
+    since_ = 0;
 }
 
 void BlinkPower::update() {

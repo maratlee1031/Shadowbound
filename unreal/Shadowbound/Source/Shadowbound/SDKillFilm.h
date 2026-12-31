@@ -121,6 +121,12 @@ private:
 		bool bThrough = false, bStays = false;
 		FRange Through;
 		FString ThroughBone;
+		// ... and then ("draw"): the arm comes out again, so many cm straight back the way it went in. Its owner stands still
+		bool bDraws = false;
+		FRange Draw;
+		// the one whose arm it is stands so many cm back from it, and so many degrees straighter: neither its head nor its
+		// breast is in the other's (its shoulder is hidden behind them, so nobody sees that the arm is longer for it)
+		double Back = 0.0, Lean = 0.0;
 		bool bKeep = false;          // the same camera goes on: no cut, the focus travels
 		double Glide = 0.0;          // how softly it goes on to what this shot looks at (1/s; 0: at once)
 		// lit as the winner is shown (FSDHeroShot): half of a face lit from the far side of the camera, the other half dark
@@ -157,6 +163,10 @@ private:
 	FName HoleBone;
 	FVector Stood = FVector::ZeroVector;       // where the arm that is through it holds the victim
 	FName Fist;                                // ... which hand that is
+	FTransform ArmWas[3];                      // ... where it all was when it began to come out ("draw"), and the hole then
+	FVector FistWas = FVector::ZeroVector;   // ... and the middle of its fist
+	FVector HoleWas = FVector::ZeroVector;
+	TWeakObjectPtr<ASDFighterActor> Draws;     // ... and who draws it (nobody: not yet, or over)
 	double Raised = 0.0;                       // ... and how far off the floor its owner stands for it
 	// A blade and the body it is in belong together, whatever the clips of the two have them do: between two moments of the
 	// clip the victim is moved so that its bone is on the blade, so far along it ("at": [[time, 0 the hilt .. 1 the tip], ..])

@@ -9,6 +9,8 @@
 #include "GameFramework/PlayerController.h"
 #include "SDControls.h"
 #include "SDCutscene.h"
+#include "SDInkFilm.h"
+#include "SDPictures.h"
 #include "SDSounds.h"
 #include "SDStoryMode.h"
 #include "SDTitlePage.h"
@@ -80,17 +82,28 @@ void ASDStoryReel::Go()
 void ASDStoryReel::NextFilm()
 {
 	Film = nullptr;
-	while (!Film && ++At < Names.Num())
+	USDInkFilm* Was = Ink;
+	Ink = nullptr;
+	while (!Film && !Ink && ++At < Names.Num())
 	{
+		if (Names[At].StartsWith(TEXT("ink_")))
+		{
+			Ink = USDInkFilm::Play(GetWorld(), Names[At]);
+			continue;
+		}
 		Film = ASDCutscene::Play(GetWorld(), Names[At], FVector::ZeroVector, Camera, FNumber, LampStrength);
 		if (!Film)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("[SD] story: there is no film called %s"), *Names[At]);
 		}
 	}
-	if (!Film)
+	if (!Film && !Ink)
 	{
 		AskNow();
+	}
+	if (Was)
+	{
+		Was->RemoveFromParent();   // (what follows is up already: no moment of the fight between them)
 	}
 }
 
@@ -115,6 +128,7 @@ void ASDStoryReel::AskNow()
 	}
 	else
 	{
+		Words = TEXT("Only one of you can go home.");
 		for (const sd::story::Ending& E : Solo->Book().endings())
 		{
 			Answers.Add(UTF8_TO_TCHAR(E.choice.c_str()));
@@ -173,6 +187,18 @@ void ASDStoryReel::Tick(float DeltaSeconds)
 		{
 			Film->OnMenuInput(Input);
 		}
+		else if (Ink)
+		{
+			Ink->OnMenuInput(0, Input);
+		}
+	}
+	if (Ink)
+	{
+		Ink->Advance(DeltaSeconds);
+		if (Ink->IsDone())
+		{
+			NextFilm();
+		}
 	}
 	if (Film && Film->IsDone())
 	{
@@ -180,8 +206,20 @@ void ASDStoryReel::Tick(float DeltaSeconds)
 		NextFilm();
 	}
 #if !UE_BUILD_SHIPPING
-	// (testing: whatever is asked is answered by itself, -sdanswer=0 or 1)
-	if (int32 Said = -1; Asked && !bReasonSaid && Answered < 0 && FParse::Value(FCommandLine::Get(), TEXT("sdanswer="), Said) && Asked->IsOpen())
+	// (testing: whatever is asked is answered by itself, -sdanswer=0 or 1; with -sdshots a picture of the question first)
+	static float Open = 0.f;
+	int32 Shots = 0;
+	FString Folder;
+	if (Asked && Asked->IsOpen() && !bReasonSaid && FParse::Value(FCommandLine::Get(), TEXT("sdshots="), Shots) && FParse::Value(FCommandLine::Get(), TEXT("sdshotdir="), Folder))
+	{
+		const float Was = Open;
+		Open += DeltaSeconds;
+		if (Was < 1.5f && Open >= 1.5f)
+		{
+			FSDPictures::Take(Folder / TEXT("question.png"), true);
+		}
+	}
+	if (int32 Said = -1; (Shots == 0 || Open > 2.f) && Asked && !bReasonSaid && Answered < 0 && FParse::Value(FCommandLine::Get(), TEXT("sdanswer="), Said) && Asked->IsOpen())
 	{
 		Asked->OnMenuInput(0, Said == 0 ? ESDMenuInput::Left : ESDMenuInput::Right);
 		Asked->OnMenuInput(0, ESDMenuInput::Confirm);
@@ -206,6 +244,10 @@ void ASDStoryReel::Close()
 	if (Film)
 	{
 		Film->Close();
+	}
+	if (Ink)
+	{
+		Ink->RemoveFromParent();
 	}
 	if (Asked)
 	{

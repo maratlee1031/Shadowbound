@@ -236,6 +236,7 @@ void Fighter::update() {
         const int whole = static_cast<int>(healing_);
         healing_ -= whole;
         health_ = std::clamp(health_ + whole, 1, maxHealth_);
+        if (poison_ > 0 && --poison_ % kPoisonEvery == 0) takeChip(1);
     }
     state_->update(*this);
     applyNext();
@@ -283,6 +284,24 @@ bool Fighter::wakes() const {
 
 void Fighter::heal(int amount) {
     if (health_ > 0) health_ = std::min(health_ + std::max(0, amount), maxHealth_);
+}
+
+void Fighter::shock(int frames) {
+    if (airborne() || lying() || invulnerable()) return;
+    setState(std::make_unique<ShockState>(frames));
+    applyNext();
+}
+
+void Fighter::stagger(int frames) {
+    if (airborne() || lying() || invulnerable()) return;
+    setState(std::make_unique<ShockState>(frames, "spent"));
+    applyNext();
+}
+
+bool Fighter::wards() {
+    for (auto& p : powers_)
+        if (p->wards()) return true;
+    return false;
 }
 
 void Fighter::takeChip(int damage) {

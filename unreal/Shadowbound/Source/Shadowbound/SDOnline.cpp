@@ -13,7 +13,7 @@
 
 namespace
 {
-	constexpr uint32 kVersion = 2;            // goes up when the rules in the code change
+	constexpr uint32 kVersion = 3;            // goes up when the rules in the code change
 	constexpr double kGiveUpAfter = 25.0;     // s of trying the addresses the other one left
 	const TCHAR* kData[] = {TEXT("kombat.json"), TEXT("kombat_clips.json")};
 }
@@ -183,6 +183,15 @@ void USDOnline::SetReady()
 	}
 }
 
+void USDOnline::ChooseAgain()
+{
+	if (Talk)
+	{
+		Talk->mine().chosen = 0;
+		Talk->mine().ready = false;
+	}
+}
+
 bool USDOnline::Tick(float DeltaSeconds)
 {
 	if (!Talk || !Line)
@@ -198,7 +207,8 @@ bool USDOnline::Tick(float DeltaSeconds)
 		UE_LOG(LogTemp, Log, TEXT("[SD] online: state %d, %s, ping %d ms, round %d frame %d delay %d"), int32(Talk->state()), *Line->Describe(), PingMs(),
 			Talk->steps().round(), Talk->steps().frame(), Talk->steps().delay());
 	}
-	if (bAuto && !bInMatch && Talk->state() == sd::net::Session::State::Together && Talk->ping() > 0.0 && !Talk->theirs().hero.empty())
+	static const bool bChooses = FParse::Param(FCommandLine::Get(), TEXT("sdnetchoose"));   // (testing: by the select screen)
+	if (bAuto && !bChooses && !bInMatch && Talk->state() == sd::net::Session::State::Together && Talk->ping() > 0.0 && !Talk->theirs().hero.empty())
 	{
 		SetReady();
 	}
@@ -216,9 +226,15 @@ void USDOnline::StartMatch()
 	{
 		return;
 	}
+	const sd::net::Session::Voted Voted = Talk->voted();   // (before the match counts: as both saw it drawn)
+	// (both votes are that now: another fight is on the same stage)
+	Talk->mine().stage = Voted.stage;
+	Talk->mine().rounds = Voted.rounds;
+	Talk->mine().seconds = Voted.seconds;
 	Talk->startMatch();
 	bInMatch = true;
-	bInRound = false;
+	bInRound = bWantsPause = false;
+	AtGate = OpenGate = 0;
 	Round = 0;
 	WaitedSince = 0.0;
 	const sd::net::LobbyState& Left = bHost ? Talk->mine() : Talk->theirs();
@@ -226,14 +242,59 @@ void USDOnline::StartMatch()
 	FSDMatchSetup Setup = GI->GetMatchSetup();
 	Setup.Characters[0] = UTF8_TO_TCHAR(Left.hero.c_str());
 	Setup.Characters[1] = UTF8_TO_TCHAR(Right.hero.c_str());
-	Setup.Stage = UTF8_TO_TCHAR(Talk->rules().stage.c_str());
-	Setup.RoundsToWin = FMath::Clamp(Talk->rules().rounds, 1, 5);
-	Setup.RoundSeconds = FMath::Clamp(Talk->rules().seconds, 0, 300);
+	Setup.Stage = UTF8_TO_TCHAR(Voted.stage.c_str());
+	Setup.RoundsToWin = FMath::Clamp(Voted.rounds, 1, 5);
+	Setup.RoundSeconds = FMath::Clamp(Voted.seconds, 0, 300);
 	Setup.bVersusCpu = Setup.bPractice = Setup.bTutorial = Setup.bSolo = Setup.bGauntlet = false;
 	Setup.bOnline = true;
 	GI->SetMatchSetup(Setup);
 	UE_LOG(LogTemp, Log, TEXT("[SD] online: match %d, %s against %s on %s"), Talk->match(), *Setup.Characters[0], *Setup.Characters[1], *Setup.Stage);
 	GI->OpenScreen(ESDScreen::Fight);
+}
+
+bool USDOnline::Together(const UObject* WorldContext, int32 Gate)
+{
+	USDOnline* Online = Get(WorldContext);
+	if (!Online || !Online->bInMatch || !Online->Talk)
+	{
+		return true;
+	}
+#if !UE_BUILD_SHIPPING
+	// -sdnetslow=S (testing): as if the stage took this one so much longer to load
+	float Slow = 0.f;
+	if (Gate == 1 && FParse::Value(FCommandLine::Get(), TEXT("sdnetslow="), Slow))
+	{
+		Online->SlowSince = Online->SlowSince > 0.0 ? Online->SlowSince : FPlatformTime::Seconds();
+		if (FPlatformTime::Seconds() - Online->SlowSince < Slow) return false;
+	}
+#endif
+	if (Online->AtGate < Gate)
+	{
+		Online->AtGate = Gate;
+		Online->Talk->reach(Gate);
+		UE_LOG(LogTemp, Log, TEXT("[SD] online: at gate %d"), Gate);
+	}
+	const bool bBoth = Online->Talk->passed(Gate);
+	if (bBoth && Online->OpenGate < Gate)
+	{
+		Online->OpenGate = Gate;
+		UE_LOG(LogTemp, Log, TEXT("[SD] online: both at gate %d, %s UTC"), Gate, *FDateTime::UtcNow().ToString(TEXT("%H:%M:%S.%s")));
+	}
+	return bBoth;
+}
+
+bool USDOnline::SkipTogether(const UObject* WorldContext, int32 Gate, bool bPressed)
+{
+	USDOnline* Online = Get(WorldContext);
+	if (!Online || !Online->bInMatch || !Online->Talk)
+	{
+		return bPressed;
+	}
+	if (bPressed)
+	{
+		Online->Talk->skip(Gate);
+	}
+	return Online->Talk->skipped(Gate);
 }
 
 void USDOnline::BeginRound()
@@ -255,9 +316,15 @@ bool USDOnline::Step(TFunctionRef<sd::fight::FrameInput()> Buttons, sd::fight::F
 	const double Now = FPlatformTime::Seconds();
 	// (what came since the last picture)
 	Line->Update([this, Now](const sd::net::Bytes& Packet) { return Talk->receive(Packet, Now); });
+	if (Talk->pausedBy() >= 0)
+	{
+		bWantsPause &= Talk->pausedBy() != Talk->self();
+		WaitedSince = 0.0;
+		return false;
+	}
 	if (Talk->steps().wants())
 	{
-		Talk->press(Buttons(), Now);
+		Talk->press(Buttons(), Now, bWantsPause);
 	}
 	if (!Talk->roundReady())
 	{
@@ -281,6 +348,6 @@ void USDOnline::Stands(const sd::fight::Fight& Fight)
 
 void USDOnline::MatchOver()
 {
-	bInMatch = bInRound = false;
+	bInMatch = bInRound = bWantsPause = false;
 	WaitedSince = 0.0;
 }

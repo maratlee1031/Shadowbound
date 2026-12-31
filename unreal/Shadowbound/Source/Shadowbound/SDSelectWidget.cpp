@@ -9,6 +9,7 @@
 #include "SDControls.h"
 #include "SDSettings.h"
 #include "SDEmblemColumn.h"
+#include "SDVoteBoard.h"
 
 namespace
 {
@@ -89,6 +90,12 @@ void USDSelectWidget::BuildLayout(UCanvasPanel* Root)
 	StagePicker = WidgetTree->ConstructWidget<USDStagePicker>(USDStagePicker::StaticClass());
 	StagePicker->Init(StageCards);
 	AddStrip(Root, StagePicker);
+	Board = WidgetTree->ConstructWidget<USDVoteBoard>(USDVoteBoard::StaticClass());
+	UCanvasPanelSlot* BoardSlot = Root->AddChildToCanvas(Board);
+	BoardSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+	BoardSlot->SetOffsets(FMargin(0.f));
+	Board->SetVisibility(ESlateVisibility::Hidden);
+	Over = AddText(Root, TEXT(""), MenuFont(17, false, 40), kGrey, FVector2D(0.5, 1.0), FVector2D(0.0, -36.0));
 	Refresh();
 }
 
@@ -107,15 +114,32 @@ void USDSelectWidget::ShowStrip(USDSelectStrip* Strip, int32 Index)
 		return;
 	}
 	Strip->ShowChoice(Index);
-	const bool bStrip = Index >= 0;
-	Strip->SetVisibility(bStrip ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	Strip->SetVisibility(Index >= 0 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	// the strip takes the bottom of the screen: the portraits, names and buttons under it go meanwhile
-	Emblems->SetShown(bStrip ? 0.f : 1.f);
+	ShowFoot(Index < 0);
+}
+
+void USDSelectWidget::ShowBoard(bool bShow)
+{
+	Board->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	ShowFoot(!bShow);
+}
+
+void USDSelectWidget::SetHint(const FString& Words)
+{
+	const bool bBoard = Board && Board->IsVisible();
+	SetText(Hints, bBoard ? FString() : WithButtons(Words));
+	SetText(Over, bBoard ? WithButtons(Words) : FString());
+}
+
+void USDSelectWidget::ShowFoot(bool bShow)
+{
+	Emblems->SetShown(bShow ? 1.f : 0.f);
 	for (UWidget* Under : TArray<UWidget*>{Names[0], Names[1], Versus, Hints, Holding[0], Holding[1]})
 	{
 		if (Under)
 		{
-			Under->SetRenderOpacity(bStrip ? 0.f : 1.f);
+			Under->SetRenderOpacity(bShow ? 1.f : 0.f);
 		}
 	}
 }
@@ -167,12 +191,16 @@ void USDSelectWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 	{
 		if (Holding[s])
 		{
-			SetText(Holding[s], FString::Printf(TEXT("%s    %s"), *FSDSettings::Get().Called(s), *FSDControls::Get().Holds(s)));   // (a pad may come or go)
+			SetText(Holding[s], !Who[s].IsEmpty() ? Who[s] : FString::Printf(TEXT("%s    %s"), *FSDSettings::Get().Called(s), *FSDControls::Get().Holds(s)));   // (a pad may come or go)
 		}
 	}
 	if (Emblems)
 	{
 		Emblems->Advance(DeltaTime);   // its light sweeping, the chosen tiles glowing, a choice's sparkles
+	}
+	if (Board && Board->IsVisible())
+	{
+		Board->Advance(DeltaTime);
 	}
 	for (USDSelectStrip* Strip : TArray<USDSelectStrip*>{LevelPicker, StagePicker})
 	{

@@ -12,12 +12,10 @@
 #include "SDGameInstance.h"
 #include "SDGauntlet.h"
 #include "SDPictures.h"
-#include "SDProfile.h"
 #include "SDTitlePage.h"
 
 using namespace SDTitleLook;
-using sd::story::GauntletPrize;
-using sd::story::GauntletRun;
+using sd::story::DuelsRun;
 
 namespace
 {
@@ -61,11 +59,11 @@ void ASDGauntletResult::PressForTest()
 		FString Folder = FPaths::ProjectSavedDir() / TEXT("Shots");
 		FParse::Value(FCommandLine::Get(), TEXT("sdshotdir="), Folder);
 		FSDPictures::Take(Folder / FString::Printf(TEXT("r%02d.png"), Gauntlet->Run()->wins()), true);
-		UE_LOG(LogTemp, Log, TEXT("[SD] gauntlet: %d won, health %.2f, %d to choose from"), Gauntlet->Run()->wins(), Gauntlet->Run()->health(), int32(Gauntlet->Run()->prizes().size()));
+		UE_LOG(LogTemp, Log, TEXT("[SD] duels: %d won, %s"), Gauntlet->Run()->wins(), Gauntlet->HasWon() ? TEXT("won") : *Gauntlet->Why());
 	}
 	else if (TestFrames == 130)
 	{
-		if (Gauntlet->Run()->prizes().empty())
+		if (Gauntlet->Run()->finished() || !Gauntlet->HasWon())
 		{
 			FPlatformMisc::RequestExit(false, TEXT("SD run over"));
 			return;
@@ -82,13 +80,28 @@ void ASDGauntletResult::Choose(int32 What)
 		return;
 	}
 	bLeft = true;
+	const DuelsRun& Run = *Gauntlet->Run();
 	if (What == kNewRun)
 	{
 		Gauntlet->Again();
 	}
+	else if (What == kAgain)
+	{
+		Gauntlet->Fight(Run.rival());
+	}
+	else if (What >= kSwap)   // the new power for one of the two; then the same screen, with who is left
+	{
+		bLeft = false;
+		Gauntlet->Swap(What - kSwap < DuelsRun::kHands ? What - kSwap : -1);
+		if (Widget)
+		{
+			Widget->RemoveFromParent();
+		}
+		Show();
+	}
 	else if (What >= 0)
 	{
-		Gauntlet->Take(What);
+		Gauntlet->Fight(Run.rivals()[What]);
 	}
 	else
 	{
@@ -105,9 +118,8 @@ void ASDGauntletResult::Choose(int32 What)
 void USDGauntletResultWidget::BuildLayout(UCanvasPanel* Root)
 {
 	const USDGauntlet* Gauntlet = USDGauntlet::Get(this);
-	const GauntletRun& Run = *Gauntlet->Run();
-	const bool bOn = !Run.prizes().empty();   // (the run goes on)
-	const bool bLost = !bOn && !Gauntlet->HasWon();
+	const DuelsRun& Run = *Gauntlet->Run();
+	const bool bLost = !Gauntlet->HasWon();
 	Column = bLost ? kColumnLost : kColumn;
 	for (UWidget* Shade : AddRightShade(Root, 860.0, 420.0, 0.88f))
 	{
@@ -117,49 +129,65 @@ void USDGauntletResultWidget::BuildLayout(UCanvasPanel* Root)
 			Shade->SetRenderScale(FVector2D(-1.0, 1.0));
 		}
 	}
-	AddText(Root, TEXT("CONQUEST"), MenuFont(20, true, 300), kGrey, kTopLeft, FVector2D(Column, 170.0), kLeft);
-	const FString Title = bOn ? FString::Printf(TEXT("%d OF %d"), Run.wins(), GauntletRun::kFights) : Gauntlet->HasWon() ? FString(TEXT("ALL BEATEN")) : FString(TEXT("RUN OVER"));
-	AddText(Root, Title, MenuFont(96, true, 40), kWhite, kTopLeft, FVector2D(Column - 6.0, 255.0), kLeft);
-	AddBox(Root, kRed, kTopLeft, FVector2D(Column, 340.0), FVector2D(70.0, 4.0), kLeft);
-	if (bOn)
+	const auto NameOf = [this](const std::string& Id)
 	{
-		AddText(Root, FString::Printf(TEXT("Health %d%%"), FMath::RoundToInt(Run.health() * 100.0)), MenuFont(24, true, 60), kWhite, kTopLeft, FVector2D(Column, 380.0), kLeft);
-		AddText(Root, TEXT("CHOOSE ONE"), MenuFont(18, true, 260), kGrey, kTopLeft, FVector2D(Column, 470.0), kLeft);
-		NextY = 530.0;
-		for (int32 i = 0; i < int32(Run.prizes().size()); ++i)
+		USDGameInstance* GI = USDGameInstance::Get(this);
+		const FSDCharacterInfo* Who = GI ? GI->GetRoster().FindByPredicate([&](const FSDCharacterInfo& C) { return C.Id == UTF8_TO_TCHAR(Id.c_str()); }) : nullptr;
+		return Who ? Who->DisplayName().ToUpper() : FString();
+	};
+	const int32 All = int32(Run.rivals().size());
+	AddText(Root, FString::Printf(TEXT("DUELS    %d OF %d"), Run.wins(), All), MenuFont(20, true, 300), kGrey, kTopLeft, FVector2D(Column, 170.0), kLeft);
+	const FString Title = bLost ? FString(TEXT("DEFEATED")) : Run.finished() ? FString(TEXT("ALL BEATEN")) : FString::Printf(TEXT("%s FALLS"), *NameOf(Run.rival()));
+	AddText(Root, Title, MenuFont(Title.Len() > 12 ? 72 : 92, true, 40), kWhite, kTopLeft, FVector2D(Column - 6.0, 255.0), kLeft);
+	AddBox(Root, kRed, kTopLeft, FVector2D(Column, 340.0), FVector2D(70.0, 4.0), kLeft);
+	NextY = Gauntlet->HasWon() ? 500.0 : 530.0;   // (the reason may take two lines)
+	if (bLost)
+	{
+		// what cost it, and what helps
+		FString Cause = WithButtons(Gauntlet->Why()), Advice;
+		if (Cause.Split(TEXT(".  "), &Cause, &Advice)) Cause += TEXT(".\n") + Advice;
+		UTextBlock* Why = AddText(Root, Cause, MenuFont(28, true, 30), kWhite, kTopLeft, FVector2D(Column, 372.0), kTopLeft);
+		Why->SetWrapTextAt(760.f);
+		AddChoice(Root, ASDGauntletResult::kAgain, FString::Printf(TEXT("Fight %s again"), *NameOf(Run.rival())));
+		for (int32 i = 0; i < All; ++i)
 		{
-			const GauntletPrize& P = Run.prizes()[i];
-			if (P.power.empty())
+			if (!Run.beaten(Run.rivals()[i]) && Run.rivals()[i] != Run.rival())
 			{
-				AddChoice(Root, i, TEXT("REST"), FString::Printf(TEXT("Win back %d%% of your health."), FMath::RoundToInt(GauntletRun::kRest * 100.0)));
-			}
-			else
-			{
-				AddChoice(Root, i, USDGauntlet::NameOf(P.power, P.level), USDGauntlet::TextOf(P.power, P.level));
+				AddChoice(Root, i, FString::Printf(TEXT("Fight %s instead"), *NameOf(Run.rivals()[i])));
 			}
 		}
-		// who is next, and with what
-		const FSDCharacterInfo* Rival = nullptr;
-		if (USDGameInstance* GI = USDGameInstance::Get(this))
+		AddChoice(Root, ASDGauntletResult::kLeave, TEXT("Main menu"));
+	}
+	else if (!Run.offered().empty())
+	{
+		AddText(Root, FString::Printf(TEXT("%s IS YOURS, BUT YOU CARRY TWO."), *USDGauntlet::NameOf(Run.offered(), 1)), MenuFont(26, true, 40), kWhite, kTopLeft, FVector2D(Column, 390.0), kLeft);
+		AddText(Root, USDGauntlet::TextOf(Run.offered(), 1), MenuFont(22, false, 20), kGrey, kTopLeft, FVector2D(Column, 426.0), kLeft);
+		for (int32 i = 0; i < int32(Run.powers().size()); ++i)
 		{
-			Rival = GI->GetRoster().FindByPredicate([&](const FSDCharacterInfo& C) { return C.Id == UTF8_TO_TCHAR(Run.next().rival.c_str()); });
+			AddChoice(Root, ASDGauntletResult::kSwap + i, FString::Printf(TEXT("Give up %s"), *USDGauntlet::NameOf(Run.powers()[i], 1)), USDGauntlet::TextOf(Run.powers()[i], 1));
 		}
-		FString With;
-		for (const sd::story::HeldPower& P : Run.next().powers)
-		{
-			With += (With.IsEmpty() ? TEXT("") : TEXT("  +  ")) + USDGauntlet::NameOf(P.id, P.level);
-		}
-		AddText(Root, FString::Printf(TEXT("NEXT    %s    %s"), Rival ? *Rival->DisplayName().ToUpper() : TEXT(""), *With), MenuFont(19, true, 80), kGrey, kTopLeft,
-			FVector2D(Column, NextY + 34.0), kLeft);
+		AddChoice(Root, ASDGauntletResult::kSwap + DuelsRun::kHands, TEXT("Leave it"));
 	}
 	else
 	{
-		const USDProfile* Profile = USDProfile::Get(this);
-		const int32 Best = Profile ? Profile->Record().bestRun(Run.hero()) : 0;
-		AddText(Root, FString::Printf(TEXT("%d beaten      best %d"), Run.wins(), Best), MenuFont(24, true, 60), kWhite, kTopLeft, FVector2D(Column, 380.0), kLeft);
-		NextY = 480.0;
-		AddChoice(Root, ASDGauntletResult::kNewRun, TEXT("New Run"));
-		AddChoice(Root, ASDGauntletResult::kLeave, TEXT("Main Menu"));
+		const sd::fight::Trial::Info* Rule = sd::fight::Trial::find(Run.rival());
+		if (Rule)
+		{
+			AddText(Root, FString::Printf(TEXT("YOU TAKE %s %s"), *FString(UTF8_TO_TCHAR(Rule->his.c_str())).ToUpper(), *USDGauntlet::NameOf(Rule->prize, 1)), MenuFont(30, true, 60), kRed, kTopLeft, FVector2D(Column, 386.0), kLeft);
+			AddText(Root, USDGauntlet::TextOf(Rule->prize, 1), MenuFont(23, false, 20), kWhite, kTopLeft, FVector2D(Column, 426.0), kLeft);
+		}
+		for (int32 i = 0; i < All; ++i)
+		{
+			if (const sd::fight::Trial::Info* Next = sd::fight::Trial::find(Run.rivals()[i]); Next && !Run.beaten(Run.rivals()[i]))
+			{
+				AddChoice(Root, i, FString::Printf(TEXT("Fight %s"), *NameOf(Run.rivals()[i])), FString(UTF8_TO_TCHAR(Next->does.c_str())));
+			}
+		}
+		if (Run.finished())
+		{
+			AddChoice(Root, ASDGauntletResult::kNewRun, TEXT("Begin again"));
+		}
+		AddChoice(Root, ASDGauntletResult::kLeave, TEXT("Main menu"));
 	}
 	AddHint(AddText(Root, TEXT(""), MenuFont(17, false, 40), kGrey, FVector2D(0.0, 1.0), FVector2D(80.0, -36.0), kLeft),
 		TEXT("UP DOWN   CHOOSE          {A}   CONFIRM"));

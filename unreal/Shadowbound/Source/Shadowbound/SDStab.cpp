@@ -97,3 +97,61 @@ void FSDStabAim::Apply(FPoseContext& Pose, TCHAR Hand) const
 	CS.SafeSetCSBoneTransforms(Set);
 	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Pose.Pose);
 }
+
+namespace
+{
+// an arm's three bones in this pose (false: it has none)
+bool FindArm(const FPoseContext& Pose, TCHAR Side, FCompactPoseBoneIndex (&Out)[3])
+{
+	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
+	const TCHAR* const Names[3] = {TEXT("upperarm"), TEXT("lowerarm"), TEXT("hand")};
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(FName(FString(Names[i]) + TEXT("_") + Side));
+		if (Mesh == INDEX_NONE)
+		{
+			return false;
+		}
+		Out[i] = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+	}
+	return Out[0].GetInt() >= 0 && Out[1].GetInt() >= 0 && Out[2].GetInt() >= 0;
+}
+}
+
+void FSDArmDrawn::Take(const FPoseContext& Pose)
+{
+	FCompactPoseBoneIndex Arm[3] = {FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE)};
+	if (!Side || !bClip || !FindArm(Pose, Side, Arm))
+	{
+		return;
+	}
+	FCSPose<FCompactPose> CS;
+	CS.InitPose(Pose.Pose);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		At[i] = CS.GetComponentSpaceTransform(Arm[i]);
+		At[i].AddToTranslation(Shift);
+	}
+}
+
+void FSDArmDrawn::Apply(FPoseContext& Pose) const
+{
+	FCompactPoseBoneIndex Arm[3] = {FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE), FCompactPoseBoneIndex(INDEX_NONE)};
+	if (!Side || !FindArm(Pose, Side, Arm))
+	{
+		return;
+	}
+	FCSPose<FCompactPose> CS;
+	CS.InitPose(Pose.Pose);
+	TArray<FBoneTransform> Set;
+	for (int32 i = 0; i < 3; ++i)
+	{
+		FTransform Bone = CS.GetComponentSpaceTransform(Arm[i]);
+		Bone.SetRotation(At[i].GetRotation());
+		Bone.SetLocation(At[i].GetLocation());
+		Set.Add(FBoneTransform(Arm[i], Bone));
+	}
+	Set.Sort(FCompareBoneTransformIndex());
+	CS.SafeSetCSBoneTransforms(Set);
+	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(CS), Pose.Pose);
+}

@@ -45,6 +45,10 @@ public:
 	virtual void OnFightEvent(const FSDFightEvent& Event, const FSDFightStatus& Status) override;
 
 private:
+	// online: the places in a match where the two computers wait for each other (USDOnline::Together)
+	static constexpr int32 kGateOpening = 1;
+	int32 GateOfRound() const { return Replays * 2 + 2; }   // its picture comes up
+	int32 GateOfFight() const { return Replays * 2 + 3; }   // FIGHT is said
 	enum class EPhase : uint8 { Intro, Fight, RoundOver, MatchOver };
 
 	void StartIntro(bool bNewRound);
@@ -102,6 +106,7 @@ private:
 	int32 RoundsToWin = 2;
 	float RoundSeconds = 90.f;
 	int32 Round = 1;
+	int32 Replays = 0;          // rounds begun after the first one (one that nobody won is fought again)
 	int32 Won[2] = {0, 0};
 	EPhase Phase = EPhase::Intro;
 	float PhaseTime = 0.f;      // seconds in this phase

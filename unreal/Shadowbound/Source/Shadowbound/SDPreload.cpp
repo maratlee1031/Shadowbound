@@ -8,6 +8,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "PipelineStateCache.h"
 
 int32 FSDPreload::Loading = 0;
 
@@ -126,7 +127,8 @@ void FSDPreload::Advance()
 		}
 		break;
 	case EStep::Showing:
-		if (Frames >= kShownFrames)
+		// (its shaders are made in the background: what was drawn is only ready once none is still being made)
+		if (Frames >= kShownFrames && (PipelineStateCache::NumActivePrecacheRequests() == 0 || FPlatformTime::Seconds() - Since > kShadersFor))
 		{
 			if (PutAway)
 			{

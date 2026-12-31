@@ -4,6 +4,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SDPhonePads.h"
 #include "SDSwitch2Pads.h"
 
 #if PLATFORM_WINDOWS
@@ -313,9 +314,18 @@ bool FSDPadDevices::ScanTest() { return false; }
 
 #endif
 
+void FSDPadDevices::ScanPhones()
+{
+	for (const FString& Id : FSDPhonePads::Get().Ids())
+	{
+		if (!Pads.ContainsByPredicate([&Id](const TUniquePtr<FSDPadDevice>& P) { return P->IsSame(Id); })) Pads.Add(FSDPhonePads::Get().Make(Id));
+	}
+}
+
 FSDPadDevices::FSDPadDevices() : Libraries(MakeUnique<FLibraries>())
 {
 #if !UE_BUILD_SHIPPING
+	if (FCString::Strifind(FCommandLine::Get(), TEXT("-sdphone="))) FSDPhonePads::Get().Open();
 	if (FParse::Param(FCommandLine::Get(), TEXT("sdswitch2test")))   // (what the Switch 2's controllers say, read right?)
 	{
 		FString Wrong;

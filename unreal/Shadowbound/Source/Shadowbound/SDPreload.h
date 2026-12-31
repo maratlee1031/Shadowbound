@@ -33,6 +33,7 @@ public:
 private:
 	enum class EStep : uint8 { Collecting, Reading, Sharpening, Showing, Ready };
 	static constexpr int32 kShownFrames = 12;        // frames what comes later is drawn for
+	static constexpr double kShadersFor = 10.0;      // seconds their shaders get at most
 	static constexpr double kSharpenFor = 15.0;      // seconds the textures get at most (a small graphics memory never holds all)
 	static constexpr float kKeepSharp = 1.0e6f;      // seconds they stay in at full size
 

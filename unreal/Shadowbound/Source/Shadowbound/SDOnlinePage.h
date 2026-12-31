@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "SDStoryPage.h"
 #include "SDTitlePage.h"
 #include "SDOnlinePage.generated.h"
 
@@ -9,8 +8,8 @@ class UBorder;
 class UTextBlock;
 
 // The title screen's Online page: make a room or join one by its code (typed on the keyboard, or picked letter by letter
-// with a pad), then the room: both players' fighters, and for the host the stage and the rounds. When both are ready the
-// fight starts by itself. The room is USDOnline's; this only shows it and asks.
+// with a pad). As soon as both are in it the select screen opens on both computers (ASDSelectGameMode). The room is
+// USDOnline's; this only shows it and asks.
 UCLASS()
 class USDOnlinePage : public USDTitlePage
 {
@@ -26,11 +25,10 @@ protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
 
 private:
-	enum class EPart : uint8 { Choose, Typing, Looking, Room };
+	enum class EPart : uint8 { Choose, Typing, Looking };
 
 	void Go(EPart InPart);
 	void Refresh();
-	void StepRow(int32 By);
 	// the letter or digit pressed on the keyboard just now ("": none)
 	static FString KeyLetter();
 	void Type(const FString& Letter);
@@ -43,11 +41,9 @@ private:
 	FString Refused;
 	float RefusedFor = 0.f;
 	bool bCopied = false;
-	TArray<FString> StageIds;
-	TArray<FString> StageNames;
-	int32 StageAt = 0;
+	bool bGoing = false;            // (to the select screen)
 
-	static constexpr int32 kRows = 4;
+	static constexpr int32 kRows = 2;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> Lines;     // the choices: name ...
@@ -63,7 +59,4 @@ private:
 	TObjectPtr<UTextBlock> Above;             // over the code
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Words;             // under it: what goes on
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> Sides;     // the two in the room: who, the fighter, ready
-	FSDHeroRow Heroes;
 };

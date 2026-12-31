@@ -43,7 +43,9 @@ FString USDScreenWidget::WithButtons(const FString& Text)
 	const ESDPadKind Kind = C.PadKind(0);
 	const bool bSwitch = Kind == ESDPadKind::Switch;   // (its A is on the right)
 	auto Name = [&](ESDPadButton Button, const TCHAR* Key) { return bKeys ? FString(Key) : SDPadLook::NameOf(Button, Kind); };
-	return Text.Replace(TEXT("{A}"), *Name(bSwitch ? ESDPadButton::East : ESDPadButton::South, TEXT("Enter")))
+	return Text.Replace(TEXT("{BLOCK}"), *(TEXT("[") + C.Label(0, ESDAction::Block) + TEXT("]"))).Replace(TEXT("{THROW}"), *(TEXT("[") + C.Label(0, ESDAction::Throw) + TEXT("]")))
+		.Replace(TEXT("{JUMP}"), *(TEXT("[") + (bKeys ? C.Label(0, ESDAction::Up) : FString(TEXT("UP"))) + TEXT("]")))   // (a pad: the stick)
+		.Replace(TEXT("{A}"), *Name(bSwitch ? ESDPadButton::East : ESDPadButton::South, TEXT("Enter")))
 		.Replace(TEXT("{B}"), *Name(bSwitch ? ESDPadButton::South : ESDPadButton::East, TEXT("Esc")))
 		.Replace(TEXT("{LB}"), *Name(ESDPadButton::LB, TEXT("Q"))).Replace(TEXT("{RB}"), *Name(ESDPadButton::RB, TEXT("E")));
 }

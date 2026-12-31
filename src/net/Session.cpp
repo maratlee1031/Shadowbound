@@ -6,18 +6,19 @@
 namespace sd::net {
 
 namespace {
-constexpr std::uint8_t kProtocol = 2;
+constexpr std::uint8_t kProtocol = 3;
 constexpr std::uint8_t kLeaving = 1, kReady = 2, kInRound = 4, kAnswers = 8;
 
-std::uint16_t pack(const fight::FrameInput& in) {
-    return static_cast<std::uint16_t>((in.x + 1) | (in.y + 1) << 2 | in.held << 8);
+std::uint16_t pack(const Press& p) {
+    return static_cast<std::uint16_t>((p.in.x + 1) | (p.in.y + 1) << 2 | (p.pause ? 1 : 0) << 4 | p.in.held << 8);
 }
-fight::FrameInput unpack(std::uint16_t v) {
-    fight::FrameInput in;
-    in.x = std::clamp((v & 3) - 1, -1, 1);
-    in.y = std::clamp((v >> 2 & 3) - 1, -1, 1);
-    in.held = static_cast<std::uint8_t>(v >> 8);
-    return in;
+Press unpack(std::uint16_t v) {
+    Press p;
+    p.in.x = std::clamp((v & 3) - 1, -1, 1);
+    p.in.y = std::clamp((v >> 2 & 3) - 1, -1, 1);
+    p.pause = (v >> 4 & 1) != 0;
+    p.in.held = static_cast<std::uint8_t>(v >> 8);
+    return p;
 }
 std::uint32_t micros(double s) { return static_cast<std::uint32_t>(static_cast<std::uint64_t>(std::max(0.0, s) * 1e6)); }
 }  // namespace
@@ -45,6 +46,10 @@ void Session::send(double now) {
     w.u8(static_cast<std::uint8_t>(mine_.rounds));
     w.u16(static_cast<std::uint16_t>(mine_.seconds));
     w.u16(static_cast<std::uint16_t>(mine_.match));
+    w.u8(static_cast<std::uint8_t>(mine_.chosen));
+    w.u8(static_cast<std::uint8_t>(mine_.gate));
+    w.u8(static_cast<std::uint8_t>(mine_.skip));
+    w.u8(static_cast<std::uint8_t>(mine_.resumed));
     if (inRound) {
         int first = 0;
         const auto ins = steps_.unseen(first);
@@ -89,6 +94,10 @@ bool Session::receive(const Bytes& sealed, double now) {
     s.rounds = r.u8();
     s.seconds = r.u16();
     s.match = r.u16();
+    s.chosen = r.u8();
+    s.gate = r.u8();
+    s.skip = r.u8();
+    s.resumed = r.u8();
     s.ready = (flags & kReady) != 0;
     if (!r.ok()) return false;
     other_ = who;
@@ -123,7 +132,7 @@ bool Session::receive(const Bytes& sealed, double now) {
         const int checkFrame = static_cast<int>(r.u32()) - 1;
         const std::uint32_t check = r.u32();
         const int first = static_cast<int>(r.u32());
-        std::vector<fight::FrameInput> ins(r.u8());
+        std::vector<Press> ins(r.u8());
         for (auto& in : ins) in = unpack(r.u16());
         if (!r.ok() || match != mine_.match || round != steps_.round()) return true;
         steps_.received(round, first, ins, has);
@@ -137,8 +146,11 @@ bool Session::receive(const Bytes& sealed, double now) {
 }
 
 void Session::update(double now) {
+    now_ = now;
     if (startedAt_ < 0.0) startedAt_ = heardAt_ = now;
-    if (state_ == State::Together && silence(now) > kLostAfter) state_ = State::Lost;
+    const bool loading = mine_.match > 0 && (mine_.gate == 0 || otherLoads());
+    if (state_ == State::Together && silence(now) > (loading ? kLostLoading : kLostAfter)) state_ = State::Lost;
+    watchPause(now);
     if (state_ == State::Left || state_ == State::Lost) return;
     if (now - sentAt_ >= (steps_.round() >= 0 ? kKeepEvery : kHelloEvery)) send(now);
 }
@@ -153,8 +165,29 @@ void Session::startMatch() {
     // (one that starts second goes to the number the other is at already)
     mine_.match = std::max(mine_.match + 1, theirs_.match);
     mine_.ready = false;
+    mine_.gate = mine_.skip = mine_.resumed = 0;
     steps_.begin(-1, 0);
     apart_ = false;
+    pausedBy_ = -1;
+    pauses_[0] = pauses_[1] = pauseNo_ = 0;
+}
+
+Session::Voted Session::voted() const {
+    const LobbyState& host = host_ ? mine_ : theirs_;
+    const LobbyState& guest = host_ ? theirs_ : mine_;
+    // (both know both numbers, and nobody chose them: a coin both see fall the same way)
+    std::uint8_t which[2] = {static_cast<std::uint8_t>(mine_.match), 0};
+    const auto coin = [&](std::uint8_t what) {
+        which[1] = what;
+        return (sipHash(me_ ^ other_, 0x766f7465ULL, which, sizeof which) & 1) != 0;
+    };
+    Voted v;
+    v.hostsStage = host.stage == guest.stage || coin(1);
+    v.hostsRounds = (host.rounds == guest.rounds && host.seconds == guest.seconds) || coin(2);
+    v.stage = (v.hostsStage ? host : guest).stage;
+    v.rounds = (v.hostsRounds ? host : guest).rounds;
+    v.seconds = (v.hostsRounds ? host : guest).seconds;
+    return v;
 }
 
 int Session::fairDelay() const {
@@ -170,10 +203,12 @@ void Session::beginRound(int round) {
     theirChecks_.clear();
     checkFrame_ = -1;
     theirLead_ = 0;
+    pausedBy_ = -1;
+    pauseFrame_ = -kPauseApart;
 }
 
-bool Session::press(const fight::FrameInput& in, double now) {
-    const bool taken = steps_.press(in);
+bool Session::press(const fight::FrameInput& in, double now, bool pause) {
+    const bool taken = steps_.press({in, pause && mayPause()});
     if (taken) send(now);
     return taken;
 }
@@ -181,7 +216,35 @@ bool Session::press(const fight::FrameInput& in, double now) {
 std::pair<fight::FrameInput, fight::FrameInput> Session::next() {
     auto both = steps_.next();
     if (!host_) std::swap(both.first, both.second);
-    return both;
+    // (both asked on the same frame: it is the host's)
+    const int who = both.first.pause && pauses_[0] < kPauses ? 0 : both.second.pause && pauses_[1] < kPauses ? 1 : -1;
+    if (who >= 0 && steps_.frame() - pauseFrame_ >= kPauseApart) {
+        pausedBy_ = who;
+        ++pauses_[who];
+        ++pauseNo_;
+        pauseFrame_ = steps_.frame();
+        pausedAt_ = now_;
+        resumedAt_ = -1.0;
+    }
+    return {both.first.in, both.second.in};
+}
+
+void Session::resume() {
+    if (pausedBy_ == self()) mine_.resumed = pauseNo_;
+}
+
+double Session::pauseLeft(double now) const { return pausedBy_ < 0 ? 0.0 : std::max(0.0, kPauseFor - (now - pausedAt_)); }
+
+double Session::goesOnIn(double now) const { return pausedBy_ < 0 || resumedAt_ < 0.0 ? -1.0 : std::max(0.0, kCountDown - (now - resumedAt_)); }
+
+void Session::watchPause(double now) {
+    if (pausedBy_ < 0) return;
+    if (pauseLeft(now) <= 0.0) resume();
+    // (whoever paused has gone quiet with its time long over: the fight waits for its buttons then, and says so)
+    const bool over = now - pausedAt_ > kPauseFor + 2.0;
+    const LobbyState& his = pausedBy_ == self() ? mine_ : theirs_;
+    if (resumedAt_ < 0.0 && ((sameMatch() && his.resumed >= pauseNo_) || over)) resumedAt_ = now;
+    if (resumedAt_ >= 0.0 && now - resumedAt_ >= kCountDown) pausedBy_ = -1;
 }
 
 void Session::stands(int frame, std::uint32_t check) {

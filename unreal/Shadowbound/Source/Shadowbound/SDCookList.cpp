@@ -11,6 +11,7 @@
 #include "Misc/Paths.h"
 #include "SDBlood.h"
 #include "SDGoreBits.h"
+#include "SDInkFilm.h"
 #include "SDFilmFx.h"
 #include "SDCutscene.h"
 #include "SDFiles.h"
@@ -38,6 +39,10 @@ FSDCookList::FSDCookList()
 	for (const std::string& File : sd::sound::SoundBook::parse(FSDFiles::Text(TEXT("sounds.json"))).allFiles())
 	{
 		Add(UTF8_TO_TCHAR(File.c_str()));
+	}
+	for (const FString& Voice : USDInkFilm::Voices())
+	{
+		Add(Voice);
 	}
 	FSDPreload Shown;
 	ASDBlood::WantAll(Shown);

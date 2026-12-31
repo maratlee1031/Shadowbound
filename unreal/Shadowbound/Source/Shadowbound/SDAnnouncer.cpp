@@ -55,6 +55,9 @@ namespace
 
 void USDAnnouncer::WantAll(FSDPreload& Preload)
 {
+	// the letters' pictures: read at the first FIGHT they held the game up for four frames
+	FSDLettering::Get();
+	FSDLettering::Tall();
 	for (const TCHAR* Voice : {TEXT("Round1"), TEXT("Round2"), TEXT("Round3"), TEXT("Fight"), TEXT("Execution"), TEXT("Time"), TEXT("Wins")})
 	{
 		Preload.Want(FString(kVoices) + Voice);

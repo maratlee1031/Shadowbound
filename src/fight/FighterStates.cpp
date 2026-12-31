@@ -299,6 +299,19 @@ void NeutralState::update(Fighter& f) {
 
 // ---------------------------------------------------------------- FinishHimState
 
+void ShockState::enter(Fighter& f) {
+    const AnimRef& a = f.data().dazeLoop.clip.empty() ? f.data().dazeStart.anim : f.data().dazeLoop;
+    time_ = a.from;
+    f.play(a.clip, time_, 5);
+}
+
+void ShockState::update(Fighter& f) {
+    const AnimRef& a = f.data().dazeLoop.clip.empty() ? f.data().dazeStart.anim : f.data().dazeLoop;
+    time_ = wrap(time_ + kFrameTime * a.rate, a);
+    f.pose(time_);
+    if (--frames_ <= 0) f.setState(std::make_unique<NeutralState>());
+}
+
 void FinishHimState::enter(Fighter& f) {
     const CharacterData& d = f.data();
     looping_ = d.dazeStart.anim.clip.empty();   // (nothing to get into it with: swaying at once)

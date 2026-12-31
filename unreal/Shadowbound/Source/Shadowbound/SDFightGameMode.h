@@ -136,6 +136,8 @@ private:
 	bool bRoundJoined = false;    // online: this round's buttons count
 	int32 EndFrames = 0;          // frames since the fight was decided: a new one starts after a while
 	double Accumulator = 0.0;
+	double FightSpeed = 1.0;   // how fast the fight went in this picture
+	double DuelPace(float DeltaSeconds);   // slow motion while a duel's rule is being explained
 	// a filmed run's clock, in fight frames: one picture each rendered frame, the fight stepped as the
 	// camera's time scale says (a close-up's slow motion falls between two fight frames)
 	double FilmTime = 0.0;

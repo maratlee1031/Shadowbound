@@ -372,3 +372,27 @@ TEST("story: cpu learns from a mashed button") {
     }
     CHECK(learned < plain);
 }
+
+// ---- the story the game tells now (data/redmoon.json)
+TEST("story: Red Moon, whichever way is chosen, and chosen again") {
+    const StoryBook b = StoryBook::fromFile(std::string(SD_DATA_DIR) + "/redmoon.json");
+    CHECK(b.endings().size() == 2u);
+    const auto walk = [&b](const std::vector<std::string>& answers) {
+        StoryProgress p;
+        std::string gone;
+        std::size_t asked = 0;
+        for (const StoryFight* f = &b.chapters().front().fights.front(); f; f = p.next(b, f->id)) {
+            CHECK(p.isPlayable(b, f->id));
+            gone += f->id.substr(4) + " ";
+            if (f->rival.empty()) p.pass(f->id);
+            else p.addStars(f->id, 1u);
+            if (p.isParting(b, f->id)) p.path = answers.at(asked++);
+        }
+        CHECK(asked == answers.size());
+        CHECK(p.chaptersFinished(b) == 2);
+        return gone;
+    };
+    CHECK(walk({"break"}) == "1 2 3 4 5 end ");
+    CHECK(walk({"stay", "stay"}) == "1 2 3 4 5 6 7 ");
+    CHECK(walk({"stay", "break"}) == "1 2 3 4 5 6 end ");
+}

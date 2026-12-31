@@ -54,22 +54,27 @@ ASDFighterActor::ASDFighterActor()
 	}
 	Shield = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shield"));
 	Shield->SetupAttachment(Mesh);
-	// placed in world terms each frame (the actor is mirrored for a fighter facing left)
-	Shield->SetUsingAbsoluteLocation(true);
-	Shield->SetUsingAbsoluteRotation(true);
-	Shield->SetUsingAbsoluteScale(true);
-	Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Shield->SetCastShadow(false);
-	Shield->SetVisibility(false);
+	Ward = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Ward"));
+	Ward->SetupAttachment(Shield);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	if (Sphere.Succeeded())
-	{
-		Shield->SetStaticMesh(Sphere.Object);
-	}
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShieldMat(TEXT("/Game/SD/Materials/M_Shield.M_Shield"));
-	if (ShieldMat.Succeeded())
+	for (UStaticMeshComponent* Disc : {Shield.Get(), Ward.Get()})
 	{
-		Shield->SetMaterial(0, ShieldMat.Object);
+		// placed in world terms each frame (the actor is mirrored for a fighter facing left)
+		Disc->SetUsingAbsoluteLocation(true);
+		Disc->SetUsingAbsoluteRotation(true);
+		Disc->SetUsingAbsoluteScale(true);
+		Disc->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Disc->SetCastShadow(false);
+		Disc->SetVisibility(false);
+		if (Sphere.Succeeded())
+		{
+			Disc->SetStaticMesh(Sphere.Object);
+		}
+		if (ShieldMat.Succeeded())
+		{
+			Disc->SetMaterial(0, ShieldMat.Object);
+		}
 	}
 }
 
@@ -96,6 +101,7 @@ void ASDFighterActor::Setup(const FString& InAnimFolder, const FString& MeshPath
 	Mesh->SetAnimInstanceClass(USDAnimInstance::StaticClass());
 	Mesh->SetTextureForceResidentFlag(true);   // a body in the fight is never drawn with its textures half in
 	ShieldMaterial = Shield->CreateAndSetMaterialInstanceDynamic(0);
+	WardMaterial = Ward->CreateAndSetMaterialInstanceDynamic(0);
 	BodyTint = Tint;
 	TintModel(Mesh);
 }
@@ -358,6 +364,35 @@ void ASDFighterActor::PoseNow()
 {
 	Mesh->TickAnimation(0.f, false);
 	Mesh->RefreshBoneTransforms();
+}
+
+void ASDFighterActor::DrawArm(TCHAR Side, const FTransform (&Arm)[3], double Lean)
+{
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		const FTransform Own = Mesh->GetComponentTransform();
+		const FTransform Local[3] = {Arm[0].GetRelativeTransform(Own), Arm[1].GetRelativeTransform(Own), Arm[2].GetRelativeTransform(Own)};
+		Anim->ArmDrawn().Put(Local, Side);
+		Anim->ArmDrawn().Lean = float(Lean);
+	}
+}
+
+void ASDFighterActor::StandBack(TCHAR Side, const FVector& By, double Lean)
+{
+	AddActorWorldOffset(By);
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		Anim->ArmDrawn().Off(Mesh->GetComponentTransform().InverseTransformVector(-By), Side);
+		Anim->ArmDrawn().Lean = float(Lean);
+	}
+}
+
+void ASDFighterActor::LetArm()
+{
+	if (USDAnimInstance* Anim = Cast<USDAnimInstance>(Mesh->GetAnimInstance()))
+	{
+		Anim->ArmDrawn().Rest();
+	}
 }
 
 UMeshComponent* ASDFighterActor::NearestBlade(const FVector& To, FVector& OutTip) const
@@ -926,25 +961,43 @@ void ASDFighterActor::ShowFrame(const sd::fight::Fighter& F)
 			Upper, float(A.upperTime), bCutNow ? 0 : A.blendMost);
 	}
 
-	// the guard shield: a small disc where the blow was blocked, popping out and fading
+	// the guard shield: a small disc where the blow was blocked, popping out and fading (whatever stopped it)
 	ShieldFlash = FMath::Max(0.f, ShieldFlash - 1.f / 14.f);
-	const bool bShow = ShieldFlash > 0.f;
-	Shield->SetVisibility(bShow);
-	if (bShow)
+	Shield->SetVisibility(ShieldFlash > 0.f);
+	if (ShieldFlash > 0.f)
 	{
 		// before the upper chest, wherever the blow came (standing or crouching), on the camera side of the body
 		const double Z = FMath::Max(Mesh->GetBoneLocation(TEXT("spine_03")).Z, F.y() + kLowestShield);
-		Shield->SetWorldLocation(FVector(F.x() + F.facing() * 38.0, 35.0, Z));
+		// (a duel's shield up: before that one, and brighter, or it would be lost in it)
+		Shield->SetWorldLocation(FVector(F.x() + F.facing() * (bWard ? 62.0 : 38.0), bWard ? 62.0 : 35.0, Z));
 		// its face to the blow (along the fight line), turned a little towards the camera
 		Shield->SetWorldRotation(FRotator(0.0, F.facing() * kFlashTurn, 0.0));
 		const float Pop = 0.75f + 0.25f * FMath::Min(1.f, (1.f - ShieldFlash) * 4.f);   // grows in the first frames
 		Shield->SetWorldScale3D(FVector(0.06, 0.38, 0.42) * Pop * (bPerfectShield ? 1.2 : 1.0));
 		if (ShieldMaterial)
 		{
-			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), (bPerfectShield ? 0.42f : 0.28f) * ShieldFlash);
+			ShieldMaterial->SetScalarParameterValue(TEXT("Strength"), (bPerfectShield ? 0.42f : bWard ? 0.5f : 0.28f) * ShieldFlash);
 			const FLinearColor Shade = bPerfectShield ? FLinearColor(1.f, 0.5f, 0.06f) : FLinearColor(0.25f, 0.65f, 1.f);
 			const FLinearColor Bright = bPerfectShield ? FLinearColor(1.f, 0.7f, 0.25f) : FLinearColor(0.8f, 0.95f, 1.f);
 			ShieldMaterial->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Shade, Bright, ShieldFlash * 0.5f));
+		}
+	}
+
+	// a duel's shield, as tall as he is, cold and clear: he has to be seen through it
+	WardIn = bWard ? FMath::Min(1.f, WardIn + 1.f / 20.f) : 0.f;
+	WardStruck = FMath::Max(0.f, WardStruck - 1.f / 18.f);
+	WardBurst = FMath::Max(0.f, WardBurst - 1.f / 16.f);
+	Ward->SetVisibility(bWard || WardBurst > 0.f);
+	if (bWard || WardBurst > 0.f)
+	{
+		const double Middle = FMath::Max(Mesh->GetBoneLocation(TEXT("spine_01")).Z, F.y() + 60.0);
+		Ward->SetWorldLocation(FVector(F.x() + F.facing() * 46.0, 30.0, Middle));
+		Ward->SetWorldRotation(FRotator(0.0, F.facing() * kFlashTurn, 0.0));
+		Ward->SetWorldScale3D(FVector(0.08, 0.95, 1.75) * (bWard ? 0.8 + 0.2 * WardIn + 0.06 * WardStruck : 1.0 + 0.6 * (1.0 - WardBurst)));
+		if (WardMaterial)
+		{
+			WardMaterial->SetScalarParameterValue(TEXT("Strength"), bWard ? 0.15f * WardIn + 0.05f * WardStruck : 0.45f * WardBurst);
+			WardMaterial->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(0.22f, 0.5f, 0.75f), FLinearColor(0.7f, 0.85f, 0.95f), FMath::Max(0.25f * WardStruck, WardBurst)));
 		}
 	}
 }

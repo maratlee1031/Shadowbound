@@ -1,0 +1,1254 @@
+{
+ "note": "The story, Red Moon (src/story/StoryBook.h, SDInkFilm): two chapters. film / after_film: painted scenes (scenes, below; + between several). path: only on this way to the end; asks: won, it asks for the way once more. Made by story/book.py out of the script, not by hand.",
+ "chapters": [
+  {
+   "id": "moon_road",
+   "title": "The Road",
+   "hero": "oni",
+   "about": "Once every seven years the moon turns red, and a gate opens that gives back the dead. Shura wants his master back.",
+   "fights": [
+    {
+     "id": "red_1",
+     "title": "The Assassin",
+     "rival": "cyborg",
+     "stage": "lotus",
+     "skill": 0.25,
+     "film": "rm_open+ink_prologue+ink_1",
+     "after_film": "ink_1_after",
+     "why": "Someone does not want you to reach the gate.",
+     "goals": {
+      "combo": 4,
+      "health": 40
+     }
+    },
+    {
+     "id": "red_2",
+     "title": "The Father",
+     "rival": "murdock",
+     "stage": "dungeon",
+     "skill": 0.38,
+     "film": "ink_2",
+     "after_film": "ink_2_after",
+     "why": "Only one of you gets a wish tonight.",
+     "goals": {
+      "throws": 2,
+      "health": 40
+     }
+    },
+    {
+     "id": "red_3",
+     "title": "The Brother",
+     "rival": "twinblast",
+     "stage": "canal",
+     "skill": 0.48,
+     "film": "ink_3",
+     "after_film": "ink_3_after",
+     "why": "He wanted to beat the guard together. Then he drew his blade on you.",
+     "goals": {
+      "specials": 5,
+      "time": 90
+     }
+    },
+    {
+     "id": "red_4",
+     "title": "The Friend",
+     "rival": "monk",
+     "stage": "dojo",
+     "skill": 0.56,
+     "film": "ink_4",
+     "after_film": "ink_4_after",
+     "why": "Vajra would rather break your legs than let you go to the gate.",
+     "goals": {
+      "perfects": 1,
+      "health": 40
+     }
+    }
+   ]
+  },
+  {
+   "id": "moon_gate",
+   "title": "The Gate",
+   "hero": "oni",
+   "chapters": 1,
+   "about": "Beat the guard, and bring one person home.",
+   "fights": [
+    {
+     "id": "red_5",
+     "title": "The Guard",
+     "rival": "knight",
+     "stage": "lotus",
+     "skill": 0.62,
+     "film": "ink_5",
+     "after_film": "ink_5_after",
+     "why": "Beat the guard, and ask for your master back.",
+     "goals": {
+      "combo": 6,
+      "health": 30
+     }
+    },
+    {
+     "id": "red_6",
+     "title": "Seven Years Later",
+     "rival": "knight",
+     "stage": "lotus",
+     "skill": 0.66,
+     "film": "ink_loop1+ink_6",
+     "after_film": "ink_6_after",
+     "why": "Beat the guard, and ask for your master back. Again.",
+     "goals": {
+      "counters": 2,
+      "health": 30
+     },
+     "path": "stay",
+     "asks": true
+    },
+    {
+     "id": "red_7",
+     "title": "The Last Time",
+     "rival": "knight",
+     "stage": "lotus",
+     "skill": 0.72,
+     "film": "ink_loop2+ink_7+rm_face",
+     "after_film": "ink_7_after+rm_gate+ink_end+ink_morning",
+     "why": "Fight him one last time.",
+     "goals": {
+      "combo": 8,
+      "perfects": 2
+     },
+     "path": "stay"
+    },
+    {
+     "id": "red_end",
+     "title": "No More Gate",
+     "stage": "lotus",
+     "film": "ink_choice+rm_gate+ink_end+ink_morning",
+     "path": "break"
+    }
+   ]
+  }
+ ],
+ "endings": [
+  {
+   "id": "stay",
+   "choice": "TAKE HIS PLACE",
+   "about": "He goes home. You guard the gate, and forget everyone."
+  },
+  {
+   "id": "break",
+   "choice": "DESTROY THE GATE",
+   "about": "He goes home. The gate is gone for good, and so are you."
+  }
+ ],
+ "scenes": {
+  "ink_prologue": {
+   "music": "night",
+   "lines": [
+    {
+     "picture": "red_gate",
+     "who": "",
+     "words": "Once every seven years, the moon turns red, and an old gate opens for one night.",
+     "voice": "Vo_red_n_01",
+     "seconds": 6.72,
+     "x": 0.5,
+     "y": 0.4
+    },
+    {
+     "picture": "red_gate",
+     "who": "",
+     "words": "Beat the guard who stands there, and you can bring one dead person home.",
+     "voice": "Vo_red_n_02",
+     "seconds": 4.41,
+     "x": 0.5,
+     "y": 0.4
+    },
+    {
+     "picture": "red_mask",
+     "who": "MASTER",
+     "words": "Your mask is crooked again.",
+     "voice": "Vo_red_m_01",
+     "seconds": 1.94,
+     "x": 0.6,
+     "y": 0.36
+    },
+    {
+     "picture": "red_mask",
+     "who": "SHURA",
+     "words": "It always ends up crooked when I fight.",
+     "voice": "Vo_red_s1_01",
+     "seconds": 2.39,
+     "x": 0.6,
+     "y": 0.36
+    },
+    {
+     "picture": "red_mask",
+     "who": "MASTER",
+     "words": "Then come home when it's over, and I'll fix it for you.",
+     "voice": "Vo_red_m_02",
+     "seconds": 3.05,
+     "x": 0.6,
+     "y": 0.36
+    },
+    {
+     "picture": "red_night",
+     "who": "SHURA",
+     "words": "Seven years ago, someone came to kill me. My master stood in the way, and he died.",
+     "voice": "Vo_red_s1_02",
+     "seconds": 6.35,
+     "x": 0.52,
+     "y": 0.45
+    },
+    {
+     "picture": "red_mask",
+     "who": "SHURA",
+     "words": "Tonight the moon is red again. I'm going to bring him home.",
+     "voice": "Vo_red_s1_03",
+     "seconds": 3.89,
+     "x": 0.6,
+     "y": 0.36
+    }
+   ]
+  },
+  "ink_1": {
+   "lines": [
+    {
+     "picture": "red_stiletto",
+     "who": "STILETTO",
+     "words": "Going out, Shura? Someone paid me to keep you home tonight.",
+     "voice": "Vo_red_t_01",
+     "seconds": 3.88,
+     "x": 0.23,
+     "y": 0.38
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Who?",
+     "voice": "Vo_red_s1_04",
+     "seconds": 0.66,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_stiletto",
+     "who": "STILETTO",
+     "words": "Names cost extra.",
+     "voice": "Vo_red_t_02",
+     "seconds": 1.62,
+     "x": 0.23,
+     "y": 0.38
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Then I'll beat it out of you.",
+     "voice": "Vo_red_s1_05",
+     "seconds": 1.53,
+     "x": 0.73,
+     "y": 0.3
+    }
+   ]
+  },
+  "ink_1_after": {
+   "lines": [
+    {
+     "picture": "red_stiletto",
+     "who": "STILETTO",
+     "words": "All right, you win. He told me to break your legs, but to keep you alive.",
+     "voice": "Vo_red_t_03",
+     "seconds": 5.12,
+     "x": 0.23,
+     "y": 0.38
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Who pays an assassin to keep someone alive?",
+     "voice": "Vo_red_s1_06",
+     "seconds": 2.67,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_stiletto",
+     "who": "STILETTO",
+     "words": "Someone who cares about you. His hands were shaking when he paid me.",
+     "voice": "Vo_red_t_04",
+     "seconds": 3.74,
+     "x": 0.23,
+     "y": 0.38
+    }
+   ]
+  },
+  "ink_2": {
+   "lines": [
+    {
+     "picture": "red_gauntlet",
+     "who": "GAUNTLET",
+     "words": "You're headed for the gate too. Who do you want back?",
+     "voice": "Vo_red_g_01",
+     "seconds": 3.54,
+     "x": 0.28,
+     "y": 0.35
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "My master. He died protecting me.",
+     "voice": "Vo_red_s1_07",
+     "seconds": 2.89,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gauntlet",
+     "who": "GAUNTLET",
+     "words": "For me, it's my daughter. She was seven.",
+     "voice": "Vo_red_g_02",
+     "seconds": 3.44,
+     "x": 0.28,
+     "y": 0.35
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "I'm sorry.",
+     "voice": "Vo_red_s1_08",
+     "seconds": 0.99,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gauntlet",
+     "who": "GAUNTLET",
+     "words": "Don't be. Only one of us gets a wish tonight, and I'm not stepping aside.",
+     "voice": "Vo_red_g_03",
+     "seconds": 4.79,
+     "x": 0.28,
+     "y": 0.35
+    }
+   ]
+  },
+  "ink_2_after": {
+   "lines": [
+    {
+     "picture": "red_gauntlet",
+     "who": "GAUNTLET",
+     "words": "Her name was May.",
+     "voice": "Vo_red_g_04",
+     "seconds": 1.35,
+     "x": 0.28,
+     "y": 0.35
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Why tell me?",
+     "voice": "Vo_red_s1_09",
+     "seconds": 1.1,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gauntlet",
+     "who": "GAUNTLET",
+     "words": "Because I'm going home without her. I want one more person to know her name.",
+     "voice": "Vo_red_g_05",
+     "seconds": 4.49,
+     "x": 0.28,
+     "y": 0.35
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "May. I won't forget it.",
+     "voice": "Vo_red_s1_10",
+     "seconds": 2.17,
+     "x": 0.73,
+     "y": 0.3
+    }
+   ]
+  },
+  "ink_3": {
+   "lines": [
+    {
+     "picture": "red_gemini",
+     "who": "GEMINI",
+     "words": "Two blades. One is mine. The other was my brother's,\nand tonight he's coming back for it.",
+     "voice": "Vo_red_e_01",
+     "seconds": 6.11,
+     "x": 0.24,
+     "y": 0.33
+    },
+    {
+     "picture": "red_gemini",
+     "who": "GEMINI",
+     "words": "That guard is too strong for one man. Help me beat him, and we'll settle the rest after.",
+     "voice": "Vo_red_e_02",
+     "seconds": 5.05,
+     "x": 0.24,
+     "y": 0.33
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Fine. Let's go.",
+     "voice": "Vo_red_s1_11",
+     "seconds": 1.49,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "",
+     "who": "",
+     "words": "HALFWAY TO THE GATE, GEMINI ATTACKED SHURA FROM BEHIND.",
+     "x": 0.5,
+     "y": 0.5
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "You couldn't even wait until we got there.",
+     "voice": "Vo_red_s1_12",
+     "seconds": 2.3,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gemini",
+     "who": "GEMINI",
+     "words": "For my brother, I'd stab anyone in the back. You'd do the same for your master.",
+     "voice": "Vo_red_e_03",
+     "seconds": 4.61,
+     "x": 0.24,
+     "y": 0.33
+    }
+   ]
+  },
+  "ink_3_after": {
+   "lines": [
+    {
+     "picture": "red_gemini",
+     "who": "GEMINI",
+     "words": "I fought that guard once. He carries a shield, but he's no shield fighter.",
+     "voice": "Vo_red_e_04",
+     "seconds": 4.56,
+     "x": 0.24,
+     "y": 0.33
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "What is he, then?",
+     "voice": "Vo_red_s1_13",
+     "seconds": 1.23,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gemini",
+     "who": "GEMINI",
+     "words": "A swordsman. Same stance as you. Same first cut. Go and see for yourself.",
+     "voice": "Vo_red_e_05",
+     "seconds": 5.18,
+     "x": 0.24,
+     "y": 0.33
+    }
+   ]
+  },
+  "ink_4": {
+   "lines": [
+    {
+     "picture": "red_vajra",
+     "who": "VAJRA",
+     "words": "So the assassin couldn't stop you.",
+     "voice": "Vo_red_v_01",
+     "seconds": 2.48,
+     "x": 0.27,
+     "y": 0.28
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "You hired her? We grew up in the same dojo, and you wanted my legs broken?",
+     "voice": "Vo_red_s1_14",
+     "seconds": 4.58,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_vajra",
+     "who": "VAJRA",
+     "words": "You'd miss the gate, but you'd live. Go home, Shura.",
+     "voice": "Vo_red_v_02",
+     "seconds": 4.3,
+     "x": 0.27,
+     "y": 0.28
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Master died for me. I'm not leaving him there.",
+     "voice": "Vo_red_s1_15",
+     "seconds": 2.94,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_vajra",
+     "who": "VAJRA",
+     "words": "Then I'll have to stop you myself.",
+     "voice": "Vo_red_v_03",
+     "seconds": 2.46,
+     "x": 0.27,
+     "y": 0.28
+    }
+   ]
+  },
+  "ink_4_after": {
+   "music": "truth",
+   "lines": [
+    {
+     "picture": "red_vajra",
+     "who": "VAJRA",
+     "words": "You remember that night wrong. Master didn't die. You did.",
+     "voice": "Vo_red_v_04",
+     "seconds": 4.11,
+     "x": 0.27,
+     "y": 0.28
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "That's not true. I remember the blood.",
+     "voice": "Vo_red_s1_16",
+     "seconds": 2.64,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_grave",
+     "who": "VAJRA",
+     "words": "It was yours. I buried you right here, with my own hands.",
+     "voice": "Vo_red_v_05",
+     "seconds": 5.85,
+     "x": 0.45,
+     "y": 0.62
+    },
+    {
+     "picture": "red_truth",
+     "who": "VAJRA",
+     "words": "Master couldn't accept it. He went to the gate, beat the guard, and asked for you back.",
+     "voice": "Vo_red_v_06",
+     "seconds": 5.66,
+     "x": 0.62,
+     "y": 0.42
+    },
+    {
+     "picture": "red_gate",
+     "who": "VAJRA",
+     "words": "Three days later, you walked home. He never did.",
+     "voice": "Vo_red_v_07",
+     "seconds": 3.79,
+     "x": 0.5,
+     "y": 0.4
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Then he's still there.",
+     "voice": "Vo_red_s1_17",
+     "seconds": 1.44,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_vajra",
+     "who": "VAJRA",
+     "words": "That gate never gives anything for free. Please, don't pay it twice.",
+     "voice": "Vo_red_v_08",
+     "seconds": 4.66,
+     "x": 0.27,
+     "y": 0.28
+    }
+   ]
+  },
+  "ink_5": {
+   "lines": [
+    {
+     "picture": "red_aegis",
+     "who": "GUARD",
+     "words": "If you want someone back, you have to beat me first.",
+     "voice": "Vo_red_a_01",
+     "seconds": 3.5,
+     "x": 0.25,
+     "y": 0.28
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "Seven years ago, a man came here to save me. What happened to him?",
+     "voice": "Vo_red_s1_18",
+     "seconds": 4.08,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_aegis",
+     "who": "GUARD",
+     "words": "I don't remember anyone. Not even my own name.",
+     "voice": "Vo_red_a_02",
+     "seconds": 3.33,
+     "x": 0.25,
+     "y": 0.28
+    }
+   ]
+  },
+  "ink_5_after": {
+   "music": "truth",
+   "lines": [
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "That last cut. Only two people know it, and I'm one of them.",
+     "voice": "Vo_red_s2_01",
+     "seconds": 4.82,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_helmet",
+     "who": "SHURA",
+     "words": "It's you, Master.",
+     "voice": "Vo_red_s2_02",
+     "seconds": 1.43,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_helmet",
+     "who": "GUARD",
+     "words": "You're mistaken. I'm only the guard.",
+     "voice": "Vo_red_a_03",
+     "seconds": 2.62,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gate",
+     "who": "SHURA",
+     "words": "There's writing on the gate. \"Bring someone back,\nand you take the guard's place. You will forget everyone.\"",
+     "voice": "Vo_red_s2_03",
+     "seconds": 6.95,
+     "x": 0.5,
+     "y": 0.4
+    },
+    {
+     "picture": "red_helmet",
+     "who": "SHURA",
+     "words": "So that was the price. You've been standing here for seven years, because of me.",
+     "voice": "Vo_red_s2_04",
+     "seconds": 5.29,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_gate",
+     "who": "SHURA",
+     "words": "\"Destroy the gate, and everyone it ever brought back is gone.\"",
+     "voice": "Vo_red_s2_05",
+     "seconds": 3.92,
+     "x": 0.5,
+     "y": 0.4
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "It brought me back. So I'd be gone too.",
+     "voice": "Vo_red_s2_06",
+     "seconds": 2.99,
+     "x": 0.73,
+     "y": 0.3
+    }
+   ]
+  },
+  "ink_loop1": {
+   "music": "passed_over",
+   "lines": [
+    {
+     "picture": "red_helmet",
+     "who": "SHURA",
+     "words": "Go home, Master. I'll stand here now.",
+     "voice": "Vo_red_s2_07",
+     "seconds": 2.69,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_helmet",
+     "who": "MASTER",
+     "words": "Who are you?",
+     "voice": "Vo_red_m_03",
+     "seconds": 1.32,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_place",
+     "who": "SHURA",
+     "words": "I don't remember.",
+     "voice": "Vo_red_s2_08",
+     "seconds": 1.26,
+     "x": 0.35,
+     "y": 0.28
+    },
+    {
+     "picture": "",
+     "who": "",
+     "words": "SEVEN YEARS LATER, A MAN BEAT THE GUARD AND ASKED FOR SHURA BACK.",
+     "x": 0.5,
+     "y": 0.5
+    }
+   ]
+  },
+  "ink_6": {
+   "lines": [
+    {
+     "picture": "red_mask",
+     "who": "SHURA",
+     "words": "My master died protecting me. Tonight, I'm going to bring him home.",
+     "voice": "Vo_red_s2_09",
+     "seconds": 4.55,
+     "x": 0.6,
+     "y": 0.36
+    },
+    {
+     "picture": "red_gate",
+     "who": "SHURA",
+     "words": "Wait. Have I been here before?",
+     "voice": "Vo_red_s2_10",
+     "seconds": 2.05,
+     "x": 0.5,
+     "y": 0.4
+    },
+    {
+     "picture": "red_aegis",
+     "who": "GUARD",
+     "words": "I couldn't tell you. I forget everyone who comes.",
+     "voice": "Vo_red_a_04",
+     "seconds": 3.06,
+     "x": 0.25,
+     "y": 0.28
+    },
+    {
+     "picture": "red_aegis",
+     "who": "GUARD",
+     "words": "Your mask is crooked.",
+     "voice": "Vo_red_a_05",
+     "seconds": 1.53,
+     "x": 0.25,
+     "y": 0.28
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "What did you say?",
+     "voice": "Vo_red_s2_11",
+     "seconds": 0.96,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_aegis",
+     "who": "GUARD",
+     "words": "Nothing. Draw your sword.",
+     "voice": "Vo_red_a_06",
+     "seconds": 1.94,
+     "x": 0.25,
+     "y": 0.28
+    }
+   ]
+  },
+  "ink_6_after": {
+   "lines": [
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "I promised someone I'd remember a name. A little girl's name. Why can't I remember it?",
+     "voice": "Vo_red_s2_12",
+     "seconds": 5.33,
+     "x": 0.73,
+     "y": 0.3
+    }
+   ]
+  },
+  "ink_loop2": {
+   "music": "passed_over",
+   "lines": [
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "My hands are shaking. It feels like I've done this before.",
+     "voice": "Vo_red_s2_13",
+     "seconds": 3.38,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_helmet",
+     "who": "SHURA",
+     "words": "Go home, Master.",
+     "voice": "Vo_red_s2_14",
+     "seconds": 1.33,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_helmet",
+     "who": "MASTER",
+     "words": "Do I know you?",
+     "voice": "Vo_red_m_04",
+     "seconds": 1.25,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_place",
+     "who": "SHURA",
+     "words": "I don't remember anyone.",
+     "voice": "Vo_red_s2_15",
+     "seconds": 1.59,
+     "x": 0.35,
+     "y": 0.28
+    },
+    {
+     "picture": "",
+     "who": "",
+     "words": "SEVEN YEARS LATER, THE SAME MAN CAME BACK.",
+     "x": 0.5,
+     "y": 0.5
+    }
+   ]
+  },
+  "ink_7": {
+   "lines": [
+    {
+     "picture": "red_cuts",
+     "who": "SHURA",
+     "words": "These cuts in the ground are all mine. I've fought you here, over and over.",
+     "voice": "Vo_red_s3_01",
+     "seconds": 6.13,
+     "x": 0.33,
+     "y": 0.36
+    },
+    {
+     "picture": "red_cuts",
+     "who": "GUARD",
+     "words": "Then tell me. Who am I to you?",
+     "voice": "Vo_red_a_07",
+     "seconds": 2.38,
+     "x": 0.33,
+     "y": 0.36
+    },
+    {
+     "picture": "red_helmet",
+     "who": "SHURA",
+     "words": "You're my master. I take your place so you can go home.\nSeven years later, you come back and take mine.",
+     "voice": "Vo_red_s3_02",
+     "seconds": 7.09,
+     "x": 0.52,
+     "y": 0.3
+    },
+    {
+     "picture": "red_place",
+     "who": "SHURA",
+     "words": "We keep saving each other, and neither of us ever gets to stay home.",
+     "voice": "Vo_red_s3_03",
+     "seconds": 4.29,
+     "x": 0.35,
+     "y": 0.28
+    },
+    {
+     "picture": "red_place",
+     "who": "GUARD",
+     "words": "Then this has to be the last time. Come on.",
+     "voice": "Vo_red_a_08",
+     "seconds": 2.78,
+     "x": 0.35,
+     "y": 0.28
+    }
+   ]
+  },
+  "ink_7_after": {
+   "lines": [
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "No. If I take your place, you'll only come back for me.",
+     "voice": "Vo_red_s3_04",
+     "seconds": 3.75,
+     "x": 0.73,
+     "y": 0.3
+    },
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "This ends tonight.",
+     "voice": "Vo_red_s3_05",
+     "seconds": 1.54,
+     "x": 0.73,
+     "y": 0.3
+    }
+   ]
+  },
+  "ink_choice": {
+   "lines": [
+    {
+     "picture": "red_shura",
+     "who": "SHURA",
+     "words": "If I take your place, you'll come back for me, and it will never end.",
+     "voice": "Vo_red_s3_06",
+     "seconds": 4.16,
+     "x": 0.73,
+     "y": 0.3
+    }
+   ]
+  },
+  "ink_end": {
+   "music": "garden",
+   "lines": [
+    {
+     "picture": "red_split",
+     "who": "MASTER",
+     "words": "Shura? What have you done?",
+     "voice": "Vo_red_m_05",
+     "seconds": 2.53,
+     "x": 0.62,
+     "y": 0.45
+    },
+    {
+     "picture": "red_split",
+     "who": "SHURA",
+     "words": "You remember me. Good.",
+     "voice": "Vo_red_s3_07",
+     "seconds": 2.15,
+     "x": 0.62,
+     "y": 0.45
+    },
+    {
+     "picture": "red_goodbye",
+     "who": "MASTER",
+     "words": "I gave up everything to bring you back. I wanted you to live.",
+     "voice": "Vo_red_m_06",
+     "seconds": 5.3,
+     "x": 0.62,
+     "y": 0.32
+    },
+    {
+     "picture": "red_goodbye",
+     "who": "SHURA",
+     "words": "I did. Long enough to come and get you.",
+     "voice": "Vo_red_s3_08",
+     "seconds": 2.59,
+     "x": 0.62,
+     "y": 0.32
+    },
+    {
+     "picture": "red_goodbye",
+     "who": "SHURA",
+     "words": "Do one thing for me. Remember a name. May. I made a promise.",
+     "voice": "Vo_red_s3_09",
+     "seconds": 5.14,
+     "x": 0.62,
+     "y": 0.32
+    },
+    {
+     "picture": "red_goodbye",
+     "who": "MASTER",
+     "words": "May. I'll remember. Now hold still. Your mask is crooked.",
+     "voice": "Vo_red_m_07",
+     "seconds": 3.86,
+     "x": 0.62,
+     "y": 0.32
+    },
+    {
+     "picture": "red_goodbye",
+     "who": "SHURA",
+     "words": "It always ends up crooked when...",
+     "voice": "Vo_red_s3_10",
+     "seconds": 2.02,
+     "x": 0.62,
+     "y": 0.32
+    }
+   ]
+  },
+  "ink_morning": {
+   "lines": [
+    {
+     "picture": "red_morning",
+     "who": "VAJRA",
+     "words": "Welcome home, Master. Where's Shura?",
+     "voice": "Vo_red_v_09",
+     "seconds": 2.59,
+     "x": 0.62,
+     "y": 0.34
+    },
+    {
+     "picture": "red_morning",
+     "who": "MASTER",
+     "words": "He came and got me.",
+     "voice": "Vo_red_m_08",
+     "seconds": 1.47,
+     "x": 0.62,
+     "y": 0.34
+    },
+    {
+     "picture": "red_morning",
+     "who": "MASTER",
+     "words": "There. Now it's straight.",
+     "voice": "Vo_red_m_09",
+     "seconds": 2.11,
+     "x": 0.62,
+     "y": 0.34
+    }
+   ]
+  }
+ },
+ "moves": {
+  "red_shura": {
+   "sway": [
+    [0.93, 0.66, 0.09, 0.24, 1.0],
+    [0.6, 0.8, 0.07, 0.18, 0.6],
+    [0.86, 0.17, 0.05, 0.13, 0.5]
+   ],
+   "breath": [
+    [0.72, 0.62, 0.2, 0.3]
+   ],
+   "still": [
+    [0.78, 0.24, 0.07, 0.17]
+   ]
+  },
+  "red_aegis": {
+   "sway": [
+    [0.12, 0.8, 0.14, 0.26, 0.9],
+    [0.46, 0.72, 0.12, 0.28, 1.0],
+    [0.03, 0.7, 0.07, 0.25, 0.8]
+   ],
+   "breath": [
+    [0.24, 0.45, 0.2, 0.26]
+   ],
+   "still": [
+    [0.25, 0.17, 0.07, 0.17]
+   ]
+  },
+  "red_gauntlet": {
+   "sway": [
+    [0.1, 0.8, 0.12, 0.22, 0.7],
+    [0.05, 0.35, 0.07, 0.2, 0.5]
+   ],
+   "breath": [
+    [0.22, 0.55, 0.2, 0.32]
+   ],
+   "still": [
+    [0.33, 0.25, 0.07, 0.14],
+    [0.38, 0.55, 0.07, 0.16]
+   ]
+  },
+  "red_gemini": {
+   "sway": [
+    [0.1, 0.68, 0.12, 0.26, 1.0],
+    [0.42, 0.72, 0.09, 0.2, 0.9],
+    [0.33, 0.58, 0.07, 0.2, 0.5]
+   ],
+   "breath": [
+    [0.24, 0.6, 0.18, 0.28]
+   ],
+   "still": [
+    [0.26, 0.2, 0.07, 0.18]
+   ]
+  },
+  "red_stiletto": {
+   "sway": [
+    [0.15, 0.42, 0.05, 0.2, 1.0],
+    [0.1, 0.85, 0.1, 0.18, 0.6],
+    [0.4, 0.88, 0.08, 0.14, 0.5]
+   ],
+   "breath": [
+    [0.22, 0.68, 0.16, 0.26]
+   ],
+   "still": [
+    [0.235, 0.36, 0.045, 0.13]
+   ]
+  },
+  "red_vajra": {
+   "sway": [
+    [0.1, 0.8, 0.1, 0.24, 0.8],
+    [0.42, 0.78, 0.09, 0.24, 0.8],
+    [0.33, 0.35, 0.06, 0.08, 0.6]
+   ],
+   "breath": [
+    [0.27, 0.52, 0.18, 0.28]
+   ],
+   "still": [
+    [0.27, 0.21, 0.07, 0.16]
+   ]
+  },
+  "red_mask": {
+   "fog": 1.2,
+   "sway": [
+    [0.84, 0.62, 0.08, 0.22, 0.6],
+    [0.8, 0.22, 0.04, 0.06, 0.7],
+    [0.4, 0.68, 0.08, 0.2, 0.4]
+   ],
+   "breath": [
+    [0.7, 0.6, 0.16, 0.2]
+   ],
+   "mist": [
+    [0.18, 0.7, 0.24, 0.16, 1.0],
+    [0.2, 0.45, 0.16, 0.2, 0.5]
+   ],
+   "still": [
+    [0.75, 0.28, 0.05, 0.12],
+    [0.55, 0.25, 0.07, 0.13]
+   ]
+  },
+  "red_morning": {
+   "fog": 1.2,
+   "sway": [
+    [0.84, 0.62, 0.08, 0.22, 0.6],
+    [0.8, 0.22, 0.04, 0.06, 0.7],
+    [0.62, 0.85, 0.1, 0.14, 0.4]
+   ],
+   "breath": [
+    [0.72, 0.62, 0.16, 0.2]
+   ],
+   "mist": [
+    [0.22, 0.62, 0.24, 0.2, 1.0]
+   ],
+   "still": [
+    [0.75, 0.28, 0.05, 0.12],
+    [0.55, 0.25, 0.07, 0.13]
+   ]
+  },
+  "red_goodbye": {
+   "sway": [
+    [0.85, 0.32, 0.05, 0.16, 1.0],
+    [0.4, 0.72, 0.09, 0.2, 0.5]
+   ],
+   "breath": [
+    [0.76, 0.6, 0.12, 0.2]
+   ],
+   "mist": [
+    [0.2, 0.66, 0.16, 0.1, 1.0],
+    [0.9, 0.55, 0.08, 0.2, 0.7]
+   ],
+   "still": [
+    [0.77, 0.32, 0.045, 0.13],
+    [0.55, 0.24, 0.07, 0.13]
+   ],
+   "petals": 1
+  },
+  "red_helmet": {
+   "sway": [
+    [0.61, 0.2, 0.035, 0.14, 0.7],
+    [0.16, 0.75, 0.16, 0.22, 0.5]
+   ],
+   "breath": [
+    [0.66, 0.38, 0.1, 0.2]
+   ],
+   "still": [
+    [0.64, 0.14, 0.035, 0.08],
+    [0.46, 0.86, 0.1, 0.1]
+   ]
+  },
+  "red_place": {
+   "sway": [
+    [0.1, 0.6, 0.09, 0.14, 0.5]
+   ],
+   "breath": [
+    [0.33, 0.72, 0.16, 0.26]
+   ],
+   "still": [
+    [0.33, 0.18, 0.09, 0.26],
+    [0.8, 0.82, 0.12, 0.16]
+   ]
+  },
+  "red_cuts": {
+   "fog": 1.3,
+   "sway": [
+    [0.26, 0.72, 0.1, 0.2, 1.0],
+    [0.1, 0.85, 0.12, 0.1, 0.7]
+   ],
+   "breath": [
+    [0.34, 0.4, 0.06, 0.12]
+   ],
+   "mist": [
+    [0.7, 0.18, 0.22, 0.14, 0.4]
+   ],
+   "still": [
+    [0.315, 0.22, 0.03, 0.08]
+   ]
+  },
+  "red_gate": {
+   "fog": 1.5,
+   "mist": [
+    [0.16, 0.6, 0.08, 0.1, 1.0],
+    [0.84, 0.6, 0.08, 0.1, 1.0]
+   ],
+   "still": [
+    [0.5, 0.58, 0.05, 0.14]
+   ]
+  },
+  "red_split": {
+   "sway": [
+    [0.17, 0.85, 0.08, 0.14, 0.9],
+    [0.27, 0.46, 0.04, 0.08, 0.5]
+   ],
+   "mist": [
+    [0.9, 0.8, 0.12, 0.2, 0.8]
+   ],
+   "still": [
+    [0.28, 0.44, 0.03, 0.06],
+    [0.55, 0.45, 0.18, 0.3]
+   ]
+  },
+  "red_grave": {
+   "fog": 1.4,
+   "sway": [
+    [0.12, 0.18, 0.12, 0.18, 0.7]
+   ],
+   "mist": [
+    [0.75, 0.45, 0.3, 0.12, 1.2],
+    [0.35, 0.12, 0.3, 0.14, 1.0],
+    [0.5, 0.92, 0.5, 0.08, 0.7]
+   ],
+   "still": [
+    [0.68, 0.22, 0.12, 0.22]
+   ]
+  },
+  "red_night": {
+   "sway": [
+    [0.52, 0.52, 0.1, 0.16, 0.35]
+   ],
+   "mist": [
+    [0.1, 0.5, 0.12, 0.5, 1.0],
+    [0.9, 0.5, 0.12, 0.5, 1.0]
+   ]
+  },
+  "red_truth": {
+   "breath": [
+    [0.62, 0.4, 0.12, 0.22]
+   ],
+   "mist": [
+    [0.16, 0.4, 0.2, 0.34, 0.9],
+    [0.3, 0.92, 0.4, 0.08, 0.7]
+   ],
+   "sway": [
+    [0.56, 0.55, 0.08, 0.14, 0.4]
+   ],
+   "still": [
+    [0.64, 0.22, 0.04, 0.1],
+    [0.79, 0.35, 0.05, 0.1]
+   ]
+  }
+ }
+}

@@ -65,6 +65,7 @@ struct StoryFight {
     std::string helpVoice;     // ... and his voice saying them (data/voices.json)
     bool toll = false;         // every help taken on the way costs health here
     std::string path;          // only on this way to the end: an Ending's id (empty: on both)
+    bool asks = false;         // ... and won, it asks for the way once more
 };
 
 struct Chapter {

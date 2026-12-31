@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -96,6 +97,10 @@ public:
     void takeBlock(const HitInfo& hit, bool perfect);
     void takeDamage(int damage);            // health only (a blow through armour, a throw's hit)
     void heal(int amount);
+    void shock(int frames);                 // paralysed for so long (on its feet only; ShockState)
+    void stagger(int frames);               // the same, only spent: off its balance, out of breath
+    void poison(int frames) { poison_ = std::max(poison_, frames); }   // health runs out for so long (never the last of it)
+    int poisoned() const { return poison_; }
     void takeChip(int damage);              // through its guard: never its last health
     // this fight's own terms for it, given before the first frame: its health and meter start by them
     void setTerms(const FightTerms& terms);
@@ -103,6 +108,7 @@ public:
     // its powers in this round, new ones in place of those it had
     void setPowers(std::vector<std::unique_ptr<Power>> powers) { powers_ = std::move(powers); }
     const std::vector<std::unique_ptr<Power>>& powers() const { return powers_; }
+    bool wards();                           // one of them takes the blow that is about to land on it
     void strengthen(Strike& blow) { for (auto& p : powers_) p->strike(blow); }   // a blow of its own is about to land
     bool blinks() const;                    // its dash forward would be a blink now
     void blinked();
@@ -196,6 +202,7 @@ public:
     static constexpr int kMotionFrames = 20;   // a special's motion must be made within this many frames
     static constexpr int kBlockMash = 20;      // 擋 pressed again sooner than this is mashing: no perfect block
     static constexpr int kPerfectStun = 4;     // frames a perfect block holds the one who made it
+    static constexpr int kPoisonEvery = 3;     // frames for a point of health
     static constexpr int kEscapeEarly = 6;     // throw pressed this long before the grab still breaks it off
     std::optional<Press> takePress();
     std::optional<Press> takePressIf(const std::function<bool(const Press&)>& wanted);
@@ -220,6 +227,7 @@ private:
     bool awake_ = false;     // its next blow is its execution (Fight::awaken)
     double healing_ = 0.0;   // parts of a health point won back (or lost, below 0) so far
     int sinceStruck_ = 1000;
+    int poison_ = 0;
     int normals_ = 0, sinceNormal_ = 1000;   // the attacks in a row, and the frames since the last one was over
     int meter_ = 0;
     int boost_ = 0;

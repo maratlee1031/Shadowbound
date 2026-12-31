@@ -22,18 +22,18 @@ void USDStoryMode::Initialize(FSubsystemCollectionBase& Collection)
 	Done = MakeShared<StoryProgress>();
 	try
 	{
-		*Story = StoryBook::parse(FSDFiles::Text(TEXT("story.json")));
+		*Story = StoryBook::parse(FSDFiles::Text(TEXT("redmoon.json")));
 	}
 	catch (const std::exception& E)
 	{
-		UE_LOG(LogTemp, Error, TEXT("[SD] story.json: %s"), UTF8_TO_TCHAR(E.what()));
+		UE_LOG(LogTemp, Error, TEXT("[SD] redmoon.json: %s"), UTF8_TO_TCHAR(E.what()));
 	}
-	FSDFiles::Load(TEXT("Story"), [this](const std::string& Text) { *Done = StoryProgress::parse(Text); });
+	FSDFiles::Load(TEXT("RedMoon"), [this](const std::string& Text) { *Done = StoryProgress::parse(Text); });
 }
 
 void USDStoryMode::Save() const
 {
-	FSDFiles::Keep(TEXT("Story"), Done->toJson());
+	FSDFiles::Keep(TEXT("RedMoon"), Done->toJson());
 }
 
 bool USDStoryMode::IsOn() const

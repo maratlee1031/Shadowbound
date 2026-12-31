@@ -5,10 +5,11 @@
 #include "SDGauntletCard.generated.h"
 
 class ISDFightHost;
+class UBorder;
 class UTextBlock;
 
-// The few seconds before a fight of the gauntlet: the rival alone in the picture, its powers coming up on its body one
-// after another, and beside it its name, each power's and what it does. Confirm goes on at once.
+// Before a duel: the rival alone in the picture, its power coming up on its body, and beside it what that does, what beats it
+// (with the player's own button) and what changes below half its health. It stays till Confirm: it is there to be read.
 UCLASS()
 class USDGauntletCard : public USDScreenWidget
 {
@@ -25,15 +26,21 @@ protected:
 
 private:
 	static constexpr float kFirst = 0.9f;    // seconds before the first power comes up ...
-	static constexpr float kEach = 1.1f;     // ... and between two
+	static constexpr float kEach = 0.45f;    // ... and between two lines
 	static constexpr float kAfter = 2.3f;    // the last one stays
 	static constexpr float kIn = 0.35f;      // words coming in
 
 	ISDFightHost* Host = nullptr;
 	float Time = 0.f;
-	float For = kFirst + kAfter;
+	bool bPictured = false;   // (testing: a picture of it for -sdshotdir)
+	float For = 1.0e6f;
 	int32 Lit = 0;   // powers that have come up
 
+	int32 CapOf = -1;   // the line with a button
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> Caps;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> Bodies;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> Head;
 	UPROPERTY(Transient)

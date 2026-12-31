@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Shadowbound pad</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<!-- The phone as an Xbox pad: served by the game itself (FSDPhonePads). The buttons are drawn in a frame of 1000 x 470,
+     turned by the page when the phone is held upright. What is held goes to the game as 8 bytes whenever it changes. -->
+<style>
+html,body{margin:0;height:100%;background:#0b0b0c;overflow:hidden;position:fixed;inset:0;touch-action:none;
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+text{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.line{stroke:url(#rim);stroke-width:2.2;stroke-linejoin:round}
+.part{fill:url(#dome)}.long .part{fill:url(#roll)}.on .part{fill:url(#domeOn)}.long.on .part{fill:url(#rollOn)}
+/* what is held goes in a little at once, and comes back softly */
+.cap{transform-box:fill-box;transform-origin:center;transition:transform .1s}.cap.on{transform:scale(.95);transition:none}
+</style></head><body>
+<svg id="all"><defs>
+<radialGradient id="dome" cx=".5" cy=".34" r=".72"><stop offset="0" stop-color="#4b4b52"/><stop offset=".5" stop-color="#2d2d32"/><stop offset="1" stop-color="#0e0e10"/></radialGradient>
+<radialGradient id="domeOn" cx=".5" cy=".62" r=".72"><stop offset="0" stop-color="#6c6c75"/><stop offset=".55" stop-color="#53535b"/><stop offset="1" stop-color="#2b2b30"/></radialGradient>
+<linearGradient id="roll" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26262a"/><stop offset=".34" stop-color="#434349"/><stop offset="1" stop-color="#121214"/></linearGradient>
+<linearGradient id="rollOn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3b41"/><stop offset=".6" stop-color="#66666f"/><stop offset="1" stop-color="#3a3a40"/></linearGradient>
+<radialGradient id="bowl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#0c0c0d"/><stop offset=".72" stop-color="#111113"/><stop offset="1" stop-color="#222226"/></radialGradient>
+<radialGradient id="dish" cx=".5" cy=".72" r=".7"><stop offset="0" stop-color="#3a3a40"/><stop offset="1" stop-color="#1b1b1e"/></radialGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0f0f2"/><stop offset="1" stop-color="#6f6f77"/></linearGradient>
+</defs><g id="pad">
+<g id="parts"></g>
+<text id="who" x="500" y="135" font-size="20" fill="#d9d9dc" letter-spacing="3"></text>
+<text id="say" x="500" y="448" font-size="15" fill="#8b8b92" letter-spacing="1"></text>
+</g></svg>
+<script>
+'use strict';
+const NS='http://www.w3.org/2000/svg',parts=document.getElementById('parts');
+// the bits are ESDPadButton's
+const B={up:0,down:1,left:2,right:3,A:4,B:5,X:6,Y:7,LB:8,RB:9,LT:10,RT:11,view:12,menu:13,LS:14,RS:15,rup:16,rdown:17};
+let into=parts;
+function add(tag,at,cls){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(cls)e.setAttribute('class',cls);into.appendChild(e);return e}
+function word(x,y,size,t,fill){const e=add('text',{x,y,'font-size':size,fill});e.textContent=t;return e}
+const show={};
+const caps={};
+// a button: its shape and what is on it, together
+function raised(n,tag,at,draw,cls){into=caps[n]=add('g',{});caps[n].setAttribute('class','cap '+(cls||''));const e=add(tag,at,'line part');if(draw)draw();into=parts;return e}
+// triggers and bumpers along the top
+show.LT=raised('LT','path',{d:'M14 58V54Q14 10 58 10H200Q216 10 216 26V58Q216 74 200 74H30Q14 74 14 58z'},()=>word(115,42,24,'LT','#d9d9dc'),'long');
+show.LB=raised('LB','path',{d:'M226 58V26Q226 10 242 10H412Q428 10 428 26V58Q428 74 412 74H242Q226 74 226 58z'},()=>word(327,42,24,'LB','#d9d9dc'),'long');
+show.RB=raised('RB','path',{d:'M572 58V26Q572 10 588 10H758Q774 10 774 26V58Q774 74 758 74H588Q572 74 572 58z'},()=>word(673,42,24,'RB','#d9d9dc'),'long');
+show.RT=raised('RT','path',{d:'M784 58V26Q784 10 800 10H942Q986 10 986 54V58Q986 74 970 74H800Q784 74 784 58z'},()=>word(885,42,24,'RT','#d9d9dc'),'long');
+// the sticks
+const sticks={L:{x:170,y:212,r:86},R:{x:648,y:348,r:68}};
+for(const s of Object.values(sticks)){add('circle',{cx:s.x,cy:s.y,r:s.r,fill:'url(#bowl)'},'line');
+ into=s.top=add('g',{});s.top.setAttribute('class','');add('circle',{cx:s.x,cy:s.y,r:s.r*.68},'line part');s.knob=add('circle',{cx:s.x,cy:s.y,r:s.r*.5,fill:'url(#dish)'});into=parts}
+show.RS=sticks.R.knob;into=sticks.R.top;word(sticks.R.x,sticks.R.y+1,20,'RS','#d9d9dc');into=parts;
+// the d-pad
+const D={x:352,y:348,arm:74,w:25};
+{const {x,y,arm:a,w:b}=D,c=a-b,r=11,q=7;  // (r: the outer corners, q: the inner ones)
+ raised('pad','path',{d:`M${x-b+r} ${y-a}h${2*b-2*r}q${r} 0 ${r} ${r}v${c-r-q}q0 ${q} ${q} ${q}h${c-r-q}q${r} 0 ${r} ${r}v${2*b-2*r}q0 ${r} ${-r} ${r}h${r+q-c}q${-q} 0 ${-q} ${q}v${c-r-q}q0 ${r} ${-r} ${r}h${2*r-2*b}q${-r} 0 ${-r} ${-r}v${r+q-c}q0 ${-q} ${-q} ${-q}h${r+q-c}q${-r} 0 ${-r} ${-r}v${2*r-2*b}q0 ${-r} ${r} ${-r}h${c-r-q}q${q} 0 ${q} ${-q}v${r+q-c}q0 ${-r} ${r} ${-r}z`})}
+into=caps.pad;add('circle',{cx:D.x,cy:D.y,r:17,fill:'url(#dish)'});
+for(const [n,dx,dy] of [['up',0,-1],['down',0,1],['left',-1,0],['right',1,0]]){
+ const l=D.arm-D.w-4,w=2*D.w-6;
+ show[n]=add('rect',{x:D.x+dx*(D.w+l/2)-(dx?l:w)/2,y:D.y+dy*(D.w+l/2)-(dy?l:w)/2,width:dx?l:w,height:dy?l:w,rx:9,fill:'transparent'})}
+into=parts;
+// A B X Y
+const F={x:838,y:212,step:69,r:41};
+const faces={A:[0,1,'#6fbf4b'],B:[1,0,'#d9473f'],X:[-1,0,'#3f8ad9'],Y:[0,-1,'#e0b63a']};
+for(const n in faces){const [dx,dy,c]=faces[n],x=F.x+dx*F.step,y=F.y+dy*F.step;
+ faces[n].x=x;faces[n].y=y;show[n]=raised(n,'circle',{cx:x,cy:y,r:F.r},()=>word(x,y-1,36,n,c))}
+// View and Menu
+show.view=raised('view','circle',{cx:440,cy:212,r:25},()=>add('path',{d:'M432 204h11v9h-11zM437 210h11v9h-11z',fill:'none',stroke:'#d9d9dc','stroke-width':2}));
+show.menu=raised('menu','circle',{cx:560,cy:212,r:25},()=>add('path',{d:'M551 205h18M551 212h18M551 219h18',fill:'none',stroke:'#d9d9dc','stroke-width':2.5}));
+
+// ---- the frame on the screen
+const g=document.getElementById('pad');let M=null;
+function lay(){const w=innerWidth,h=innerHeight,turn=h>w,W=turn?h:w,H=turn?w:h,k=Math.min(W/1000,H/470),ox=(W-1000*k)/2,oy=(H-470*k)/2;
+ M=turn?p=>({x:(p.y-ox)/k,y:(w-p.x-oy)/k}):p=>({x:(p.x-ox)/k,y:(p.y-oy)/k});
+ g.setAttribute('transform',turn?`matrix(0 ${k} ${-k} 0 ${w-oy} ${ox})`:`matrix(${k} 0 0 ${k} ${ox} ${oy})`)}
+addEventListener('resize',lay);lay();
+
+// ---- the thumbs. Each keeps the thing it came down on: a stick stays held wherever the thumb slides to
+const thumbs=new Map();
+const far=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function onto(p){
+ if(p.y<86)return p.x<226?'LT':p.x<500?'LB':p.x<774?'RB':'RT';
+ const near=[['view',far(p,{x:440,y:212})-25],['menu',far(p,{x:560,y:212})-25],['L',far(p,sticks.L)-sticks.L.r],
+  ['R',far(p,sticks.R)-sticks.R.r],['D',far(p,D)-D.arm],['F',far(p,F)-F.step-F.r]].sort((a,b)=>a[1]-b[1])[0];
+ return near[1]<70?near[0]:null}
+let buttons=0,X=0,Y=0;
+function read(){
+ buttons=0;X=Y=0;const lean={L:null,R:null};
+ for(const t of thumbs.values()){
+  const p=t.now;
+  if(t.on==='L'||t.on==='R')lean[t.on]=p;
+  else if(t.on==='D'){const a=Math.atan2(p.y-D.y,p.x-D.x)/Math.PI*4;if(far(p,D)>12){const s=((Math.round(a)%8)+8)%8;
+    if(s===7||s===0||s===1)buttons|=1<<B.right;if(s>=1&&s<=3)buttons|=1<<B.down;if(s>=3&&s<=5)buttons|=1<<B.left;if(s>=5&&s<=7)buttons|=1<<B.up}}
+  else if(t.on==='F'){let best=null,d=1e9;const between=[];
+    for(const n in faces){const q=far(p,faces[n]);if(q<d){d=q;best=n}if(q<F.r+16)between.push(n)}
+    // (a thumb across two of them holds both)
+    for(const n of between.length>1?between:[best])buttons|=1<<B[n]}
+  else if(t.on)buttons|=1<<B[t.on]}
+ for(const n of ['L','R']){const s=sticks[n],p=lean[n];let dx=0,dy=0;
+  if(p){dx=(p.x-s.x)/(s.r*.8);dy=(p.y-s.y)/(s.r*.8);const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}}
+  s.top.setAttribute('transform',`translate(${dx*s.r*.42} ${dy*s.r*.42})`);
+  if(n==='L'){X=Math.round(dx*127);Y=Math.round(-dy*127)}else{if(p)buttons|=1<<(dy<-.5?B.rup:dy>.5?B.rdown:B.RS)}}
+ for(const n in show){const d=buttons>>B[n]&1;if('up down left right'.includes(n))show[n].setAttribute('fill',d?'rgba(255,255,255,.26)':'transparent');else if(n==='RS')sticks.R.top.setAttribute('class',d?'on':'')}
+ for(const n in caps){const d=n==='pad'?buttons&15:buttons>>B[n]&1;if(n!=='pad')caps[n].classList.toggle('on',!!d)}
+ send(false)}
+function down(id,p){const q=M(p);thumbs.set(id,{on:onto(q),now:q});if(navigator.vibrate)navigator.vibrate(8);read()}
+function move(id,p){const t=thumbs.get(id);if(t){t.now=M(p);read()}}
+function up(id){if(thumbs.delete(id))read()}
+const each=(e,f)=>{e.preventDefault();for(const t of e.changedTouches)f(t.identifier,{x:t.clientX,y:t.clientY})};
+addEventListener('touchstart',e=>{each(e,down);full()},{passive:false});
+addEventListener('touchmove',e=>each(e,move),{passive:false});
+addEventListener('touchend',e=>each(e,up),{passive:false});
+addEventListener('touchcancel',e=>each(e,up),{passive:false});
+addEventListener('mousedown',e=>down('m',{x:e.clientX,y:e.clientY}));
+addEventListener('mousemove',e=>move('m',{x:e.clientX,y:e.clientY}));
+addEventListener('mouseup',()=>up('m'));
+for(const n of ['contextmenu','gesturestart','dblclick'])addEventListener(n,e=>e.preventDefault());
+document.addEventListener('visibilitychange',()=>{thumbs.clear();read()});
+function full(){const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}
+
+// ---- the line to the game
+const who=document.getElementById('who'),say=document.getElementById('say');
+let ws=null,seq=0,last='',sentAt=new Map(),trip=0,heard=0;
+function send(always){
+ if(!ws||ws.readyState!==1)return;const now=buttons+','+X+','+Y;if(!always&&now===last)return;last=now;
+ seq=seq+1&255;sentAt.set(seq,performance.now());
+ const b=new DataView(new ArrayBuffer(8));b.setUint32(0,buttons,true);b.setInt8(4,X);b.setInt8(5,Y);b.setUint8(6,seq);b.setUint8(7,Math.min(255,Math.round(trip)));ws.send(b.buffer)}
+function open(){
+ say.textContent='CONNECTING';who.textContent='';
+ ws=new WebSocket('ws://'+location.host+location.pathname);ws.binaryType='arraybuffer';
+ ws.onopen=()=>{say.textContent='';heard=performance.now();send(true)};
+ ws.onmessage=e=>{const d=new Uint8Array(e.data);heard=performance.now();
+  if(d[0]===1&&sentAt.has(d[1])){const t=heard-sentAt.get(d[1]);sentAt.delete(d[1]);trip=trip?trip*.9+t*.1:t;say.textContent=Math.round(trip)+' MS'}
+  if(d[0]===2&&navigator.vibrate)navigator.vibrate(d[1]>8?Math.min(200,d[1]):0);
+  if(d[0]===3)who.textContent=d[1]?'PLAYER '+d[1]:''};
+ ws.onclose=()=>{ws=null;say.textContent='NO CONNECTION TO THE GAME';who.textContent='';setTimeout(open,1000)}}
+setInterval(()=>{send(true);if(ws&&ws.readyState===1&&performance.now()-heard>4000)ws.close()},250);
+open();
+</script></body></html>

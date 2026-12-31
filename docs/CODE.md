@@ -322,8 +322,8 @@ layers out of the package. The layers that stay are untouched, so the picture is
 
 ## Tests
 
-178 unit tests run in a few seconds, without Unreal: hits, blocks, juggles, throws and escapes, executions, the meter, the
-JSON reader, the computer's levels, every lesson, Conquest, the player's record, trophies and friends, sounds, online play.
+210 unit tests run in a few seconds, without Unreal: hits, blocks, juggles, throws and escapes, executions, the meter, the
+JSON reader, the computer's levels, every lesson, the duels, the player's record, trophies and friends, sounds, online play.
 
 `build_tests.bat` runs the 103 that check the fight itself, with g++ alone; the CMake target `core_tests` runs all of them.
 
@@ -332,7 +332,7 @@ JSON reader, the computer's levels, every lesson, Conquest, the player's record,
 | Path | What it is |
 |---|---|
 | [`src/fight/`](../src/fight) | the fight core: `Fight`, `Fighter`, `FighterStates`, `KombatData`, `CpuController`, `MoveGuide` |
-| [`src/story/`](../src/story) | what lasts longer than one fight: a Conquest run, the player's record, trophies, friends, the leaderboard's lines |
+| [`src/story/`](../src/story) | what lasts longer than one fight: the duels, the story, the player's record, trophies, friends, the leaderboard's lines |
 | [`src/net/`](../src/net) | online play: what goes over the line, and both computers kept in step |
 | [`src/sound/`](../src/sound) | which sound belongs to what happened |
 | [`src/util/`](../src/util) | our JSON reader |

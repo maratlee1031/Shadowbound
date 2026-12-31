@@ -13,9 +13,20 @@
 #include "Misc/Parse.h"
 #include "SDShowcaseFighter.h"
 #include "SDSelectWidget.h"
+#include "SDOnline.h"
+#include "SDVoteBoard.h"
 
 namespace
 {
+	// online: what the rounds can be
+	struct FRules { int32 Rounds, Seconds; const TCHAR* Big; const TCHAR* Name; const TCHAR* Note; };
+	const FRules kRules[] = {
+		{1, 60, TEXT("1"), TEXT("Sudden"), TEXT("One round, 60 seconds")},
+		{2, 90, TEXT("3"), TEXT("Classic"), TEXT("Best of three, 90 seconds")},
+		{3, 90, TEXT("5"), TEXT("Long war"), TEXT("Best of five, 90 seconds")},
+		{2, 0, TEXT("--"), TEXT("No clock"), TEXT("Best of three, to the end")}};
+	constexpr float kLeaveFor = 2.5f;
+
 	// one picture of the two, face to face with whoever chooses: a black room, each one's head and shoulders filling its half,
 	// half of the face lit by one hard light from the outside (FSDFaceLight), the rest in the dark. The heads are held in
 	// their places (the bodies hang from them, whatever the stance); the camera is on +Y
@@ -61,11 +72,15 @@ void ASDSelectGameMode::BeginPlay()
 		// the playable characters first, the ones still to come after them
 		for (const FSDCharacterInfo& C : GI->GetRoster()) if (C.IsPlayable()) Roster.Add(C);
 		for (const FSDCharacterInfo& C : GI->GetRoster()) if (!C.IsPlayable()) Roster.Add(C);
-		bVersusCpu = (!GI->HasMatchSetup() || GI->GetMatchSetup().bVersusCpu) && !FParse::Param(FCommandLine::Get(), TEXT("sdversus"));
+		if (USDOnline* Room = USDOnline::Get(this); Room && Room->HasRoom())
+		{
+			Online = Room;
+		}
+		bVersusCpu = !Online && (!GI->HasMatchSetup() || GI->GetMatchSetup().bVersusCpu) && !FParse::Param(FCommandLine::Get(), TEXT("sdversus"));
 		bCpuFights = bVersusCpu && !GI->GetMatchSetup().bPractice && !FParse::Param(FCommandLine::Get(), TEXT("sdpractice"));
 		LevelCursor = FMath::Clamp(GI->GetMatchSetup().CpuLevel, 0, USDLevelPicker::kLevels - 1);   // (the last match's again)
 	}
-	FSDControls::Get().SetTwoPlayers(!bVersusCpu);
+	FSDControls::Get().SetTwoPlayers(!bVersusCpu && !Online);
 	// start on the first playable character, the right side one further if there is one
 	for (int32 i = 0; i < Roster.Num(); ++i)
 	{
@@ -96,6 +111,15 @@ void ASDSelectGameMode::BeginPlay()
 			{
 				HoverNext = i;
 			}
+		}
+	}
+	if (Online)
+	{
+		for (int32 s = 0; s < 2; ++s)
+		{
+			const sd::net::LobbyState* Who = s == Online->Self() ? Online->Mine() : Online->Theirs();
+			const int32 At = Who ? Roster.IndexOfByPredicate([Who](const FSDCharacterInfo& C) { return C.IsPlayable() && C.Id == UTF8_TO_TCHAR(Who->hero.c_str()); }) : INDEX_NONE;
+			Cursor[s] = At != INDEX_NONE ? At : Cursor[s];
 		}
 	}
 	BuildScene();
@@ -177,6 +201,11 @@ int32 ASDSelectGameMode::SideOf(int32 Player) const
 
 void ASDSelectGameMode::OnMenuInput(int32 Player, ESDMenuInput Input)
 {
+	if (Online)
+	{
+		if (Player == 0) OnOnlineInput(Input);
+		return;
+	}
 	if (bVersus)
 	{
 		return;
@@ -435,6 +464,12 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 			FocusSide = -1;
 		}
 	}
+	if (Online)
+	{
+		TickOnline(DeltaSeconds);
+		UpdateView(DeltaSeconds);
+		return;
+	}
 	// both chosen and the last one shown: what is left to choose, then "VS", then the fight
 	if (Step == EStep::Fighters && bLocked[0] && bLocked[1] && FocusSide < 0)
 	{
@@ -460,6 +495,216 @@ void ASDSelectGameMode::Tick(float DeltaSeconds)
 		}
 	}
 	UpdateView(DeltaSeconds);
+}
+
+// ---- online ----
+
+FString ASDSelectGameMode::WhoIs(int32 Side) const
+{
+	const bool bMe = Side == Online->Self();
+	const sd::net::LobbyState* Who = bMe ? Online->Mine() : Online->Theirs();
+	const FString Name = Who ? FString(UTF8_TO_TCHAR(Who->name.c_str())).ToUpper() : FString();
+	return !Name.IsEmpty() ? Name : bMe ? FString(TEXT("YOU")) : FString(TEXT("OPPONENT"));
+}
+
+void ASDSelectGameMode::OnOnlineInput(ESDMenuInput Input)
+{
+	sd::net::LobbyState* Mine = Online->Mine();
+	const sd::net::LobbyState* Theirs = Online->Theirs();
+	const int32 Self = Online->Self();
+	if (!Mine || !Theirs || bGone || Step == EStep::Done)
+	{
+		return;
+	}
+	USDVoteBoard* Board = SelectScreen->GetBoard();
+	const bool bVoting = Step != EStep::Fighters;
+	const int32 At = Step == EStep::Fighters ? 0 : Step == EStep::Stage ? 1 : 2;
+	const bool bStands = Mine->chosen > At;
+	const int32 Cards = Step == EStep::Stage ? Places.Num() : int32(UE_ARRAY_COUNT(kRules));
+	const auto Move = [&](int32 By)
+	{
+		if (bStands || Board->IsDecided())
+		{
+			return;
+		}
+		if (!bVoting)
+		{
+			MoveCursor(Self, By);
+			Mine->hero = TCHAR_TO_UTF8(*Roster[Cursor[Self]].Id);
+			return;
+		}
+		VoteAt = (VoteAt + By + Cards) % Cards;
+		if (Step == EStep::Stage)
+		{
+			Mine->stage = TCHAR_TO_UTF8(Places[VoteAt]->Id);
+		}
+		else
+		{
+			Mine->rounds = kRules[VoteAt].Rounds;
+			Mine->seconds = kRules[VoteAt].Seconds;
+		}
+	};
+	switch (Input)
+	{
+	case ESDMenuInput::Left: case ESDMenuInput::PrevTab: Move(-1); break;
+	case ESDMenuInput::Right: case ESDMenuInput::NextTab: Move(+1); break;
+	case ESDMenuInput::Confirm:
+		if (!bStands && (bVoting || Roster[Cursor[Self]].IsPlayable()))
+		{
+			if (!bVoting) Lock(Self);
+			Mine->chosen = At + 1;
+		}
+		break;
+	case ESDMenuInput::Back:
+		USDSounds::Menu(this, Input);
+		// (the fighter can be taken back while the other one still chooses)
+		if (!bVoting && bStands && Theirs->chosen == 0)
+		{
+			Unlock(Self);
+			Mine->chosen = 0;
+		}
+		else if (LeaveAsked > 0.f)
+		{
+			bGone = true;
+			Online->Leave();
+			USDGameInstance::Get(this)->TitlePage = TEXT("online");
+			USDGameInstance::Get(this)->OpenScreen(ESDScreen::Title);
+		}
+		else
+		{
+			LeaveAsked = kLeaveFor;
+		}
+		break;
+	default: break;
+	}
+}
+
+void ASDSelectGameMode::OpenVote(EStep Of)
+{
+	Step = Of;
+	TArray<FSDVoteCard> Cards;
+	const sd::net::LobbyState* Mine = Online->Mine();
+	if (Of == EStep::Stage)
+	{
+		for (const FSDPlace* P : Places)
+		{
+			Cards.Add({FString(P->Id) + TEXT("_tall"), FString(), FString(P->Name), FString()});
+		}
+		VoteAt = FMath::Max(0, Places.IndexOfByPredicate([Mine](const FSDPlace* P) { return Mine->stage == TCHAR_TO_UTF8(P->Id); }));
+	}
+	else
+	{
+		VoteAt = 1;
+		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(kRules)); ++i)
+		{
+			Cards.Add({FString(), kRules[i].Big, kRules[i].Name, kRules[i].Note});
+			if (kRules[i].Rounds == Mine->rounds && kRules[i].Seconds == Mine->seconds) VoteAt = i;
+		}
+	}
+	SelectScreen->GetBoard()->Open(Of == EStep::Stage ? TEXT("WHERE") : TEXT("HOW LONG"), Cards);
+	SelectScreen->ShowBoard(true);
+}
+
+void ASDSelectGameMode::TickOnline(float DeltaSeconds)
+{
+	const sd::net::LobbyState* Mine = Online->Mine();
+	const sd::net::LobbyState* Theirs = Online->Theirs();
+	if (bGone || Online->InMatch())
+	{
+		return;
+	}
+	if (!Mine || !Theirs || !Online->HasRoom())
+	{
+		bGone = true;
+		USDGameInstance::Get(this)->TitlePage = TEXT("online");   // (it says there what went wrong)
+		USDGameInstance::Get(this)->OpenScreen(ESDScreen::Title);
+		return;
+	}
+	LeaveAsked = FMath::Max(0.f, LeaveAsked - DeltaSeconds);
+	const int32 Self = Online->Self(), Other = 1 - Self;
+	USDVoteBoard* Board = SelectScreen->GetBoard();
+	SelectScreen->SetWho(Self, FString::Printf(TEXT("%s    YOU"), *WhoIs(Self)));
+	SelectScreen->SetWho(Other, FString::Printf(TEXT("%s    %d MS"), *WhoIs(Other), Online->PingMs()));
+	const int32 At = Step == EStep::Fighters ? 0 : Step == EStep::Stage ? 1 : 2;
+	const FString Leave = LeaveAsked > 0.f ? TEXT("{B}   PRESS AGAIN TO LEAVE THE ROOM") : TEXT("{B}   LEAVE");
+	SelectScreen->SetHint(Step == EStep::Done ? FString() : Mine->chosen > At ? FString::Printf(TEXT("WAITING FOR %s          %s"), *WhoIs(Other), !At ? TEXT("{B}   TAKE IT BACK") : *Leave)
+		: FString::Printf(TEXT("< >   CHOOSE          {A}   CONFIRM          %s"), *Leave));
+
+	// the other one's fighter
+	const int32 Theirs0 = Roster.IndexOfByPredicate([Theirs](const FSDCharacterInfo& C) { return C.IsPlayable() && C.Id == UTF8_TO_TCHAR(Theirs->hero.c_str()); });
+	if (Theirs0 != INDEX_NONE && Theirs0 != Cursor[Other])
+	{
+		Cursor[Other] = Theirs0;
+		SelectScreen->ShowCursor(Other, Theirs0);
+		ShowHovered(Other);
+	}
+	if ((Theirs->chosen > 0) != bLocked[Other])
+	{
+		if (bLocked[Other]) Unlock(Other);
+		else Lock(Other);
+	}
+
+	const int32 Both = Online->Choosing();
+	switch (Step)
+	{
+	case EStep::Fighters:
+		if (Both > 0 && bLocked[0] && bLocked[1] && FocusSide < 0)
+		{
+			OpenVote(EStep::Stage);
+		}
+		break;
+	case EStep::Stage:
+	case EStep::Rounds:
+	{
+		const bool bStage = Step == EStep::Stage;
+		const auto CardOf = [this, bStage](const std::string& Place, int32 Rounds, int32 Seconds)
+		{
+			if (bStage)
+			{
+				return FMath::Max(0, Places.IndexOfByPredicate([&Place](const FSDPlace* P) { return Place == TCHAR_TO_UTF8(P->Id); }));
+			}
+			for (int32 i = 0; i < int32(UE_ARRAY_COUNT(kRules)); ++i)
+			{
+				if (kRules[i].Rounds == Rounds && kRules[i].Seconds == Seconds) return i;
+			}
+			return 1;
+		};
+		const int32 Votes[2] = {CardOf(Mine->stage, Mine->rounds, Mine->seconds), CardOf(Theirs->stage, Theirs->rounds, Theirs->seconds)};
+		Board->SetVote(Self, Votes[0], Mine->chosen > At, WhoIs(Self));
+		Board->SetVote(Other, Votes[1], Theirs->chosen > At, WhoIs(Other));
+		if (Both > At && !Board->IsDecided())
+		{
+			const sd::net::Session::Voted V = Online->Voted();
+			const bool bHosts = bStage ? V.hostsStage : V.hostsRounds;
+			Board->Decide(CardOf(V.stage, V.rounds, V.seconds), Votes[0] != Votes[1], WhoIs(bHosts ? 0 : 1));
+		}
+		if (Board->IsSeen())
+		{
+			if (bStage)
+			{
+				OpenVote(EStep::Rounds);
+			}
+			else
+			{
+				Board->Close();
+				SelectScreen->ShowBoard(false);
+				Step = EStep::Done;
+				bVersus = true;
+				VersusLeft = kVersusTime;
+				SelectScreen->ShowVersus();
+			}
+		}
+		break;
+	}
+	case EStep::Done:
+		VersusLeft -= DeltaSeconds;
+		if (VersusLeft <= 0.f && !Mine->ready)
+		{
+			Online->SetReady();   // (the fight opens as both are: USDOnline)
+		}
+		break;
+	default: break;
+	}
 }
 
 void ASDSelectGameMode::UpdateView(float DeltaSeconds)

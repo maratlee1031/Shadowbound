@@ -16,7 +16,9 @@ struct Strike {
     int damage = 0;
     bool paired = false;   // a blow of a throw or an ender
     int stun = 0;          // frames more that the body reels
+    int shock = 0;         // frames it then stands paralysed
     int heals = 0;         // health its fighter wins back
+    int poison = 0;        // frames that health then runs out of the other one
     std::vector<PowerUse> uses;
 };
 
@@ -41,8 +43,10 @@ public:
 
     virtual void update() {}                       // a frame of the fight goes by
     virtual void strike(Strike&) {}                // a blow of its owner's lands on the other's body
+    virtual bool wards() { return false; }         // a blow is about to land on its owner: this takes it
     virtual bool blinks() const { return false; }  // a dash forward would be a blink behind the other one now ...
     virtual void blinked() {}                      // ... and was
+    virtual int lands(double) { return 0; }        // back on the floor from a jump, the other one so far away: the harm that does it
     virtual double ready() const { return 1.0; }   // how near it is to its next use (0 .. 1) ...
     virtual bool waits() const { return false; }   // ... if it has to wait for that at all
 
@@ -79,6 +83,92 @@ public:
     void strike(Strike& s) override;
 
     double share(bool paired) const { return level() >= 3 && paired ? 1.0 : level() >= 2 ? 0.4 : 0.25; }
+};
+
+// Won from SHURA: a blow of its owner's, every few seconds, paralyses the other one
+class ParalysePower : public Power {
+public:
+    explicit ParalysePower(int level) : Power(level) {}
+    const char* id() const override { return "paralyse"; }
+    void update() override { if (since_ < kRest) ++since_; if (open_ > 0) --open_; }
+    void strike(Strike& s) override;
+    double ready() const override { return static_cast<double>(since_) / kRest; }
+    bool waits() const override { return true; }
+    static constexpr int kRest = 300;    // frames
+    static constexpr int kShock = 80;
+    static constexpr int kBolt = 40;
+    static constexpr double kOpen = 1.5;  // the harm of blows on the paralysed one, times this
+
+private:
+    int open_ = 0;
+    int since_ = kRest / 2;
+};
+
+// Won from AEGIS: it takes the next blow on its owner whole, and is back after a while
+class WardPower : public Power {
+public:
+    explicit WardPower(int level) : Power(level) {}
+    const char* id() const override { return "ward"; }
+    void update() override { if (since_ < kRest) ++since_; }
+    bool wards() override;
+    double ready() const override { return static_cast<double>(since_) / kRest; }
+    bool waits() const override { return true; }
+    static constexpr int kRest = 480;
+
+private:
+    int since_ = kRest;
+};
+
+// Won from GAUNTLET: its owner comes down from a jump, and the ground throws the other one off its feet
+class QuakePower : public Power {
+public:
+    explicit QuakePower(int level) : Power(level) {}
+    const char* id() const override { return "quake"; }
+    void update() override { if (since_ < kRest) ++since_; }
+    int lands(double apart) override;
+    double ready() const override { return static_cast<double>(since_) / kRest; }
+    bool waits() const override { return true; }
+    static constexpr int kRest = 360;
+    static constexpr int kHarm = 110;
+    static constexpr double kReach = 330.0;
+
+private:
+    int since_ = kRest;
+};
+
+// Won from STILETTO: the same, under the name it has there
+class BloodPower : public LeechPower {
+public:
+    explicit BloodPower(int level) : LeechPower(level) {}
+    const char* id() const override { return "blood"; }
+};
+
+// Won from VAJRA: health runs out of whoever its owner strikes
+class VenomPower : public Power {
+public:
+    explicit VenomPower(int level) : Power(level) {}
+    const char* id() const override { return "venom"; }
+    void strike(Strike& s) override;
+    static constexpr int kFrames = 240;
+};
+
+// Won from GEMINI: every blow in a row heats its owner, and the hotter, the harder it strikes. It soon cools
+class HeatPower : public Power {
+public:
+    explicit HeatPower(int level) : Power(level) {}
+    const char* id() const override { return "heat"; }
+    void update() override;
+    void strike(Strike& s) override;
+    double ready() const override { return heat_; }
+    bool waits() const override { return true; }
+    static constexpr double kEach = 0.25;     // a blow
+    static constexpr double kMost = 1.0;      // so much more harm when it is hottest
+    static constexpr int kHolds = 75;         // frames till it begins to cool ...
+    static constexpr double kCools = 0.012;   // ... by this a frame
+
+private:
+    double heat_ = 0.0;
+    int since_ = 0;
 };
 
 // Its owner's dash forward: gone, and back behind the other one

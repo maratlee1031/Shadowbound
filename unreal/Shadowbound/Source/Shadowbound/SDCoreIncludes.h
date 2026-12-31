@@ -15,6 +15,7 @@ THIRD_PARTY_INCLUDES_START
 #include "sound/SoundBook.h"
 #include "story/Cutscene.h"
 #include "story/FilmTask.h"
+#include "story/Duels.h"
 #include "story/Gauntlet.h"
 #include "story/MatchTally.h"
 #include "story/PlayerRecord.h"
@@ -25,6 +26,7 @@ THIRD_PARTY_INCLUDES_START
 #include "story/StoryBook.h"
 #include "story/StoryProgress.h"
 #include "story/Voices.h"
+#include "util/Qr.h"
 THIRD_PARTY_INCLUDES_END
 #pragma pop_macro("verify")
 #pragma pop_macro("check")

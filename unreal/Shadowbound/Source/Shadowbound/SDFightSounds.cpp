@@ -86,7 +86,10 @@ void USDFightSounds::onFightEvent(const FightEvent& E)
 {
 	for (const sd::fight::PowerUse& Use : E.powers)   // (each power's sound has its name)
 	{
-		USDSounds::Play(this, *FString(UTF8_TO_TCHAR(Use.id.c_str())));
+		static const TMap<FString, const TCHAR*> Others = {{TEXT("paralyse"), TEXT("thunder")}, {TEXT("blood"), TEXT("leech")}, {TEXT("venom"), TEXT("gas")}, {TEXT("heat"), TEXT("flare")}};
+		const FString Id = UTF8_TO_TCHAR(Use.id.c_str());
+		const TCHAR* const* Other = Others.Find(Id);
+		USDSounds::Play(this, Other ? *Other : *Id, Use.id == "heat" ? 0.5f + Use.amount / 80.f : 1.f);
 	}
 	switch (E.type)
 	{

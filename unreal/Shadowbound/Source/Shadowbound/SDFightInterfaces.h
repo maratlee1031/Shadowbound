@@ -45,10 +45,21 @@ struct FSDFighterStatus
 	float MeterFraction() const { return FMath::Clamp(float(Meter) / float(FMath::Max(1, MeterBars * MeterPerBar)), 0.f, 1.f); }
 };
 
+// A duel's rule, as it stands (sd::fight::Trial)
+struct FSDTrialStatus
+{
+	FString Says;             // under the rival's bar ("": nothing, or no rule at all)
+	FString Helps;            // what to do about it ("[RT]  HOLD BLOCK")
+	int32 Mood = 0;           // 0 calm, 1 its power is on, 2 it lies open
+	float Left = -1.f;        // how much of this is left (below 0: it does not end by itself)
+	int32 Wrongs = 0;         // blows lost to it, or taken from it
+};
+
 // The whole fight at this moment
 struct FSDFightStatus
 {
 	FSDFighterStatus Fighters[2];   // 0 left (player 1), 1 right (player 2 or the computer)
+	FSDTrialStatus Trial;           // (a duel)
 	int32 Winner = -1;              // 0 / 1 once one fighter has finished the other, else -1
 	int32 Frame = 0;                // fight frames since the round started (60 a second)
 	int32 RunFrames = 0;            // ... of them, the ones the round's clock counts

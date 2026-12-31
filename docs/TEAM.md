@@ -250,15 +250,32 @@ large. Neither pack is in git; without them `ASDBlood` bleeds alone. In a shot b
 killer's fist that many centimetres out of the victim's back, and `hole` leaves the hole it makes. A film's `sounds` come at a second of
 the film (`at`) or at a moment of the clip (`beat`).
 
-## Powers and the gauntlet
+## Powers and the duels
 
 A `Fighter` holds a list of `Power`s. When its blow lands, `Fighter::strengthen` lets each of them change the `Strike` (more
 damage, health won back, a longer stun), and what they did goes out with the blow's own `FightEvent` (`powers`), so the picture
 (`USDPowerFx`) and the sound need not know the rules. A new power is one class and one line in `Power::make`.
 
-`GauntletRun` has the rules of a run: who comes next, with what, what there is to take. `USDGauntlet` keeps it between the
-fights. To try things: `-sdgauntlet=oni -sdseed=3 -sdgauntletat=4` (as if four were beaten), `-sdpowers=thunder:1,blink:3|leech:2`
-in any fight, `-sdresultpress` (a run that plays on by itself).
+The duels are one fighter against each of the others, in any order. Every rival has a rule of its own (`sd::fight::Trial`: what it
+does, what answers it, the power it leaves), and `sd::story::DuelsRun` has the rules of a run: who is beaten, which two powers are
+carried. `USDGauntlet` keeps the run between its fights, `USDTrialSign` tells on the screen what is going on and what helps, and
+`ASDMist` draws the poison, dust, steam and embers. To try things: `-sdgauntlet=oni,knight` (SHURA against AEGIS; `-sdlost=2`: as if
+lost twice), `-sdpowers=` in any fight.
+
+## Online, and phones as controllers
+
+Both computers start a fight together, once both have loaded it, and a pause stops them on the same frame (`sd::net::Session`,
+`Lockstep`). Once both fighters are chosen, `USDVoteBoard` lets the players vote for the stage and the rounds. `FSDPhonePads` is a small
+web server on the local network: a phone that reads the QR code (`sd::Qr`) on the Controllers page gets `data/phone/pad.html`
+and is a controller; nothing is installed.
+
+## The story
+
+`data/redmoon.json` is the story, Red Moon: its chapters and fights (`sd::story::StoryBook`; what the player has done: `StoryProgress`)
+and its painted scenes. `USDStoryMode` runs it, `ASDStoryReel` plays what comes before and after a fight: a name that begins with
+`ink_` is a painted scene (`USDInkFilm`: pictures of `data/ui/story/` that stir a little (`USDLivingPicture`, what moves where: "moves" in the same file), a voice, the words on a stroke of ink), any other a filmed one
+(`ASDCutscene`, `data/cutscenes.json`). A fight on a path that `asks` lets the player choose the way once more.
+`-sdstory=red_5` starts one fight, `-sdreel=ink_1+rm_open` plays scenes, `-sdstorysave=name` keeps the player's own save out of it.
 
 ## Settings and names
 

@@ -34,12 +34,15 @@ public:
 	virtual ESDPadKind Kind() const = 0;
 	virtual FString Name() const = 0;
 	// how it is connected, as far as one can tell
-	enum class EVia : uint8 { Unknown, Cable, Bluetooth };
+	enum class EVia : uint8 { Unknown, Cable, Bluetooth, Phone };
 	virtual EVia Via() const { return EVia::Unknown; }
 	// false: it is not there any more
 	virtual bool Read(FSDPadState& Out) = 0;
 	// Strength 0 .. 1 (a pad that can't shake does nothing)
 	virtual void Rumble(float Strength) {}
+	// a phone (FSDPhonePads): ms its word takes there and back; and it says whose it is (1, 2; 0: nobody's)
+	virtual int32 TripMs() const { return 0; }
+	virtual void Tell(int32 Player) {}
 	// the same pad as one found before
 	virtual bool IsSame(const FString& Id) const = 0;
 };
@@ -53,6 +56,8 @@ public:
 	~FSDPadDevices();
 	// looks for new pads. Looking takes a moment, so not while a fight runs
 	void Scan();
+	// ... and for phones, which takes none
+	void ScanPhones();
 	const TArray<TUniquePtr<FSDPadDevice>>& All() const { return Pads; }
 	void Remove(int32 Index) { Pads.RemoveAt(Index); }
 	// testing: made-up pads instead of the real ones (-sdpads=)

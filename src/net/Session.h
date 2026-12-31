@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -14,11 +15,16 @@ namespace sd::net {
 struct LobbyState {
     std::string name;             // what the player calls itself (tidyName; empty: nothing)
     std::string hero;             // character id
-    std::string stage;            // the host's choice counts
-    int rounds = 2;               // ... and here: rounds to win
-    int seconds = 90;             // ... a round's length
+    std::string stage;            // its vote (Session::voted says which one it is)
+    int rounds = 2;               // its vote: rounds to win ...
+    int seconds = 90;             // ... and a round's length
+    int chosen = 0;               // how many of its choices stand: the fighter, the stage, the rounds
     bool ready = false;           // wants the match to start
     int match = 0;                // matches begun: goes up by one as this one starts it
+    // in the match: places both wait for each other at (the stage loaded, a round's FIGHT ...), counted from 1
+    int gate = 0;                 // it has come so far
+    int skip = 0;                 // it has seen enough of what is shown after this one
+    int resumed = 0;              // the last pause it has ended
 };
 
 // The talk between the two computers in a room once they have found each other. It knows nothing of sockets: packets go out
@@ -54,8 +60,26 @@ public:
     bool mayStart() const { return state_ == State::Together && (theirs_.match > mine_.match || (mine_.ready && theirs_.ready && theirs_.match == mine_.match)); }
     void startMatch();
     int match() const { return mine_.match; }
-    // of the match: chosen by the host, the same on both computers
-    const LobbyState& rules() const { return host_ ? mine_ : theirs_; }
+    // What the two votes make: the same on both computers. Two that differ are drawn for
+    struct Voted {
+        std::string stage;
+        int rounds = 2, seconds = 90;
+        bool hostsStage = true, hostsRounds = true;   // whose vote it was
+    };
+    Voted voted() const;
+    // the step of the choosing they are in: the last one both have come to (0: the fighters)
+    int choosing() const { return std::min(mine_.chosen, theirs_.chosen); }
+
+    // ---- both at the same moment
+    // this one is ready to go on from there; both are
+    void reach(int gate) { mine_.gate = std::max(mine_.gate, gate); }
+    bool passed(int gate) const { return mine_.gate >= gate && sameMatch() && theirs_.gate >= gate; }
+    // it need not see the rest of what came after this gate; neither of them does
+    void skip(int gate) { mine_.skip = std::max(mine_.skip, gate); }
+    bool skipped(int gate) const { return mine_.skip >= gate && sameMatch() && theirs_.skip >= gate; }
+    bool wantsSkip(int gate) const { return sameMatch() && theirs_.skip >= gate; }
+    // the other one is still loading the match's stage
+    bool otherLoads() const { return mine_.match > 0 && (theirs_.match < mine_.match || (sameMatch() && theirs_.gate == 0)); }
 
     double ping() const { return ping_; }    // seconds there and back (0 while not known)
     int fairDelay() const;                   // frames of delay for this ping
@@ -64,9 +88,19 @@ public:
     // The round being fought
     void beginRound(int round);
     const Lockstep& steps() const { return steps_; }
-    bool press(const fight::FrameInput& in, double now);
+    bool press(const fight::FrameInput& in, double now, bool pause = false);
     bool roundReady() const { return steps_.ready() && steps_.heard(); }
     std::pair<fight::FrameInput, fight::FrameInput> next();   // left's, right's
+
+    // ---- a pause: both stop on the same frame, for whichever of them asked. It lasts till that one ends it, or its time
+    // is up; then both count down and go on
+    int pausedBy() const { return pausedBy_; }                   // 0 the host, 1 the other one, -1: no pause
+    int pausesLeft(int who) const { return kPauses - pauses_[who]; }
+    bool mayPause() const { return pausedBy_ < 0 && pausesLeft(self()) > 0; }
+    void resume();                                               // whoever paused goes on
+    double pauseLeft(double now) const;                          // s of it
+    double goesOnIn(double now) const;                           // s of the count down (below 0: not counting yet)
+
     // how the fight stands after a frame was stepped: told to the other one, which has the same or something is wrong
     void stands(int frame, std::uint32_t check);
     bool apart() const { return apart_; }
@@ -75,7 +109,12 @@ public:
 
     static constexpr double kHelloEvery = 0.1;    // s between packets in the room ...
     static constexpr double kKeepEvery = 0.016;   // ... and in a round
-    static constexpr double kLostAfter = 20.0;    // s (a slow computer may take long to load the stage)
+    static constexpr double kLostAfter = 20.0;    // s
+    static constexpr double kLostLoading = 90.0;  // ... while one of them loads the stage: nothing is sent meanwhile
+    static constexpr int kPauses = 2;             // each one's, in a match
+    static constexpr double kPauseFor = 60.0;     // s, each
+    static constexpr double kCountDown = 3.0;     // s before the fight goes on
+    static constexpr int kPauseApart = 60;        // frames after a pause before the next one
     static constexpr int kLeastDelay = 2, kMostDelay = 12;
     static constexpr int kCheckEvery = 30;        // frames
     static constexpr double kPingsFor = 2.0;      // seconds: the ping is judged by the packets of the last ones
@@ -83,6 +122,8 @@ public:
 private:
     void send(double now);
     void compare();
+    void watchPause(double now);
+    bool sameMatch() const { return theirs_.match == mine_.match; }
 
     RoomKey key_;
     bool host_;
@@ -101,6 +142,12 @@ private:
     std::map<int, std::uint32_t> checks_, theirChecks_;
     int checkFrame_ = -1;
     bool apart_ = false;
+    int pausedBy_ = -1;
+    int pauses_[2] = {0, 0};
+    int pauseNo_ = 0;                // this match's pauses so far
+    int pauseFrame_ = -kPauseApart;  // the frame of this round the last one came on
+    double pausedAt_ = 0.0, resumedAt_ = -1.0;
+    double now_ = 0.0;               // (as last told)
 };
 
 }  // namespace sd::net

@@ -109,6 +109,21 @@ private:
     double time_ = 0.0;
 };
 
+// Thunder went into it, or it has spent itself (`name`: "shocked", "spent"): it stands there swaying and can do nothing,
+// till it is over or a blow strikes it
+class ShockState : public FighterState {
+public:
+    explicit ShockState(int frames, const char* name = "shocked") : frames_(frames), name_(name) {}
+    const char* name() const override { return name_; }
+    void enter(Fighter& f) override;
+    void update(Fighter& f) override;
+    bool inCombo() const override { return true; }
+private:
+    int frames_;
+    const char* name_;
+    double time_ = 0.0;
+};
+
 // Holding 擋 (standing, or crouching with the stick down)
 class BlockState : public FighterState {
 public:

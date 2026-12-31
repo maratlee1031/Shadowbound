@@ -25,6 +25,7 @@
 
 namespace
 {
+	constexpr double kLitForward = 1.7;   // times how far they stand back (their back is straighter too)
 	constexpr float kWide = 2.39f;       // a cinema picture: black above and below
 	constexpr float kScreen = 16.f / 9.f;   // the fight's own picture
 	constexpr float kSensor = 60.f;      // mm: the sensor's width at a blur of 1 (a bigger one blurs more and lets in no more light)
@@ -65,6 +66,11 @@ namespace
 void FSDKillFilm::Stop()
 {
 	Shots.Reset();
+	if (Draws.IsValid())
+	{
+		Draws->LetArm();
+	}
+	Draws.Reset();
 	Fx.Stop();
 	Clear.End();
 	Through.End();
@@ -264,6 +270,10 @@ bool FSDKillFilm::Start(const FString& Clip, bool bKeepHead)
 		S.ThroughBone = TEXT("spine_02");
 		O->TryGetStringField(TEXT("through_bone"), S.ThroughBone);
 		O->TryGetBoolField(TEXT("stays"), S.bStays);
+		S.bDraws = O->HasField(TEXT("draw"));
+		Read(TEXT("draw"), S.Draw);
+		O->TryGetNumberField(TEXT("back"), S.Back);
+		O->TryGetNumberField(TEXT("lean"), S.Lean);
 		O->TryGetBoolField(TEXT("keep"), S.bKeep);
 		O->TryGetBoolField(TEXT("bust"), S.bBust);
 		O->TryGetBoolField(TEXT("hero"), S.bHero);
@@ -685,31 +695,67 @@ void FSDKillFilm::StageBodies(ASDFighterActor& Killer, ASDFighterActor& Victim, 
 	}
 	if (S.bThrough)
 	{
-		Killer.PoseNow();
 		Victim.PoseNow();
-		const FVector Right = Killer.Mesh->GetBoneLocation(TEXT("hand_r")), Left = Killer.Mesh->GetBoneLocation(TEXT("hand_l"));   // (whichever goes through them)
-		Fist = Side * Right.X > Side * Left.X ? TEXT("hand_r") : TEXT("hand_l");
-		const FVector On = (Side * Right.X > Side * Left.X ? Right : Left) - FVector(Side * S.Through.At(Moved()), 0.0, 0.0) - Victim.Mesh->GetBoneLocation(FName(*S.ThroughBone));
+		if (!Draws.IsValid())
+		{
+			Draws = &Killer;
+			Killer.PoseNow();
+			Fist = Side * Killer.Mesh->GetBoneLocation(TEXT("hand_r")).X > Side * Killer.Mesh->GetBoneLocation(TEXT("hand_l")).X ? TEXT("hand_r") : TEXT("hand_l");   // (whichever goes through them)
+		}
+		Killer.StandBack(Fist == TEXT("hand_r") ? TEXT('r') : TEXT('l'), FVector(-Side * S.Back, 0.0, 0.0), S.Lean);
+		Killer.PoseNow();
+		const bool bRight = Fist == TEXT("hand_r");
+		const FVector Hand = Killer.Mesh->GetBoneLocation(Fist), Sleeve = Hand - Killer.Mesh->GetBoneLocation(bRight ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+		// (the arm slopes: what slides farther onto it goes along it, or it would leave the hole)
+		const double Slid = (S.Through.At(Moved()) - S.Through.At(0.0)) / FMath::Max(5.0, Sleeve.X * Side);
+		const FVector On = Hand - FVector(Side * S.Through.At(Moved()), Sleeve.Y * Slid, Sleeve.Z * Slid) - Victim.Mesh->GetBoneLocation(FName(*S.ThroughBone));
 		Victim.AddActorWorldOffset(FVector(On.X, On.Y, FMath::Clamp(On.Z, 0.0, 30.0)));   // (up off its feet, never into the floor)
 		Stood = Victim.GetActorLocation();
 		// (an arm that is too low for them: whoever it belongs to stands higher. No feet are in these pictures)
 		Raised = FMath::Clamp(-On.Z, 0.0, 60.0);
 		Killer.AddActorWorldOffset(FVector(0.0, 0.0, Raised));
+		ArmWas[0] = Killer.Mesh->GetSocketTransform(bRight ? TEXT("upperarm_r") : TEXT("upperarm_l"));
+		ArmWas[1] = Killer.Mesh->GetSocketTransform(bRight ? TEXT("lowerarm_r") : TEXT("lowerarm_l"));
+		ArmWas[2] = Killer.Mesh->GetSocketTransform(Fist);
+		FistWas = (ArmWas[2].GetLocation() + Killer.Mesh->GetBoneLocation(bRight ? TEXT("middle_02_r") : TEXT("middle_02_l"))) * 0.5;
+		HoleWas = Victim.Mesh->GetBoneLocation(FName(*S.ThroughBone));
 	}
 	else if (S.bStays)
 	{
 		Victim.SetActorLocation(FVector(Stood.X, Stood.Y, Stood.Z * (1.0 - FMath::SmoothStep(0.0, 0.35, Waited))));
 		Stood.Z = Waited >= S.Hold ? 0.0 : Stood.Z;
 		Killer.AddActorWorldOffset(FVector(0.0, 0.0, Raised));
-		if (!Fist.IsNone())   // (an arm is drawn out the way it went in, not across the hole it made)
+	}
+	if (S.bDraws && Draws.IsValid())
+	{
+		const FVector Hole = Victim.Mesh->GetBoneLocation(FName(*S.ThroughBone));
+		const double U = Progress();   // (it sticks a little, then gives)
+		FVector By = FVector(0.0, Hole.Y - HoleWas.Y, Hole.Z - HoleWas.Z)   // (whoever it is in sinks: it goes with the hole)
+			+ (ArmWas[1].GetLocation() - ArmWas[2].GetLocation()).GetSafeNormal() * S.Draw.At(U * U * (3.0 - 2.0 * U));
+		// whatever part of it is in the hole is in its middle: they sink and turn round it
+		if (Fist != NAME_None && !HoleBone.IsNone())
 		{
-			const FVector Arm = (Killer.Mesh->GetBoneLocation(Fist) - Killer.Mesh->GetBoneLocation(Fist == TEXT("hand_r") ? TEXT("lowerarm_r") : TEXT("lowerarm_l"))).GetSafeNormal();
-			const double Drawn = S.KillerAt.At(0.0) - S.KillerAt.At(Moved());
-			if (Arm.X * Side > 0.3)
-			{
-				Killer.AddActorWorldOffset(FVector(0.0, -Arm.Y, -Arm.Z) * (Drawn / (Arm.X * Side)));
-			}
+			const FVector Middle = Victim.Mesh->GetSocketTransform(HoleBone).TransformPosition(Mouth);
+			const FVector Line[3] = {ArmWas[1].GetLocation() + By, ArmWas[2].GetLocation() + By, FistWas + By};
+			const int32 i = (Middle.X - Line[1].X) * Side > 0.0 ? 1 : 0;
+			const double Along = (Line[i + 1].X - Line[i].X) * Side;
+			const FVector In = Along > 1.0 ? FMath::Lerp(Line[i], Line[i + 1], FMath::Clamp((Middle.X - Line[i].X) * Side / Along, 0.0, 1.0)) : Line[i + 1];
+			By += FVector(0.0, Middle.Y - In.Y, Middle.Z - In.Z) * FMath::SmoothStep(0.0, 0.3, U);
 		}
+		FTransform Out[3] = {ArmWas[0], ArmWas[1], ArmWas[2]};
+		for (FTransform& Bone : Out)
+		{
+			Bone.AddToTranslation(By);
+		}
+		Killer.AddActorWorldOffset(FVector(-Side * S.Back, 0.0, 0.0));
+		Killer.DrawArm(Fist == TEXT("hand_r") ? TEXT('r') : TEXT('l'), Out, S.Lean);
+		Killer.PoseNow();
+	}
+	else if (Draws.IsValid() && !S.bThrough)
+	{
+		Draws->LetArm();
+		Draws.Reset();
+		Killer.PoseNow();
 	}
 }
 
@@ -927,16 +973,18 @@ void FSDKillFilm::Light(ASDFighterActor& Killer, ASDFighterActor& Victim, double
 	const ASDFighterActor* Bodies[] = {&Killer, &Victim};
 	for (int32 i = 0; i < 2; ++i)
 	{
+		// (whoever stands back from their own arm is lit where they would be without that: the fist was out of the light)
+		const FVector Head = Bodies[i]->Mesh->GetBoneLocation(TEXT("head")) + FVector(i == 0 ? Side * S.Back * kLitForward : 0.0, 0.0, 0.0);
 		if (S.bHero)
 		{
 			// (the way FSDHeroShot::Lit has it, for wherever the camera stands)
 			constexpr double kTowardsUs = 30.0;
 			const double From = Side * S.LitFrom;
-			Lights[i].Aim(Bodies[i]->Mesh->GetBoneLocation(TEXT("head")), Turned.Yaw + 180.0 + From * kTowardsUs, -From);
+			Lights[i].Aim(Head, Turned.Yaw + 180.0 + From * kTowardsUs, -From);
 			Lights[i].SetStrength(FMath::Max(1.f, LampStrength) * float(S.Key * Left), FMath::Max(1.f, LampStrength) * float(S.Rim * Left));
 			continue;
 		}
-		Lights[i].Aim(Bodies[i]->Mesh->GetBoneLocation(TEXT("head")), ToUs, S.LitFrom);
+		Lights[i].Aim(Head, ToUs, S.LitFrom);
 		Lights[i].SetStrength(Lit * float(S.Key * Left), Lit * float(S.Rim * Left));
 	}
 }

@@ -38,6 +38,7 @@ protected:
 	// how loud the music goes on under this menu (on the Settings page always as loud as it is in the fight)
 	virtual float MusicBehind() const { return 1.f; }
 	void HearMusic(float Share) const;
+	void CloseSettings();
 
 	UPROPERTY(Transient)
 	TObjectPtr<USDScreenWidget> Widget;
@@ -46,7 +47,6 @@ protected:
 
 private:
 	void Go(ESDScreen Screen);
-	void CloseSettings();
 
 	bool bLeaving = false;
 };

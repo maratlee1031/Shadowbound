@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace sd::fight {
 
@@ -16,8 +17,11 @@ Fight::Fight(const KombatLibrary& lib, const std::string& left, const std::strin
 
 void Fight::step(const FrameInput& left, const FrameInput& right) {
     events_.clear();
-    at(0).readInput(awake_[1] < 0 ? left : FrameInput{}, hitstop_ == 0);
-    at(1).readInput(awake_[0] < 0 ? right : FrameInput{}, hitstop_ == 0);
+    FrameInput hands[2] = {left, right};
+    for (int i = 0; i < 2; ++i)
+        if (Trial* t = trial(i)) t->drive(*this, i, hands[i]);
+    at(0).readInput(awake_[1] < 0 ? hands[0] : FrameInput{}, hitstop_ == 0);
+    at(1).readInput(awake_[0] < 0 ? hands[1] : FrameInput{}, hitstop_ == 0);
     ++frame_;
     if (hitstop_ > 0) {   // frozen on a blow: presses are remembered, nothing moves
         --hitstop_;
@@ -30,7 +34,10 @@ void Fight::step(const FrameInput& left, const FrameInput& right) {
     resolveDoom();
     at(0).update();
     at(1).update();
+    for (int i = 0; i < 2; ++i)
+        if (Trial* t = trial(i)) t->update(*this, i);
     resolveBlinks();
+    resolveLandings();
     resolvePaired();
     resolveEnders();
     resolveEscapes();
@@ -346,6 +353,7 @@ void Fight::takeHold(int attacker, const Paired& p, PairedKind kind, double t, c
     const int settle = kind == PairedKind::Fatality ? 0 : kind == PairedKind::Ender ? kEnderSettle : kThrowSettle;
     const double off = place + back - d.x();
     if (behind) a.setX(origin + a.facing() * come + back);   // (unseen: there at once)
+    if (Trial* rule = trial(1 - attacker); rule && isThrow(kind)) rule->thrown();
     a.startPairedAttacker(p, kind, t, behind ? 0.0 : back, settle, whole - back);
     d.startPairedVictim(p, kind, t, off, settle, a.facing(), whole - back);
     FightEvent e;
@@ -373,7 +381,7 @@ void Fight::resolveEnders() {
 // one just grabbed who presses throw as well breaks it off
 void Fight::resolveEscapes() {
     for (int i = 0; i < 2; ++i)
-        if (at(1 - i).escapes()) breakThrow(i);
+        if (const Trial* rule = trial(1 - i); at(1 - i).escapes() && !(rule && rule->held())) breakThrow(i);
 }
 
 void Fight::breakThrow(int attacker) {
@@ -449,6 +457,49 @@ void Fight::continueFrom(const Fight& lastRound) {
     }
 }
 
+bool Fight::quake(int attacker, int damage) {
+    Fighter& a = at(attacker);
+    Fighter& d = at(1 - attacker);
+    if (d.airborne() || d.lying() || d.invulnerable() || d.untouchable() || d.health() <= 0) return false;
+    HitInfo blow;
+    blow.height = Height::Low;
+    blow.damage = std::max(1, static_cast<int>(std::lround(damage * a.power() * d.terms().takes)));
+    blow.reaction = "knockdown";
+    blow.hitstop = kHeavyStop;
+    blow.heavy = true;
+    const std::size_t i = static_cast<std::size_t>(attacker);
+    combo_[i] = d.inCombo() ? combo_[i] + 1 : 1;
+    comboDamage_[i] = (combo_[i] > 1 ? comboDamage_[i] : 0) + blow.damage;
+    d.takeHit(blow);
+    FightEvent e;
+    e.type = FightEvent::Type::Knockdown;
+    e.attacker = attacker;
+    e.height = blow.height;
+    e.x = d.x();
+    e.z = 20.0;
+    e.damage = blow.damage;
+    e.combo = combo_[i];
+    e.heavy = true;
+    e.hitstop = blow.hitstop;
+    e.powers.push_back({"quake", blow.damage});
+    hitstop_ = std::max(hitstop_, e.hitstop);
+    emit(e);
+    return true;
+}
+
+// one back on the floor from a jump of its own: its power may shake it
+void Fight::resolveLandings() {
+    for (int i = 0; i < 2; ++i) {
+        bool& up = up_[static_cast<std::size_t>(i)];
+        const bool was = std::exchange(up, at(i).airborne() && !at(i).juggled());
+        const Fighter& other = at(1 - i);
+        if (!was || up || at(i).lying() || at(i).inCombo() || at(i).invulnerable()) continue;
+        if (other.airborne() || other.lying() || other.invulnerable() || other.health() <= 0) continue;
+        for (const auto& p : at(i).powers())
+            if (const int harm = p->lands(std::abs(other.x() - at(i).x())); harm > 0) quake(i, harm);
+    }
+}
+
 void Fight::checkHits() {
     struct Contact { int attacker; const AttackData* attack; const HitInfo* hit; bool blocked; bool caught; int phase; };
     std::vector<Contact> contacts;
@@ -457,6 +508,7 @@ void Fight::checkHits() {
         Fighter& d = at(1 - i);
         const AttackData* atk = a.liveAttack();
         const HitInfo* h = a.liveHit();
+        if (const Trial* own = trial(i); own && own->intoGround()) continue;
         if (!atk || !h || d.lying() || d.invulnerable() || d.dazed() || !inReach(a, *h, d)) continue;
         if (d.untouchable()) continue;   // knocked away: out of reach till it is up again
         contacts.push_back({i, atk, h, !d.airborne() && d.blocks(h->height), d.catches(h->height), d.attackPhase()});
@@ -486,6 +538,17 @@ void Fight::checkHits() {
             emit(e);
             continue;
         }
+        Trial* const his = trial(1 - c.attacker);
+        Trial* const own = trial(c.attacker);
+        const bool charged = own && own->charged();
+        if (!c.blocked && ((his && his->stops(hit)) || (!charged && d.wards()))) {   // a power took it: as on a guard, but nobody guards
+            e.type = FightEvent::Type::Block;
+            e.stopped = his ? "shield" : "ward";
+            e.hitstop = kPerfectStop;
+            hitstop_ = std::max(hitstop_, e.hitstop);
+            emit(e);
+            continue;
+        }
         if (c.blocked) {
             e.type = FightEvent::Type::Block;
             e.perfect = d.perfectBlock();
@@ -494,6 +557,7 @@ void Fight::checkHits() {
             d.takeBlock(hit, e.perfect);
             if (e.perfect) d.heal(d.terms().perfectHeal);
             else d.takeChip(static_cast<int>(std::lround(hit.damage * a.terms().chip * a.power() * d.terms().takes)));
+            if (own) own->blocked(*this, c.attacker);
         } else {
             bool chained = d.inCombo();
             combo_[ai] = chained ? combo_[ai] + 1 : 1;
@@ -505,7 +569,7 @@ void Fight::checkHits() {
             if (e.counter) scale *= 1.2;
             else if (e.punish) scale *= 1.1;
             if (e.counter || e.punish) scale *= a.terms().counters;
-            scale *= a.power() * d.terms().takes;
+            scale *= a.power() * d.terms().takes * (his ? his->takes() : 1.0);
             // the last blow of a string that landed whole, or of an enhanced special: a close-up shot every time
             // (a combo that worked), or the string's ender, once a round
             const bool last = c.attack->more.empty() ? c.hit == &c.attack->hit : c.hit == &c.attack->more.back();
@@ -513,8 +577,20 @@ void Fight::checkHits() {
             Strike blow;
             blow.damage = static_cast<int>(std::lround(hit.damage * scale));
             a.strengthen(blow);
+            if (charged) blow.damage += own->bolt();
             const int damage = blow.damage;
-            const bool ender = string && string->ender.valid() && !d.airborne() && d.health() > damage
+            if (his && his->shrugs() && damage < d.health()) {   // it goes on as if nothing had struck it
+                d.takeDamage(damage);
+                comboDamage_[ai] += damage;
+                e.damage = damage;
+                e.combo = combo_[ai];
+                e.shrugged = true;
+                e.hitstop = 2;
+                hitstop_ = std::max(hitstop_, e.hitstop);
+                emit(e);
+                continue;
+            }
+            const bool ender = !charged && blow.shock == 0 && string && string->ender.valid() && !d.airborne() && d.health() > damage
                 && shown_[ai].insert(string->name).second;
             e.closeup = last && !ender && (string || c.attack->closeup);
             // a heavy blow: a string's last, a special's, a launcher, a knockdown or a big one. The fight stands
@@ -533,6 +609,10 @@ void Fight::checkHits() {
                 dealt.hitstun = std::max(dealt.hitstun, 2 * kEnderAfter);
                 dealt.pushHit = 0.0;
             }
+            if (charged || (blow.shock > 0 && !d.airborne())) {   // it has to stay on its feet
+                dealt.launch = 0.0;
+                if (dealt.reaction == "knockdown") dealt.reaction = "heavy";
+            }
             dealt.counter = e.counter;
             dealt.opens = opens;
             dealt.swing = swing;
@@ -549,6 +629,9 @@ void Fight::checkHits() {
             if (e.counter) dealt.hitstun += 8;   // a Kounter leaves it reeling longer
             dealt.hitstun += blow.stun;
             d.takeHit(dealt);
+            if (blow.shock > 0) d.shock(blow.shock);
+            if (blow.poison > 0) d.poison(blow.poison);
+            if (own) own->landed(*this, c.attacker);
             a.heal(static_cast<int>(dealt.damage * a.terms().leech) + blow.heals);
             a.addMeter(6);
             comboDamage_[ai] += dealt.damage;

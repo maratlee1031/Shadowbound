@@ -9,7 +9,7 @@ class UImage;
 class UTextBlock;
 class UWidget;
 
-// The title screen's main menu. Top left: a row of tabs (Conquest, Versus, Learn; LB / RB or left / right
+// The title screen's main menu. Top left: a row of tabs (Duels, Versus, Learn; LB / RB or left / right
 // switch them) and the chosen tab's items. Bottom left: a row of icons (Controllers, Controls, Settings, Quit).
 // Bottom right: the nearest trophy and the place on the leaderboard (USDNextTrophyCard).
 // Top right: the player's card, the way to the profile (USDTitleWidget draws it). What is chosen is red.
@@ -28,7 +28,7 @@ protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;
 
 private:
-	enum class EAction : uint8 { Versus, VersusCpu, HowToPlay, ComboTrainer, Quit, Controls, Settings, Gauntlet, Online, Pads, Profile };
+	enum class EAction : uint8 { Versus, VersusCpu, HowToPlay, ComboTrainer, Quit, Controls, Settings, Gauntlet, Online, Pads, Profile, Story };
 
 	void BuildIcons(UCanvasPanel* Root);
 	void ShowTab(int32 Tab);

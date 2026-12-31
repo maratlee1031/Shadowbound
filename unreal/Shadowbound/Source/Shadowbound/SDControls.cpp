@@ -93,8 +93,10 @@ void FSDControls::SetTwoPlayers(bool bTwo)
 FString FSDControls::DeviceName(int32 Device) const
 {
 	if (IsKeys(Device)) return !Pads.IsEmpty() ? TEXT("KEYBOARD") : Device == 0 ? TEXT("KEYBOARD: W A S D") : TEXT("KEYBOARD: ARROWS");
-	auto NameOf = [](ESDPadKind Kind)
+	const bool bPhone = Pad(Device).Via() == FSDPadDevice::EVia::Phone;
+	auto NameOf = [bPhone](ESDPadKind Kind)
 	{
+		if (bPhone) return TEXT("PHONE");
 		switch (Kind)
 		{
 		case ESDPadKind::Xbox: return TEXT("XBOX CONTROLLER");
@@ -107,7 +109,7 @@ FString FSDControls::DeviceName(int32 Device) const
 	int32 Number = 1, Same = 0;
 	for (int32 i = 0; i < Pads.Num(); ++i)
 	{
-		if (DeviceKind(i) != DeviceKind(Device)) continue;
+		if (DeviceKind(i) != DeviceKind(Device) || (Pad(i).Via() == FSDPadDevice::EVia::Phone) != bPhone) continue;
 		++Same;
 		if (i < Device) ++Number;
 	}
@@ -216,7 +218,8 @@ void FSDControls::Update(const UObject* World, bool bMayScan)
 	const float Seconds = float(FMath::Clamp(Now - LastTime, 0.0, 0.1));
 	LastTime = Now;
 	Keyboard = UGameplayStatics::GetPlayerController(World, 0);
-	const bool bInFront = FPlatformApplicationMisc::IsThisApplicationForeground() || Devices.IsTest();
+	static const bool bTestPhone = FCString::Strifind(FCommandLine::Get(), TEXT("-sdphone=")) != nullptr;
+	const bool bInFront = FPlatformApplicationMisc::IsThisApplicationForeground() || Devices.IsTest() || bTestPhone;
 	// (not a run without a window, a test: it is never in front for long)
 	static const bool bNoWindow = FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen"));
 	if (bWasInFront && !bInFront && !bNoWindow) bLost = true;
@@ -228,6 +231,7 @@ void FSDControls::Update(const UObject* World, bool bMayScan)
 		Devices.Scan();
 		NextScan = Now + kScanEvery;
 	}
+	Devices.ScanPhones();
 	while (Pads.Num() < Devices.All().Num())
 	{
 		// a new pad: the side that has none (one that was unplugged and is back), or it waits to be chosen
@@ -315,6 +319,7 @@ void FSDControls::Update(const UObject* World, bool bMayScan)
 		for (int32 i = 0; i < Pads.Num(); ++i)
 			if (OwnerOfPad(i) == k) Devices.All()[i]->Rumble(bInFront && !P.bKeyboard ? P.RumbleStrength : 0.f);
 	}
+	for (int32 i = 0; i < Pads.Num(); ++i) Devices.All()[i]->Tell(OwnerOfPad(i) + 1);
 	for (int32 i = 0; i < Pads.Num(); ++i)
 		if (OwnerOfPad(i) == kNobody) Devices.All()[i]->Rumble(0.f);
 }

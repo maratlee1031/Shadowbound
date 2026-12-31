@@ -198,7 +198,7 @@ void USDBoardSheet::Draw(const FSDHudCanvas& C) const
 	const double Step = (kHeight - kFoot - kHeading) / kRows, H = Step - 6.0;
 	// (the columns: where their words are, by their right end but for the first two)
 	constexpr double kPlace = 74.0, kName = 178.0, kWins = 850.0, kRate = 1020.0, kRun = 1190.0, kCups = 1370.0, kScore = 1600.0;
-	const TPair<const TCHAR*, double> Columns[] = {{TEXT("WINS"), kWins}, {TEXT("WIN RATE"), kRate}, {TEXT("CONQUEST"), kRun}, {TEXT("TROPHIES"), kCups}, {TEXT("SCORE"), kScore}};
+	const TPair<const TCHAR*, double> Columns[] = {{TEXT("WINS"), kWins}, {TEXT("WIN RATE"), kRate}, {TEXT("DUELS"), kRun}, {TEXT("TROPHIES"), kCups}, {TEXT("SCORE"), kScore}};
 	C.Text(TEXT("PLAYER"), Spaced(13, 140), FVector2D(kName, 20.0), kGrey, FVector2D(0.0, 0.5));
 	for (const auto& [Name, X] : Columns) C.Text(Name, Spaced(13, 140), FVector2D(X, 20.0), kGrey, FVector2D(1.0, 0.5));
 	for (int32 r = 0; r < kRows; ++r)
@@ -225,7 +225,7 @@ void USDBoardSheet::Draw(const FSDHudCanvas& C) const
 	const USDLeaderboard::EState State = Board->State();
 	const FString Foot = State == USDLeaderboard::EState::Asking ? TEXT("Asking for everyone's scores ...") : State == USDLeaderboard::EState::Failed ? TEXT("The leaderboard can't be reached. This is what is known here.")
 		: State == USDLeaderboard::EState::Off ? TEXT("Not online yet: only this computer is on it.")
-		: TEXT("Score: 5 a win, 2 an execution, 10 a rival in your best Conquest, and your trophies.");
+		: TEXT("Score: 5 a win, 2 an execution, 10 a rival in your best run of Duels, and your trophies.");
 	C.Text(Lines.empty() ? FString(TEXT("Finish a match to be on it.")) : Foot, Font(15, false), FVector2D(0.0, kHeight - 16.0), kGrey, FVector2D(0.0, 0.5));
 }
 
@@ -342,7 +342,7 @@ void USDTrophyNote::Draw(const FSDHudCanvas& C) const
 	}
 	const Trophy& T = *Waiting[0];
 	const float In = FMath::SmoothStep(0.f, kIn, Time) * (1.f - FMath::SmoothStep(kIn + kStay, kIn + kStay + kOut, Time));
-	const FVector2D At(C.Size().X - (kWide + 40.0) * In, 150.0);
+	const FVector2D At(C.Size().X - (kWide + 40.0) * In, C.Size().Y - kHigh - 110.0);   // (clear of the bars and of a result's words)
 	C.Box(At, FVector2D(kWide, kHigh), FLinearColor(0.004f, 0.004f, 0.006f, 0.94f));
 	C.Box(At, FVector2D(4.0, kHigh), SDTrophyLook::Metal(T.rank), 1);
 	FSDHudCanvas Over = C;

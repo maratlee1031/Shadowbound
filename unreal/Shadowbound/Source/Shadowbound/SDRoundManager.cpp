@@ -9,6 +9,7 @@
 #include "SDFightHUDWidget.h"
 #include "SDGauntlet.h"
 #include "SDGauntletCard.h"
+#include "SDOnline.h"
 #include "SDStoryMode.h"
 #include "SDStoryReel.h"
 #include "SDStoryTalk.h"
@@ -317,6 +318,7 @@ void USDRoundManager::StartIntro(bool bNewRound)
 {
 	if (bNewRound)
 	{
+		++Replays;
 		bStarting = true;
 		Host->StartRound();
 		bStarting = false;
@@ -484,6 +486,11 @@ void USDRoundManager::Tick(float DeltaSeconds)
 						break;
 					}
 				}
+				// (online: the opening plays on both computers at once)
+				if (!USDOnline::Together(Hud, kGateOpening))
+				{
+					break;
+				}
 				bWaiting = false;
 				Host->HoldBlack(false);
 				if (Card = USDGauntletCard::Show(Hud ? Hud->GetOwningPlayer() : nullptr, Host); Card)
@@ -559,7 +566,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 			}
 			// (whoever has seen it presses on)
 			const FSDControls& Controls = FSDControls::Get();
-			if (Controls.Menu(0, ESDMenuInput::Confirm) || Controls.Menu(1, ESDMenuInput::Confirm))
+			if (USDOnline::SkipTogether(Hud, kGateOpening, Controls.Menu(0, ESDMenuInput::Confirm) || Controls.Menu(1, ESDMenuInput::Confirm)))
 			{
 				Host->PlayIntroShot(false);
 			}
@@ -584,7 +591,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		{
 			// ROUND has gone: the fight's view comes up out of the black
 			// (the black stays on until the stage is ready)
-			if (PhaseTime >= kRoundWordFor && Host->IsStageReady())
+			if (PhaseTime >= kRoundWordFor && Host->IsStageReady() && USDOnline::Together(Hud, GateOfRound()))
 			{
 				bShot = true;
 				Host->HoldBlack(false);
@@ -592,7 +599,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 			}
 			break;
 		}
-		if (!Host->IsIntroShotOn() && !bSaidFight && PhaseTime >= kRoundWordFor - kFightEarly)
+		if (!Host->IsIntroShotOn() && !bSaidFight && PhaseTime >= kRoundWordFor - kFightEarly && USDOnline::Together(Hud, GateOfFight()))
 		{
 			bSaidFight = true;
 			Say(ESDAnnounceStyle::Fight, TEXT("FIGHT"), kFightWordFor, TEXT("Fight"), FString(), FString(), true);
@@ -729,7 +736,7 @@ void USDRoundManager::Tick(float DeltaSeconds)
 		}
 		// (whoever has seen it presses on)
 		const FSDControls& Controls = FSDControls::Get();
-		if (PhaseTime >= 0.6f && (Controls.Menu(0, ESDMenuInput::Confirm) || Controls.Menu(1, ESDMenuInput::Confirm)))
+		if (USDOnline::SkipTogether(Hud, GateOfFight(), PhaseTime >= 0.6f && (Controls.Menu(0, ESDMenuInput::Confirm) || Controls.Menu(1, ESDMenuInput::Confirm))) && PhaseTime < Wait)
 		{
 			PhaseTime = Wait;
 			if (Hud)

@@ -69,6 +69,7 @@ StoryFight parseFight(const JsonValue& v) {
     f.helpVoice = v.string("help_voice", "");
     f.toll = v.boolean("toll", false);
     f.path = v.string("path", "");
+    f.asks = v.boolean("asks", false);
     // only the one who has learned it can boost, and nobody they meet
     f.hero.boosts = v.boolean("boost", false);
     f.foe.boosts = false;

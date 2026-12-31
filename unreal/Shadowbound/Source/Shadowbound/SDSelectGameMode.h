@@ -9,12 +9,15 @@
 
 class ASDShowcaseFighter;
 class USDSelectWidget;
+class USDOnline;
 
 // The select screen (map /Game/SD/Maps/Select). Each side moves a cursor along the row of
 // fighters' portraits; the fighter under it fills its half of a black screen, close up, half of its face in the
 // dark. Choosing (locking) it turns it to the other one and its lights flare up in its own colour. When both sides have chosen: how well the computer
 // plays (against it only), the place to fight in (FSDPlace::All, when there is more than one), "VS", then the fight.
 // Against the computer, player 1 chooses it all: their own fighter, the opponent, its level, the place.
+// Online (USDOnline: a room with somebody in it) both choose at once, each seeing what the other one is on: the fighters, then
+// both vote for the stage and for the rounds (USDVoteBoard), and when all stands the fight starts on both computers.
 // Everybody is loaded and drawn once behind the loading screen (FSDPreload), so whoever the cursor comes to is there at once.
 UCLASS()
 class ASDSelectGameMode : public ASDMenuGameMode
@@ -40,7 +43,7 @@ private:
 	// everything the screen can show, every fighter's
 	void WantAll();
 	// what is left to choose once both fighters are, in this order, each a strip across the bottom of the screen
-	enum class EStep : uint8 { Fighters, Level, Stage, Done };
+	enum class EStep : uint8 { Fighters, Level, Stage, Rounds, Done };   // (Rounds: online only)
 	void GoTo(EStep Next);
 	// the step after (Way 1) or before (-1) this one that there is something to choose in
 	EStep Beside(EStep From, int32 Way) const;
@@ -55,6 +58,17 @@ private:
 	// the camera, and the way each side's character turns
 	void UpdateView(float DeltaSeconds);
 	void StartFight();
+
+	// ---- online
+	void TickOnline(float DeltaSeconds);
+	void OnOnlineInput(ESDMenuInput Input);
+	void OpenVote(EStep Of);
+	FString WhoIs(int32 Side) const;
+	UPROPERTY(Transient)
+	TObjectPtr<USDOnline> Online;   // nullptr: both sides are chosen on this computer
+	int32 VoteAt = 0;               // this player's card
+	float LeaveAsked = 0.f;         // s left to press Back again
+	bool bGone = false;             // on the way to another screen
 
 	TArray<FSDCharacterInfo> Roster;
 	bool bVersusCpu = true;

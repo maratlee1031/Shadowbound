@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "fight/Fighter.h"
+#include "fight/Trial.h"
 
 namespace sd::fight {
 
@@ -30,6 +31,8 @@ struct FightEvent {
     bool heavy = false;       // a heavy blow (HitInfo::heavy): the fight stands still on it longer
     bool paired = false;      // a blow of a move for two (a throw, an ender, a fatality)
     bool last = false;        // ... and the last one of it
+    std::string stopped;      // Block: not by the guard but by a power ("shield": a Trial's, "ward": a Power's)
+    bool shrugged = false;    // Hit: it did harm but did not move the body (Trial::shrugs)
     bool cut = false;         // ... dealt with a blade, the data says so (false: not known)
     std::vector<PowerUse> powers;   // the attacker's powers that came with it
     int frames = 0;           // Throw, Fatality: how long the two will be in it
@@ -63,6 +66,9 @@ public:
     int frame() const { return frame_; }
     int hitstop() const { return hitstop_; }
     const std::vector<FightEvent>& events() const { return events_; }   // this frame's
+    // a rival's own rule for this fight (nullptr: none)
+    void setTrial(int who, std::unique_ptr<Trial> trial) { trials_[static_cast<std::size_t>(who)] = std::move(trial); }
+    Trial* trial(int who) const { return trials_[static_cast<std::size_t>(who)].get(); }
     void addListener(FightListener* l) { listeners_.push_back(l); }
     double stageHalfWidth() const { return stageHalf_; }
     void setStageHalfWidth(double half);   // a narrower (or wider) place to fight in; both fighters are kept inside it
@@ -71,6 +77,8 @@ public:
     // wherever they stand; not pressed for kPatience frames, it comes by itself. Both are back on their feet, apart, and
     // the other one only stands there
     void awaken(int who);
+    // the ground throws the other one down, guard or not (false: it did not stand on it just then)
+    bool quake(int attacker, int damage);
     int winner() const;   // the fighter who finished the other (0 / 1), or -1 while the fight goes on
 
     static constexpr double kComboScaling = 0.08;   // each hit after the first deals 8% less ...
@@ -100,6 +108,7 @@ private:
     void resolvePaired();
     void resolveEnders();
     void resolveBlinks();
+    void resolveLandings();
     void resolveDoom();
     void execute(int attacker, const Paired& p);
     double roomFor(const Paired& p, double t, double last, double origin, int facing, double width, bool centred = false, double stand = 0.0) const;
@@ -114,6 +123,7 @@ private:
 
     const KombatLibrary& lib_;
     std::array<std::unique_ptr<Fighter>, 2> fighters_;
+    std::array<std::unique_ptr<Trial>, 2> trials_;
     std::array<int, 2> combo_{0, 0};
     std::array<int, 2> comboDamage_{0, 0};
     std::array<std::set<std::string>, 2> shown_;   // the strings and attacks that had their close-up or ender this round
@@ -121,6 +131,7 @@ private:
     std::array<NextEnder, 2> ender_;               // a string landed whole: its ender goes on from it in so many frames
     std::vector<FightEvent> events_;
     std::vector<FightListener*> listeners_;
+    std::array<bool, 2> up_{false, false};         // in a jump of its own a frame ago
     int frame_ = 0;
     int hitstop_ = 0;
     std::array<int, 2> awake_{-1, -1};          // frames since it awakened (< 0: it has not)

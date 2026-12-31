@@ -8,9 +8,9 @@
 class UBorder;
 class UTextBlock;
 
-// What an online match needs over the fight, in place of the pause and result menus: a word when the other one's buttons
-// are late, Start to leave (nothing stops meanwhile: the other one plays on), another match or not after this one, and what
-// went wrong when it can't go on. The room itself is USDOnline's.
+// What an online match needs over the fight, in place of the pause and result menus: a word while the other computer still
+// loads or its buttons are late; the pause (Start), which stops the fight on both and tells the other player who stopped
+// it; another match or not after this one, and what went wrong when it can't go on. The room itself is USDOnline's.
 UCLASS()
 class ASDOnlineDesk : public ASDFightMenu
 {
@@ -25,8 +25,16 @@ public:
 	void Choose(const FString& What);
 
 private:
-	enum class EMode : uint8 { Fight, Asking, Result, Trouble };
+	// Asking: Start was pressed where the fight can't be stopped (yet); Paused: by this player; Stopped: by the other one;
+	// Counting: it goes on in a moment
+	enum class EMode : uint8 { Fight, Asking, Paused, Stopped, Counting, Result, Trouble };
 	void Show(EMode InMode);
+	// who the other one is, for a line on the screen
+	FString Rival() const;
+	void PauseForTest();
+	int32 Shown = -1;   // the second on the screen
+	float TestTime = 0.f;
+	float LoadsFor = 0.f;
 
 	EMode Mode = EMode::Fight;
 	FString Outcome;   // "YOU WIN"
@@ -44,6 +52,8 @@ public:
 	// (an empty Title: only the notice)
 	void Set(const FString& InTitle, const FString& InNote, const TArray<TPair<FString, FString>>& InChoices);
 	void Say(const FString& Notice);
+	void SetTitle(const FString& InTitle);
+	void SetNote(const FString& InNote);
 
 protected:
 	virtual void BuildLayout(UCanvasPanel* Root) override;

@@ -153,6 +153,7 @@ void FSDAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 	Pair = I->Pair;
 	Stabs[0] = I->Stabs[0];
 	Stabs[1] = I->Stabs[1];
+	Drawn = I->Drawn;
 }
 
 namespace
@@ -544,6 +545,9 @@ bool FSDAnimProxy::Evaluate(FPoseContext& Output)
 			}
 		}
 		Scabbard.Apply(Output, Play, CurrentTime);
+		Drawn.Take(Output);
+		TurnUp(Output, Drawn.Lean);
+		Drawn.Apply(Output);
 		FSDShoulderPlate::Apply(Output);
 		if (!bNoSnap)
 		{

@@ -40,9 +40,15 @@ inline int& failedChecks() {
     throw Failure{os.str()};
 }
 
-inline int runAll() {
+// all of them; with `only`, those with it in their names; with "2/5", the second of five shares, to run side by side
+inline int runAll(const std::string& only = "") {
     int failed = 0;
+    std::size_t ran = 0, i = 0, share = 0, shares = 0;
+    char slash = 0;
+    if (std::istringstream is(only); !(is >> share >> slash >> shares) || slash != '/' || shares == 0) shares = 0;
     for (const Case& c : registry()) {
+        if (shares > 0 ? i++ % shares != share % shares : std::string(c.name).find(only) == std::string::npos) continue;
+        ++ran;
         try {
             c.body();
             std::cout << "  ok    " << c.name << "\n";
@@ -54,7 +60,7 @@ inline int runAll() {
             std::cout << "  FAIL  " << c.name << "\n        unexpected exception: " << e.what() << "\n";
         }
     }
-    std::cout << (registry().size() - failed) << "/" << registry().size() << " tests passed\n";
+    std::cout << (ran - failed) << "/" << ran << " tests passed\n";
     return failed == 0 ? 0 : 1;
 }
 

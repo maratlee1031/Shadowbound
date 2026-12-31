@@ -6,6 +6,7 @@
 #include "TestFramework.h"
 #include "fight/KombatData.h"
 #include "story/PlayerRecord.h"
+#include "story/Duels.h"
 #include "story/Trophies.h"
 
 using namespace sd::story;
@@ -138,6 +139,24 @@ TEST("trophies: each has its own name and words, and the crown wants all the oth
     CHECK_EQ(ids.size(), trophies().size());
     CHECK_EQ(names.size(), trophies().size());
     CHECK_EQ(crowns, 1);
+}
+
+TEST("trophies: a run of duels can win what is asked of it") {
+    PlayerRecord p;
+    const auto won = [&p] {
+        std::string ids;
+        for (const Trophy& t : trophies())
+            if (std::string(t.id).rfind("run", 0) == 0 && t.won(p)) ids += std::string(t.id) + " ";
+        return ids;
+    };
+    p.runs["oni"] = 2;
+    CHECK_EQ(won(), std::string(""));
+    p.runs["oni"] = 3;
+    CHECK_EQ(won(), std::string("run5 "));
+    p.runs["oni"] = DuelsRun::kRivals;
+    CHECK_EQ(won(), std::string("run5 run "));
+    p.runs["monk"] = p.runs["knight"] = DuelsRun::kRivals;
+    CHECK_EQ(won(), std::string("run5 run run3 "));
 }
 
 TEST("trophies: every execution asked for by name is one of the game's") {

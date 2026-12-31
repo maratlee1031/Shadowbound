@@ -114,7 +114,7 @@ bool StoryProgress::isPlayable(const StoryBook& book, const std::string& fight) 
 bool StoryProgress::isParting(const StoryBook& book, const std::string& fight) const {
     const Chapter* c = book.chapterOf(fight);
     for (std::size_t i = 0; c && i + 1 < c->fights.size(); ++i)
-        if (c->fights[i].id == fight) return c->fights[i].path.empty() && !c->fights[i + 1].path.empty();
+        if (c->fights[i].id == fight) return c->fights[i].asks || (c->fights[i].path.empty() && !c->fights[i + 1].path.empty());
     return false;
 }
 
@@ -126,7 +126,7 @@ const StoryFight* StoryProgress::next(const StoryBook& book, const std::string& 
             if (past && (f.path.empty() || f.path == way)) return &f;
             if (f.id == fight) {
                 past = true;
-                if (!f.path.empty()) way = f.path;   // (gone again, whatever was chosen last)
+                if (!f.path.empty() && !f.asks) way = f.path;   // (gone again, whatever was chosen last)
             }
         }
     return nullptr;

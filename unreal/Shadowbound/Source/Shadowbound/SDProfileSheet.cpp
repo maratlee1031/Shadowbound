@@ -6,7 +6,7 @@
 #include "SDFiles.h"
 #include "SDTitlePage.h"
 
-using sd::story::GauntletRun;
+using sd::story::DuelsRun;
 using sd::story::PastMatch;
 using sd::story::Score;
 using namespace SDTitleLook;
@@ -64,7 +64,7 @@ namespace
 
 	const TCHAR* ModeName(const std::string& Mode)
 	{
-		return Mode == "gauntlet" ? TEXT("Conquest") : Mode == "versus" ? TEXT("vs Guest") : Mode == "online" ? TEXT("Online") : TEXT("vs CPU");
+		return Mode == "gauntlet" ? TEXT("Duels") : Mode == "versus" ? TEXT("vs Guest") : Mode == "online" ? TEXT("Online") : TEXT("vs CPU");
 	}
 }
 
@@ -167,7 +167,7 @@ void USDProfileSheet::DrawLines(const FSDHudCanvas& C) const
 	Head(C, X, kLinesY, kHalf, TEXT("SKILLS"));
 	const int32 Best = Record.bestRun();
 	const TPair<const TCHAR*, FString> Lines[] = {
-		{TEXT("Best conquest"), Best ? FString::Printf(TEXT("%d of %d"), Best, GauntletRun::kFights) : FString(TEXT("-"))},
+		{TEXT("Best duels run"), Best ? FString::Printf(TEXT("%d of %d"), FMath::Min(Best, DuelsRun::kRivals), DuelsRun::kRivals) : FString(TEXT("-"))},
 		{TEXT("Executions"), FString::FromInt(Record.executions)},
 		{TEXT("Perfect blocks"), FString::FromInt(Record.perfects)},
 		{TEXT("Throws escaped"), FString::FromInt(Record.escapes)}};

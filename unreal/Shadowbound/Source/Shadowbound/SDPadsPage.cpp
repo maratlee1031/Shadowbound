@@ -11,6 +11,8 @@
 #include "SDControls.h"
 #include "SDFiles.h"
 #include "SDPadPicture.h"
+#include "SDPhonePads.h"
+#include "SDCoreIncludes.h"
 #include "SDSwitch2Pads.h"
 #include "SDTitleWidget.h"
 
@@ -30,6 +32,8 @@ namespace
 	constexpr double kHelpTop = 330.0;
 	constexpr double kEntriesTop = 640.0;
 	constexpr double kEntryStep = 58.0;
+	constexpr double kPhoneTop = 716.0;
+	constexpr double kCode = 210.0;
 	constexpr double kValueX = kRightX + 390.0;
 
 	const TCHAR* StatusOf(sd::blue::State S)
@@ -62,7 +66,13 @@ void USDPadsPage::BuildLayout(UCanvasPanel* Root)
 		Names.Add(AddText(Root, TEXT(""), MenuFont(23, true), kWhite, kTopLeft, FVector2D(kLeftX + 170.0, Y - 15.0), kLeft));
 		Ways.Add(AddText(Root, TEXT(""), MenuFont(17), kGrey, kTopLeft, FVector2D(kLeftX + 170.0, Y + 19.0), kLeft));
 	}
-	None = AddText(Root, TEXT("No controller yet. Plug one in, or connect it by Bluetooth."), MenuFont(21), kWhite, kTopLeft, FVector2D(kLeftX, kListTop + 40.0), kLeft);
+	None = AddText(Root, TEXT("No controller yet. Plug one in, connect it by Bluetooth, or use a phone."), MenuFont(21), kWhite, kTopLeft, FVector2D(kLeftX, kListTop + 40.0), kLeft);
+
+	AddText(Root, TEXT("PHONE"), MenuFont(18, true, 200), kGrey, kTopLeft, FVector2D(kLeftX, kPhoneTop), kLeft);
+	Code = AddImage(Root, nullptr, kTopLeft, FVector2D(kLeftX + kCode / 2.0, kPhoneTop + 28.0 + kCode / 2.0), FVector2D(kCode, kCode));
+	AddText(Root, TEXT("Your phone as a controller"), MenuFont(20, true), kWhite, kTopLeft, FVector2D(kLeftX + kCode + 32.0, kPhoneTop + 50.0), kLeft);
+	PhoneWords = AddText(Root, TEXT(""), MenuFont(18), FLinearColor(0.75f, 0.75f, 0.77f), kTopLeft, FVector2D(kLeftX + kCode + 32.0, kPhoneTop + 74.0), kTopLeft);
+	PhoneWords->SetWrapTextAt(float(kPadWidth - kCode - 32.0));
 
 	AddText(Root, TEXT("BLUETOOTH"), MenuFont(18, true, 200), kGrey, kTopLeft, FVector2D(kRightX, kTop), kLeft);
 	Status = AddText(Root, TEXT(""), MenuFont(26, true), kWhite, kTopLeft, FVector2D(kRightX, kTop + 52.0), kLeft);
@@ -95,7 +105,39 @@ void USDPadsPage::NativeDestruct()
 void USDPadsPage::OnOpened()
 {
 	Chosen = 0;
+	ShowPhone();
 	Refresh();
+}
+
+void USDPadsPage::ShowPhone()
+{
+	FSDPhonePads& Phones = FSDPhonePads::Get();
+	const bool bOpen = Phones.Open();
+	Code->SetVisibility(bOpen ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	SetText(PhoneWords, bOpen ? FString::Printf(TEXT("Same Wi-Fi as this computer. Point the phone's camera at the code and open the page. Two phones can play at once.\n\n%s"), *Phones.Address())
+		: FString(TEXT("This computer is on no network.")));
+	if (!bOpen || PhoneAt == Phones.Address()) return;
+	PhoneAt = Phones.Address();
+	// dark on light, with the light edge a phone's camera needs; big enough not to blur
+	constexpr int32 kEdge = 4, kEach = 8;
+	constexpr int32 kSide = (sd::Qr::kSize + 2 * kEdge) * kEach;
+	const sd::Qr Qr(TCHAR_TO_UTF8(*PhoneAt));
+	TArray<FColor> Dots;
+	Dots.SetNumUninitialized(kSide * kSide);
+	for (int32 y = 0; y < kSide; ++y)
+	{
+		for (int32 x = 0; x < kSide; ++x)
+		{
+			const int32 X = x / kEach - kEdge, Y = y / kEach - kEdge;
+			const bool bDark = X >= 0 && Y >= 0 && X < sd::Qr::kSize && Y < sd::Qr::kSize && Qr.dark(X, Y);
+			Dots[y * kSide + x] = bDark ? FColor(0, 0, 0) : FColor(235, 235, 235);
+		}
+	}
+	CodePicture = UTexture2D::CreateTransient(kSide, kSide, PF_B8G8R8A8, NAME_None,
+		TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Dots.GetData()), Dots.Num() * sizeof(FColor)));
+	CodePicture->SRGB = true;
+	CodePicture->UpdateResource();
+	Code->SetBrushResourceObject(CodePicture);
 }
 
 TArray<USDPadsPage::FEntry> USDPadsPage::Entries() const
@@ -173,7 +215,7 @@ void USDPadsPage::Refresh()
 		SetText(Names[i], Pad.Name());
 		SetTextColor(Names[i], Tint);
 		const FSDPadDevice::EVia Via = Pad.Via();
-		SetText(Ways[i], Via == FSDPadDevice::EVia::Cable ? TEXT("Cable") : Via == FSDPadDevice::EVia::Bluetooth ? TEXT("Bluetooth") : TEXT("Connected"));
+		SetText(Ways[i], Via == FSDPadDevice::EVia::Phone ? *FString::Printf(TEXT("Wi-Fi, %d ms there and back"), Pad.TripMs()) : Via == FSDPadDevice::EVia::Cable ? TEXT("Cable") : Via == FSDPadDevice::EVia::Bluetooth ? TEXT("Bluetooth") : TEXT("Connected"));
 	}
 	const sd::blue::State Now = Radio::get().state();
 	const bool bBusy = Now != sd::blue::State::NoBluetooth && Now != sd::blue::State::Failed;

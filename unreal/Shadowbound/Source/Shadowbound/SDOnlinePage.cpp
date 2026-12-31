@@ -9,7 +9,6 @@
 #include "SDControls.h"
 #include "SDGameInstance.h"
 #include "SDOnline.h"
-#include "SDPlaceStage.h"
 #include "SDTitleWidget.h"
 
 using namespace SDTitleLook;
@@ -22,22 +21,6 @@ namespace
 	constexpr double kValueX = kLeftX + 300.0;
 	constexpr double kCodeY = 470.0;
 	constexpr double kBoxStep = 96.0;
-	constexpr double kSidesX = 1040.0;
-	constexpr double kSidesY = 250.0;
-	constexpr int32 kRoundChoices[] = {1, 2, 3};
-	constexpr int32 kSecondChoices[] = {60, 90, 0};
-
-	const TCHAR* OfRounds(int32 N) { return N == 1 ? TEXT("1") : N == 2 ? TEXT("Best of 3") : TEXT("Best of 5"); }
-
-	template <int32 N>
-	int32 Turn(const int32 (&Of)[N], int32 Now, int32 By)
-	{
-		for (int32 i = 0; i < N; ++i)
-		{
-			if (Of[i] == Now) return Of[(i + By + N) % N];
-		}
-		return Of[0];
-	}
 }
 
 void USDOnlinePage::BuildLayout(UCanvasPanel* Root)
@@ -59,25 +42,6 @@ void USDOnlinePage::BuildLayout(UCanvasPanel* Root)
 	}
 	Words = AddText(Root, TEXT(""), MenuFont(24, false, 20), kWhite, kTopLeft, FVector2D(kLeftX, kCodeY + 100.0), kTopLeft);
 	Words->SetWrapTextAt(760.f);
-	for (int32 s = 0; s < 2; ++s)
-	{
-		const double Y = kSidesY + s * 230.0;
-		Sides.Add(AddText(Root, TEXT(""), MenuFont(18, true, 200), kGrey, kTopLeft, FVector2D(kSidesX, Y), kLeft));
-		Sides.Add(AddText(Root, TEXT(""), MenuFont(56, true, 40), kWhite, kTopLeft, FVector2D(kSidesX, Y + 58.0), kLeft));
-		Sides.Add(AddText(Root, TEXT(""), MenuFont(20, true, 120), kRed, kTopLeft, FVector2D(kSidesX, Y + 114.0), kLeft));
-	}
-	if (USDGameInstance* GI = USDGameInstance::Get(this))
-	{
-		for (const FSDCharacterInfo& Who : GI->GetRoster())
-		{
-			if (Who.IsPlayable()) Heroes.Ids.Add(Who.Id);
-		}
-	}
-	for (const FSDPlace* Place : FSDPlace::All())
-	{
-		StageIds.Add(Place->Id);
-		StageNames.Add(Place->Name);
-	}
 }
 
 void USDOnlinePage::OnOpened()
@@ -85,7 +49,7 @@ void USDOnlinePage::OnOpened()
 	const USDOnline* Online = USDOnline::Get(this);
 	using E = USDOnline::EState;
 	const E Now = Online ? Online->State() : E::Off;
-	Go(Now == E::Room ? EPart::Room : Now == E::Off ? EPart::Choose : EPart::Looking);
+	Go(Now == E::Off ? EPart::Choose : EPart::Looking);
 }
 
 void USDOnlinePage::Go(EPart InPart)
@@ -99,12 +63,6 @@ void USDOnlinePage::Go(EPart InPart)
 		Box = 0;
 		bFresh = true;
 	}
-	if (USDOnline* Online = USDOnline::Get(this); Part == EPart::Room && Online && Online->Mine())
-	{
-		Heroes.At = FMath::Max(0, Heroes.Ids.IndexOfByKey(FString(UTF8_TO_TCHAR(Online->Mine()->hero.c_str()))));
-		StageAt = FMath::Max(0, StageIds.IndexOfByKey(FString(UTF8_TO_TCHAR(Online->Mine()->stage.c_str()))));
-		Online->Mine()->stage = StageIds.IsValidIndex(StageAt) ? TCHAR_TO_UTF8(*StageIds[StageAt]) : "dojo";
-	}
 	Refresh();
 }
 
@@ -117,20 +75,6 @@ void USDOnlinePage::Refresh()
 	}
 	TArray<TPair<FString, FString>> Rows;
 	FString Code, Over, Say;
-	const sd::net::LobbyState* Mine = Online->Mine();
-	const sd::net::LobbyState* Theirs = Online->Theirs();
-	const auto NameOf = [this](const std::string& Id) -> FString
-	{
-		const FString Wanted = UTF8_TO_TCHAR(Id.c_str());
-		if (USDGameInstance* GI = USDGameInstance::Get(this))
-		{
-			for (const FSDCharacterInfo& Who : GI->GetRoster())
-			{
-				if (Who.Id == Wanted) return Who.DisplayName();
-			}
-		}
-		return Wanted.ToUpper();
-	};
 	switch (Part)
 	{
 	case EPart::Choose:
@@ -151,33 +95,12 @@ void USDOnlinePage::Refresh()
 			Say += bCopied ? TEXT("\nCopied.") : TEXT("\nConfirm copies the code.");
 		}
 		break;
-	case EPart::Room:
-		if (!Mine || !Theirs)
-		{
-			break;
-		}
-		Rows.Add({TEXT("Fighter"), NameOf(Mine->hero)});
-		if (Online->IsHost())
-		{
-			Rows.Add({TEXT("Stage"), StageNames.IsValidIndex(StageAt) ? StageNames[StageAt] : FString()});
-			Rows.Add({TEXT("Rounds"), FString::Printf(TEXT("%s,  %s"), OfRounds(Mine->rounds), Mine->seconds ? *FString::Printf(TEXT("%d seconds"), Mine->seconds) : TEXT("no clock"))});
-		}
-		Rows.Add({Mine->ready ? TEXT("Ready") : TEXT("Ready?"), TEXT("")});
-		Over = TEXT("");
-		Say = Mine->ready && !Theirs->ready ? FString(TEXT("Waiting for the other player.")) : !Mine->ready && Theirs->ready ? FString(TEXT("The other player is ready.")) : FString();
-		if (!Online->IsHost())
-		{
-			const int32 At = StageIds.IndexOfByKey(FString(UTF8_TO_TCHAR(Theirs->stage.c_str())));
-			Say = FString::Printf(TEXT("%s,  %s,  %s\n"), StageNames.IsValidIndex(At) ? *StageNames[At] : TEXT(""), OfRounds(Theirs->rounds),
-				Theirs->seconds ? *FString::Printf(TEXT("%d seconds"), Theirs->seconds) : TEXT("no clock")) + Say;
-		}
-		break;
 	}
 	Row = Rows.Num() ? FMath::Clamp(Row, 0, Rows.Num() - 1) : 0;
 	for (int32 i = 0; i < kRows; ++i)
 	{
 		const bool bThere = Rows.IsValidIndex(i);
-		const bool bHere = bThere && i == Row && !(Part == EPart::Room && Mine && Mine->ready);
+		const bool bHere = bThere && i == Row;
 		SetText(Lines[i], bThere ? Rows[i].Key : FString());
 		SetText(Values[i], bThere && !Rows[i].Value.IsEmpty() ? (bHere ? FString::Printf(TEXT("<  %s  >"), *Rows[i].Value) : Rows[i].Value) : FString());
 		SetTextColor(Lines[i], bHere ? kRed : kWhite);
@@ -192,45 +115,6 @@ void USDOnlinePage::Refresh()
 	}
 	SetText(Above, Over);
 	SetText(Words, RefusedFor > 0.f ? Refused : Say);
-	for (int32 s = 0; s < 2; ++s)
-	{
-		const sd::net::LobbyState* Who = Part == EPart::Room ? (s == 0 ? Mine : Theirs) : nullptr;
-		const FString Name = Who ? FString(UTF8_TO_TCHAR(Who->name.c_str())).ToUpper() : FString();
-		SetText(Sides[s * 3], !Who ? FString() : s == 0 ? (Name.IsEmpty() ? FString(TEXT("YOU")) : Name + TEXT("     YOU"))
-			: FString::Printf(TEXT("%s     %d MS"), Name.IsEmpty() ? TEXT("THE OTHER PLAYER") : *Name, Online->PingMs()));
-		SetText(Sides[s * 3 + 1], Who ? NameOf(Who->hero) : FString());
-		SetText(Sides[s * 3 + 2], Who && Who->ready ? FString(TEXT("READY")) : FString());
-	}
-}
-
-void USDOnlinePage::StepRow(int32 By)
-{
-	USDOnline* Online = USDOnline::Get(this);
-	sd::net::LobbyState* Mine = Online ? Online->Mine() : nullptr;
-	if (!Mine || Mine->ready)
-	{
-		return;
-	}
-	if (Row == 0)
-	{
-		Heroes.Step(By);
-		Mine->hero = TCHAR_TO_UTF8(*Heroes.Chosen());
-	}
-	else if (Row == 1 && Online->IsHost() && StageIds.Num())
-	{
-		StageAt = (StageAt + By + StageIds.Num()) % StageIds.Num();
-		Mine->stage = TCHAR_TO_UTF8(*StageIds[StageAt]);
-	}
-	else if (Row == 2 && Online->IsHost())
-	{
-		// (all of them in one row: the rounds, each with every length)
-		const int32 Next = Turn(kSecondChoices, Mine->seconds, By);
-		if (Next == (By > 0 ? kSecondChoices[0] : kSecondChoices[UE_ARRAY_COUNT(kSecondChoices) - 1]))
-		{
-			Mine->rounds = Turn(kRoundChoices, Mine->rounds, By);
-		}
-		Mine->seconds = Next;
-	}
 }
 
 FString USDOnlinePage::KeyLetter()
@@ -293,13 +177,12 @@ void USDOnlinePage::Update(float DeltaTime, bool bOpen)
 			Type(Letter);
 		}
 	}
-	if (Part == EPart::Looking && Now == E::Room)
+	// somebody is there: both go and choose (ASDSelectGameMode)
+	if (USDGameInstance* GI = USDGameInstance::Get(this); GI && Part == EPart::Looking && Now == E::Room && !bGoing)
 	{
-		Go(EPart::Room);
-	}
-	else if (Part == EPart::Room && Now == E::Broken)
-	{
-		Go(EPart::Looking);   // (it says what went wrong)
+		bGoing = true;
+		GI->OpenScreen(ESDScreen::Select);
+		return;
 	}
 	Refresh();
 }
@@ -331,8 +214,7 @@ bool USDOnlinePage::OnMenuInput(int32 Player, ESDMenuInput Input)
 		}
 		else if (Part != EPart::Looking)
 		{
-			const int32 Count = Part == EPart::Choose ? 2 : Online->IsHost() ? 4 : 2;
-			Row = (Row + By + Count) % Count;
+			Row = (Row + By + 2) % 2;
 		}
 		break;
 	}
@@ -343,10 +225,6 @@ bool USDOnlinePage::OnMenuInput(int32 Player, ESDMenuInput Input)
 		if (Part == EPart::Typing)
 		{
 			Box = FMath::Clamp(Box + By, 0, FMath::Min(Typed.Len(), sd::net::RoomCode::kLength - 1));
-		}
-		else if (Part == EPart::Room)
-		{
-			StepRow(By);
 		}
 		break;
 	}
@@ -383,18 +261,6 @@ bool USDOnlinePage::OnMenuInput(int32 Player, ESDMenuInput Input)
 		{
 			FPlatformApplicationMisc::ClipboardCopy(*Online->Code());
 			bCopied = true;
-		}
-		else if (Part == EPart::Room)
-		{
-			const int32 Last = Online->IsHost() ? 3 : 1;
-			if (Row == Last)
-			{
-				Online->SetReady();
-			}
-			else
-			{
-				Row = Last;
-			}
 		}
 		break;
 	case ESDMenuInput::Back:

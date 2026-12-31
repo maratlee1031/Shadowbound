@@ -7,6 +7,7 @@
 
 class ACameraActor;
 class ASDCutscene;
+class USDInkFilm;
 class UBorder;
 class UTextBlock;
 
@@ -56,6 +57,8 @@ private:
 	TObjectPtr<AActor> Before;   // the camera that filmed until now
 	UPROPERTY(Transient)
 	TObjectPtr<ASDCutscene> Film;
+	UPROPERTY(Transient)
+	TObjectPtr<USDInkFilm> Ink;   // ... or a scene of painted pictures (a name that begins with ink_)
 	UPROPERTY(Transient)
 	TObjectPtr<class USDStoryQuestionWidget> Asked;
 };

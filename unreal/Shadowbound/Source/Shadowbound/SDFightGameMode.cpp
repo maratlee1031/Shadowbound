@@ -513,6 +513,17 @@ FSDFightStatus ASDFightGameMode::GetFightStatus() const
 				: Move->hits.empty() || F.anim().time >= Move->hits.back().first + kSeenFor;
 		}
 	}
+	if (const sd::fight::Trial* T = Fight->trial(1); T && Fight->fighter(0).health() > 0 && Fight->fighter(1).health() > 0)
+	{
+		S.Trial.Says = UTF8_TO_TCHAR(T->says().c_str());
+		S.Trial.Helps = USDScreenWidget::WithButtons(UTF8_TO_TCHAR(T->helps().c_str()));
+		S.Trial.Mood = int32(T->mood());
+		S.Trial.Left = float(T->left());
+		S.Trial.Wrongs = T->wrongs();
+		// (what to do is said till the player has shown to know it, or has lost to it before)
+		const USDGauntlet* Duels = USDGauntlet::Get(this);
+		if (T->rights() >= 2 && !T->harder() && Duels && Duels->IsOn() && Duels->Run()->help() == 0) S.Trial.Helps.Reset();
+	}
 	S.bWakes = Fight->fighter(0).wakes();
 	return S;
 }
@@ -808,7 +819,8 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		// holds the fight: -sdrounds); in slow motion fewer, the pictures between drawn in between
 		if (!bPaused)
 		{
-			const double Scale = FightCamera->TimeScale();
+			const double Scale = FightCamera->TimeScale() * DuelPace(DeltaSeconds);
+			FightSpeed = Scale;
 			// (back at full speed: on the fight's own frames again, none drawn between two)
 			FilmTime = Scale == 1.0 ? double(FilmSteps + 1) : FilmTime + Scale;
 			while (FilmTime > double(FilmSteps) + 1e-6)   // (more than one: a blow that goes faster than it was made)
@@ -832,7 +844,8 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	{
 		// the fatality plays in slow motion, a close-up at half speed
 		// (paused: no fight frames at all, the pose stays put)
-		const double Speed = bPaused ? 0.0 : FightCamera->TimeScale() * (Online ? Online->Pace() : 1.0);
+		const double Speed = bPaused ? 0.0 : FightCamera->TimeScale() * DuelPace(DeltaSeconds) * (Online ? Online->Pace() : 1.0);
+		FightSpeed = Speed;
 		Accumulator = FMath::Min(Accumulator + DeltaSeconds * Speed, 0.1);
 		while (Accumulator >= kFrameTime)
 		{
@@ -860,7 +873,11 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 	}
 	FightCamera->HoldBodies();
 	Effects->Advance(DeltaSeconds);
-	PowerEffects->Advance(DeltaSeconds, !FightCamera->IsFilmStaged());
+	PowerEffects->Advance(DeltaSeconds, !FightCamera->IsFilmStaged(), FightSpeed);
+	if (const float Shake = PowerEffects->TakeShake(); Shake > 0.f)
+	{
+		FightCamera->AddShake(Shake);
+	}
 	Sounds->Advance(DeltaSeconds);
 	IntroShot->Advance(DeltaSeconds);
 	WinShot->Advance(DeltaSeconds);
@@ -871,6 +888,12 @@ void ASDFightGameMode::Tick(float DeltaSeconds)
 		Sounds->StartMusic(StageId);
 	}
 	FightCamera->Update(DeltaSeconds, !Run.IsPreview());
+}
+
+double ASDFightGameMode::DuelPace(float DeltaSeconds)
+{
+	USDGauntlet* Duels = USDGauntlet::Get(this);
+	return Duels && Duels->IsOn() && Fight ? Duels->Pace(*Fight, DeltaSeconds) : 1.0;
 }
 
 bool ASDFightGameMode::StepFight()

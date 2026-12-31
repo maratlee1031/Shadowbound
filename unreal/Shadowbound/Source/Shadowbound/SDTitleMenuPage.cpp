@@ -25,7 +25,7 @@ namespace
 
 	constexpr double kCornerRight = 58.0, kCornerUp = 96.0;   // the card at the bottom right
 
-	const TCHAR* kTabNames[] = {TEXT("Conquest"), TEXT("Versus"), TEXT("Learn")};
+	const TCHAR* kTabNames[] = {TEXT("Story"), TEXT("Duels"), TEXT("Versus"), TEXT("Learn")};
 	constexpr int32 kTabCount = UE_ARRAY_COUNT(kTabNames);
 
 	// the icons: a pictogram of Segoe Fluent Icons, its caption
@@ -38,6 +38,7 @@ namespace
 static TArray<TArray<TTuple<const TCHAR*, int32>>> TabEntries()
 {
 	return {
+		{{TEXT("Red Moon"), 11}},
 		{{TEXT("New Run"), 7}},
 		{{TEXT("Player vs Player"), 0}, {TEXT("Player vs CPU"), 1}, {TEXT("Online"), 8}},
 		{{TEXT("How to Play"), 2}, {TEXT("Combo Trainer"), 3}},
@@ -169,6 +170,7 @@ void USDTitleMenuPage::Run(EAction Action)
 	switch (Action)
 	{
 	case EAction::Versus: if (TitleScreen) TitleScreen->OpenSides(); break;
+	case EAction::Story: if (TitleScreen) TitleScreen->OpenStory(); break;
 	case EAction::Gauntlet: if (TitleScreen) TitleScreen->OpenGauntlet(); break;
 	case EAction::Online: if (TitleScreen) TitleScreen->OpenOnline(); break;
 	case EAction::VersusCpu: if (GM) GM->StartSelect(true); break;
